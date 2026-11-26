@@ -18,6 +18,9 @@ projections and life milestones (`00-PLAN.md` §15) and design revision 2
   build with `node design/build.mjs`).
 - `00-PLAN.md` v3.
 
+Repos (both private until M6): `github.com/SirMacke/watchfloor`,
+`github.com/SirMacke/watchfloor-private`.
+
 Decided since: name Watchfloor (D-0013), English only (D-0014), wealth-first
 with cash-flow layer (D-0015), own-company money rules (D-0016), darker/calmer
 design picked from variants (D-0017).
