@@ -16,6 +16,7 @@ milestones. These are being researched and designed, then folded into
   planning domain, plan review.
 - Design concept "Grid operator" v1 with mockup and renders (`design/`).
 - `00-PLAN.md` v2 approved.
+- Income, spending, projections and life milestones researched in [the cash-flow report](research/2026-11-26-cashflow-projections.md).
 
 ## In flight (2026-11-26)
 
@@ -23,7 +24,6 @@ milestones. These are being researched and designed, then folded into
 |---|---|
 | Name and subdomain candidates, GitHub/npm conflict check | `research/2026-11-26-naming.md` |
 | Company books export: Accounted/gnubok API, SIE4 generic path, statement presentation | `research/2026-11-26-company-books.md` + private instance notes |
-| Income, spending and projections; life milestones | `research/2026-11-26-cashflow-projections.md` |
 | Design revision 2: calmer Overview, projections on the chart, milestones, account/company/cash-flow/planning mockups | `design/` |
 
 ## Open decisions (owner)
