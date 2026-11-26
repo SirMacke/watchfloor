@@ -1,0 +1,13 @@
+# Variant B — Ops wall
+- One wall-sized chart is the focal point. Four figures sit in a single rail on desktop and a two-by-two grid on phone.
+- The monitored sources share one strip with three lamps. Hover or focus for context.
+- Plane `#080808`, panels `#111111`, borders `#2b2b2b`, ink `#f2f2f2`, secondary ink `#a8a8a8`.
+- Tiles use an 18 px radius, 1 px borders and an 18 px desktop gutter.
+- Geist Sans for labels and figures, Geist Mono for the snapshot clock.
+- A repeating 4 px rounded square on a 16 px pitch sits behind the tiles. A radial mask fades it toward the perimeter and base.
+- The six class hues carry the history. Muted stacks, a deterministic range band and small milestone diamonds carry the forecast context.
+- Desktop opens at five years and phone at one year. Wall mode uses larger type and hides navigation and controls.
+- The company view uses a waterfall, a monthly P&L and an expandable balance sheet. All data is synthetic.
+- [Aceternity Grid and Dot Backgrounds](https://ui.aceternity.com/components/grid-and-dot-backgrounds) — faded dot field.
+- [Aceternity Bento Grid](https://ui.aceternity.com/components/bento-grid) — asymmetric tile proportions.
+- [Grafana kiosk tutorial](https://grafana.com/blog/grafana-tutorial-how-to-create-kiosks-to-display-dashboards-on-a-tv/) — reduced chrome for wall displays.

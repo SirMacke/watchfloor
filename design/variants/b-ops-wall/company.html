@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Watchfloor Ops wall design study with a synthetic 2026 dataset.">
+<title>Watchfloor · Demo Konsult AB</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;family=Geist+Mono:wght@400..500&amp;display=swap" rel="stylesheet">
+<style>
+
+:root {
+  color-scheme: dark;
+  --plane: #080808;
+  --panel: #111111;
+  --edge: #2b2b2b;
+  --line: #252525;
+  --ink: #f2f2f2;
+  --muted: #a8a8a8;
+  --quiet: #909090;
+  --company: #c98500;
+  --radius: 18px;
+  --gap: 18px;
+  --pad: 30px;
+  --sans: "Geist", "Segoe UI", sans-serif;
+  --mono: "Geist Mono", Consolas, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { min-height: 100%; background: var(--plane); }
+body { margin: 0; color: var(--ink); font: 400 15px/1.4 var(--sans); }
+body::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect x='6' y='6' width='4' height='4' rx='1.25' fill='%23fff' fill-opacity='.18'/%3E%3C/svg%3E") center top repeat;
+  mask-image: radial-gradient(ellipse 80% 110% at 48% 4%, #000 30%, #0009 62%, transparent 98%);
+}
+a { color: inherit; text-decoration: none; }
+button { color: inherit; font: inherit; cursor: pointer; }
+a:focus-visible, button:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
+  outline: 2px solid #d8d8d8;
+  outline-offset: 4px;
+}
+[hidden] { display: none !important; }
+h1, h2, p, dl, dd { margin: 0; }
+.frame { width: min(100% - 84px, 1720px); margin-inline: auto; }
+.topbar {
+  min-height: 86px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.brand { display: inline-flex; align-items: center; gap: 10px; justify-self: start; font-size: 18px; font-weight: 650; letter-spacing: -.045em; }
+.brand svg { width: 22px; height: 22px; }
+.nav { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--edge); border-radius: 11px; background: #101010; }
+.nav a { padding: 6px 14px; color: var(--muted); font-size: 13px; border-radius: 7px; }
+.nav a:hover { color: var(--ink); }
+.nav a[aria-current] { color: var(--ink); background: #262626; }
+.header-meta { display: flex; justify-content: flex-end; align-items: center; gap: 14px; min-width: 0; white-space: nowrap; }
+.demo { color: var(--muted); font-size: 12px; }
+.clock { color: var(--muted); font: 12px var(--mono); }
+.clock b { color: var(--ink); font-weight: 500; margin-left: 7px; }
+.icon-button {
+  width: 36px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.icon-button:hover { background: #252525; }
+.icon-button svg { width: 16px; height: 16px; }
+.tile { min-width: 0; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel); }
+.number { color: var(--ink); font-weight: 570; letter-spacing: -.049em; white-space: nowrap; line-height: 1; }
+.unit { color: var(--muted); font-size: .37em; font-weight: 450; letter-spacing: -.035em; margin-left: .24em; }
+.plot { position: relative; min-width: 0; }
+.plot > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.axis-label { fill: var(--quiet); font: 12px var(--sans); }
+.y-label { font-variant-numeric: tabular-nums; }
+.guide { stroke: #2a2a2a; stroke-width: 1; }
+.zero { stroke: #474747; }
+.plot .window { fill: #1c1c1c; }
+.svg-hit { fill: transparent; cursor: crosshair; }
+.tip, .hint {
+  z-index: 2;
+  background: #191919;
+  border: 1px solid #424242;
+  border-radius: 12px;
+  color: var(--ink);
+}
+.tip {
+  position: absolute;
+  width: min(252px, calc(100% - 4px));
+  padding: 12px 14px;
+  pointer-events: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tip header { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: #b5b5b5; margin-bottom: 6px; }
+.tip strong { display: block; font-size: 20px; letter-spacing: -.045em; margin-bottom: 7px; }
+.tip dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; }
+.tip dt { color: #c6c6c6; }
+.tip dd { text-align: right; }
+.tip p { padding-top: 8px; margin-top: 8px; border-top: 1px solid #373737; color: #c6c6c6; }
+.swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--swatch); margin-right: 7px; }
+.lamp { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--lamp); box-shadow: 0 0 8px color-mix(in srgb, var(--lamp) 48%, transparent); }
+.ok { --lamp: #54c975; }
+.stale { --lamp: #f0ba57; }
+.action { --lamp: #ff886c; }
+.local-hint { position: relative; }
+.hint { position: absolute; width: max-content; max-width: 224px; padding: 8px 11px; font-size: 12px; pointer-events: none; opacity: 0; visibility: hidden; text-align: left; }
+.local-hint:hover > .hint, .local-hint:focus-visible > .hint { opacity: 1; visibility: visible; }
+@media (max-width: 1000px) {
+  .frame { width: calc(100% - 44px); }
+  .clock { display: none; }
+}
+@media (max-width: 620px) {
+  :root { --gap: 10px; --pad: 16px; }
+  .frame { width: calc(100% - 24px); }
+  .topbar { min-height: 64px; gap: 7px; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .brand { gap: 6px; font-size: 15px; }
+  .brand svg { width: 17px; height: 17px; }
+  .nav { padding: 2px; }
+  .nav a { padding: 6px 7px; font-size: 12px; }
+  .header-meta { gap: 5px; }
+  .demo { font-size: 11px; }
+  .icon-button { width: 30px; height: 31px; }
+  .icon-button svg { width: 14px; height: 14px; }
+  .axis-label { font-size: 11px; }
+  .swatch { width: 7px; height: 7px; margin-right: 5px; }
+}
+@media (max-width: 360px) { .topbar { gap: 4px; } .brand { gap: 4px; font-size: 14px; } .nav a { padding-inline: 6px; } }
+
+.company-heading { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin: 5px auto 21px; }
+.company-heading h1 { font-size: clamp(31px, 3.6vw, 52px); font-weight: 570; letter-spacing: -.065em; line-height: 1; }
+.period { display: flex; align-items: center; gap: 8px; color: var(--muted); white-space: nowrap; font-size: 13px; padding-bottom: 3px; }
+.company-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-bottom: 20px; }
+.company-card { min-width: 0; padding: 22px 24px 17px; display: flex; flex-direction: column; }
+.card-head { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.card-head h2 { color: #c5c5c5; font-size: 16px; font-weight: 500; letter-spacing: -.015em; }
+.company-card .number { font-size: clamp(38px, 3.8vw, 62px); margin-top: 8px; }
+.badge { color: var(--muted); font-size: 12px; margin-top: 5px; white-space: nowrap; }
+.sublegend { display: flex; gap: 17px; margin-top: 13px; color: #b5b5b5; font-size: 12px; }
+.sublegend span { display: inline-flex; align-items: center; white-space: nowrap; }
+.equity-period, .statement { align-self: start; }
+.company-card .plot, .pl-table { min-height: 176px; height: 176px; margin-top: 13px; }
+.pl-table { overflow: auto; scrollbar-color: #383838 var(--panel); }
+.bridge-key { color: #b5b5b5; font-size: 12px; margin-top: 13px; }
+.bridge-amount { fill: #e4e4e4; font-size: 12px; font-weight: 500; }
+.bridge-connect { stroke: #555; stroke-width: 1; stroke-dasharray: 2 3; }
+.toggle { border: 1px solid #363636; border-radius: 7px; background: #1a1a1a; padding: 5px 9px; font-size: 12px; color: #c3c3c3; white-space: nowrap; }
+.toggle:hover { background: #292929; color: var(--ink); }
+.balance { grid-column: 1 / -1; }
+.balance .card-head { align-items: center; }
+.sheet-control { display: flex; gap: 10px; align-items: center; }
+.sheet-control .badge { margin: 0; }
+.sheet-scroll { margin-top: 14px; overflow: auto; scrollbar-color: #383838 var(--panel); }
+.sheet { width: 100%; border-spacing: 0; font-size: 13px; color: #c5c5c5; white-space: nowrap; }
+.sheet th, .sheet td { padding: 7px 8px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid #262626; }
+.sheet th { font-weight: 500; }
+.sheet thead th { color: var(--muted); border-bottom-color: #3b3b3b; }
+.sheet th:first-child, .sheet td:first-child { position: sticky; z-index: 1; left: 0; text-align: left; padding-left: 0; background: var(--panel); }
+.sheet thead th:last-child, .sheet tbody td:last-child { color: var(--ink); background: #1a1a1a; }
+.sheet .total th, .sheet .total td { color: var(--ink); font-weight: 590; }
+.sheet .subline th { padding-left: 12px; color: var(--muted); font-weight: 400; }
+.sheet tbody:last-child tr:last-child > * { border-bottom-color: transparent; }
+@media (max-width: 960px) {
+  .sheet th, .sheet td { padding-inline: 9px; }
+  .sheet-scroll { padding-bottom: 4px; }
+}
+@media (max-width: 700px) {
+  .company-grid { grid-template-columns: 1fr; }
+  .company-heading { align-items: start; flex-direction: column; margin-block: 5px 16px; gap: 8px; }
+  .company-card { padding: 16px 15px 12px; }
+  .company-card .plot, .pl-table { height: 172px; min-height: 172px; }
+  .bridge-amount { font-size: 10px; }
+  .sheet { font-size: 12px; }
+  .sheet-control { gap: 7px; }
+}
+
+</style>
+</head>
+<body>
+<header class="frame topbar">
+  <a class="brand" href="overview.html">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="2" y="13" width="5" height="8" rx="1.3"/><rect x="9.5" y="8" width="5" height="13" rx="1.3"/><rect x="17" y="3" width="5" height="18" rx="1.3"/>
+    </svg>
+    Watchfloor
+  </a>
+  <nav class="nav" aria-label="Mockup pages">
+    <a href="overview.html">Overview</a>
+    <a href="company.html" aria-current="page">Company</a>
+  </nav>
+  <div class="header-meta">
+    <span class="demo" title="Synthetic data">Demo</span>
+    <time class="clock" datetime="2026-11-26T14:32:00+01:00" title="Demo snapshot time">26 NOV 2026 <b>14:32</b></time>
+
+  </div>
+</header>
+
+<div class="frame company-heading">
+  <h1>Demo Konsult AB</h1>
+  <p class="period stale"><i class="lamp" aria-hidden="true"></i>November 2026 · Preliminary</p>
+</div>
+<main class="frame company-grid">
+  <section class="tile company-card" aria-labelledby="equity">
+    <div class="card-head">
+      <div>
+        <h2 id="equity">Equity bridge</h2>
+        <p class="number"><span id="equity-number"></span><span class="unit">kr</span></p>
+      </div>
+      <span class="badge equity-period">Jan–Nov 2026</span>
+    </div>
+    <p class="bridge-key">Book equity · 100% owned</p>
+    <div class="plot" id="equity-plot" role="group" tabindex="0" aria-label="Equity waterfall. Use the arrow keys to explore the steps.">
+      <svg aria-hidden="true"></svg><div class="tip" role="status" hidden></div>
+    </div>
+  </section>
+  <section class="tile company-card" aria-labelledby="profit">
+    <div class="card-head">
+      <div>
+        <h2 id="profit">Profit &amp; loss</h2>
+        <p class="number"><span id="profit-number"></span><span class="unit">kr YTD</span></p>
+      </div>
+      <button class="toggle" id="pl-toggle" type="button" aria-pressed="false" aria-controls="profit-table">Table</button>
+    </div>
+    <div class="sublegend" aria-label="Profit and loss series">
+      <span><i class="swatch" aria-hidden="true" style="--swatch:var(--company)"></i>Revenue</span>
+      <span><i class="swatch" aria-hidden="true" style="--swatch:#585858"></i>Costs</span>
+      <span><i class="swatch" aria-hidden="true" style="--swatch:#ddd;height:2px"></i>Result</span>
+    </div>
+    <div class="plot" id="profit-plot" role="group" tabindex="0" aria-label="Monthly revenue, costs and result. Use the arrow keys to explore the columns.">
+      <svg aria-hidden="true"></svg><div class="tip" role="status" hidden></div>
+    </div>
+    <div class="pl-table" id="profit-table" tabindex="0" role="region" aria-label="Monthly profit and loss" hidden>
+      <table class="sheet"></table>
+    </div>
+  </section>
+  <section class="tile company-card balance" aria-labelledby="balance">
+    <div class="card-head">
+      <h2 id="balance">Balance sheet</h2>
+      <div class="sheet-control">
+        <span class="badge">2026 · kr</span>
+        <button class="toggle" id="balance-toggle" type="button" aria-expanded="false" aria-controls="balance-sheet">Line items</button>
+      </div>
+    </div>
+    <div class="sheet-scroll" tabindex="0" role="region" aria-label="Monthly balance sheet">
+      <table class="sheet" id="balance-sheet"></table>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// Demo Konsult AB. Invented books from the Revision 2 company fixture.
+const LAB = ["Opening", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+const REV   = [36100, 38400, 41900, 45200, 60800, 58100, 66300, 23700, 57400, 71900, 78300, 68000];   // [0] = Dec 2025, only for receivables
+const COST  = [0, 47300, 46100, 48400, 48900, 47200, 51800, 30600, 45300, 47900, 49200, 46300];
+const LIAB  = [41200, 44300, 42800, 46100, 51700, 49600, 54900, 38200, 48700, 55800, 57900, 53600];
+const FIXED = [30000, 28000, 26000, 60000, 58000, 56000, 54000, 52000, 50000, 48000, 46000, 44000]; // equipment bought in March
+const SAVE  = [0, 0, 0, 0, 0, 0, 50000, 50000, 50000, 50000, 100000, 100000];
+const SHARE_CAPITAL = 25000, ACC_LOSS = -67000;                    // FY 2024 −46 000, FY 2025 −21 000
+const CONTRIB = LAB.map((_, m) => m >= 3 ? 170000 : 100000);      // 100 000 in Nov 2024, 70 000 in Mar 2026
+const r100 = (x) => Math.round(x / 100) * 100;
+const B = LAB.map((_, m) => {
+  const result = m === 0 ? 0 : REV[m] - COST[m];
+  const personnel = r100(COST[m] * 0.62), depr = m === 0 ? 0 : 2000, external = COST[m] - personnel - depr;
+  return { m, rev: REV[m], cost: COST[m], result, personnel, depr, external };
+});
+B.forEach((b, m) => {
+  b.ytd = m === 0 ? 0 : B[m - 1].ytd + b.result;
+  b.equity = SHARE_CAPITAL + CONTRIB[m] + ACC_LOSS + b.ytd;
+  b.liab = LIAB[m]; b.ap = r100(b.liab * 0.35); b.tax = r100(b.liab * 0.38); b.accr = b.liab - b.ap - b.tax;
+  b.assets = b.equity + b.liab; b.fixed = FIXED[m]; b.ar = r100(REV[m] * 0.7); b.orec = 6200;
+  b.cash = b.assets - b.fixed - b.ar - b.orec; b.save = SAVE[m]; b.bank = b.cash - b.save;
+});
+
+const svgNS = "http://www.w3.org/2000/svg";
+const $ = (selector, parent = document) => parent.querySelector(selector);
+const shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const longMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const amount = (value) => (value < 0 ? "−" : "") + String(Math.round(Math.abs(value))).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+const signed = (value) => (value > 0 ? "+" : "") + amount(value);
+const money = (value) => amount(value) + " kr";
+const makeSvg = (svg, tag, attrs, label) => {
+  const item = document.createElementNS(svgNS, tag);
+  for (const [key, value] of Object.entries(attrs)) item.setAttribute(key, value);
+  if (label !== undefined) item.textContent = label;
+  svg.append(item);
+  return item;
+};
+const drawLine = (svg, x1, x2, y, className) =>
+  makeSvg(svg, "line", { x1, x2, y1: y, y2: y, class: className });
+const roundedTop = (x, y, width, height) => {
+  const radius = Math.min(4, width / 2, height);
+  return "M" + x + " " + (y + height) + "V" + (y + radius) + "Q" + x + " " + y + " " + (x + radius) + " " + y +
+    "H" + (x + width - radius) + "Q" + (x + width) + " " + y + " " + (x + width) + " " + (y + radius) + "V" + (y + height) + "Z";
+};
+const rect = (svg, x, y, width, height, fill, rx = 0) =>
+  makeSvg(svg, "rect", { x, y, width, height, fill, rx });
+const bar = (svg, x, y, width, height, fill) =>
+  makeSvg(svg, "path", { d: roundedTop(x, y, width, height), fill });
+const axisLabel = (svg, x, y, label, anchor = "middle", extra = "") =>
+  makeSvg(svg, "text", { x, y, class: "axis-label " + extra, "text-anchor": anchor }, label);
+const tipRows = (rows) => "<dl>" + rows.map(([key, value]) => "<dt>" + key + "</dt><dd>" + value + "</dd>").join("") + "</dl>";
+
+function interactivePlot(host, slots, describe) {
+  const svg = $("svg", host);
+  const tip = $(".tip", host);
+  const highlight = $("rect.window", svg);
+  let active = -1;
+  let pinned = false;
+  const close = () => {
+    active = -1;
+    pinned = false;
+    tip.hidden = true;
+    highlight.setAttribute("visibility", "hidden");
+  };
+  const open = (index) => {
+    active = index;
+    const { x, width, y, height } = slots[index];
+    highlight.setAttribute("visibility", "visible");
+    highlight.setAttribute("x", x);
+    highlight.setAttribute("width", width);
+    tip.innerHTML = describe(index);
+    tip.hidden = false;
+    const offset = x >= host.clientWidth / 2 ? x - tip.offsetWidth - 8 : x + width + 8;
+    tip.style.left = Math.max(0, Math.min(host.clientWidth - tip.offsetWidth, offset)) + "px";
+    tip.style.top = Math.min(y + 15, Math.max(0, host.clientHeight - tip.offsetHeight - 2)) + "px";
+  };
+  close();
+  slots.forEach(({ x, width, y, height }, index) => {
+    const hit = rect(svg, x, y, width, height, "transparent");
+    hit.setAttribute("class", "svg-hit");
+    hit.setAttribute("data-slot", index);
+    hit.onpointerenter = (event) => { if (event.pointerType !== "touch" && !pinned) open(index); };
+    hit.onclick = () => {
+      if (pinned && active === index) { close(); return; }
+      open(index);
+      pinned = true;
+    };
+  });
+  host.onpointerleave = () => { if (!pinned) close(); };
+  host.onblur = close;
+  host.onkeydown = (event) => {
+    if (event.key === "Escape") { close(); return; }
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? slots.length - 1 :
+      active < 0 ? slots.findIndex((slot) => slot.initial) : active + (event.key === "ArrowRight" ? 1 : -1);
+    open(Math.max(0, Math.min(slots.length - 1, next)));
+  };
+  return close;
+}
+
+function initPlot(host, width, height, top, bottom) {
+  const svg = $("svg", host);
+  svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  svg.replaceChildren();
+  makeSvg(svg, "rect", { class: "window", y: top, height: bottom - top, visibility: "hidden", rx: 4 });
+  return svg;
+}
+
+const current = B.at(-1);
+const opening = B[0];
+const bridgeHost = $("#equity-plot");
+const profitHost = $("#profit-plot");
+const balanceToggle = $("#balance-toggle");
+const plToggle = $("#pl-toggle");
+const plTable = $("#profit-table");
+const sheetScroll = $(".sheet-scroll");
+
+$("#equity-number").textContent = amount(current.equity);
+$("#profit-number").textContent = signed(current.ytd);
+const currentContribution = CONTRIB.at(-1) - CONTRIB[0];
+const dividends = 0;
+const bridgeSteps = [
+  ["Opening", "Opening equity", 0, opening.equity, amount(opening.equity)],
+  ["Contributions", "Shareholder contributions", opening.equity, opening.equity + currentContribution, signed(currentContribution)],
+  ["Result", "Result year to date", opening.equity + currentContribution, current.equity + dividends, signed(current.ytd)],
+  ["Dividends", "Dividends paid", current.equity + dividends, current.equity, amount(dividends)],
+  ["Closing", "Closing book equity", 0, current.equity, amount(current.equity)]
+];
+
+function renderBridge() {
+  const width = bridgeHost.clientWidth;
+  const height = bridgeHost.clientHeight;
+  if (!width || !height) return;
+  const labelSpace = 25;
+  const top = 20;
+  const bottom = height - labelSpace;
+  const svg = initPlot(bridgeHost, width, height, top, bottom);
+  const slot = width / bridgeSteps.length;
+  const bw = Math.min(24, slot * .46);
+  const Y = (value) => bottom - value * (bottom - top) / (current.equity * 1.05);
+  drawLine(svg, 0, width, bottom + .5, "guide zero");
+
+  bridgeSteps.forEach(([label, title, from, to, value], i) => {
+    const center = (i + .5) * slot;
+    const x = center - bw / 2;
+    const y = Y(Math.max(from, to));
+    if (i > 0) drawLine(svg, x - slot + bw, x, Y(bridgeSteps[i - 1][3]), "bridge-connect");
+    if (from === to) rect(svg, x, y - 1, bw, 2, "#878787", 1);
+    else bar(svg, x, y, bw, Math.abs(Y(from) - Y(to)), i === 0 || i === 4 ? "#c98500" : "#a3a3a3");
+    axisLabel(svg, center, y - 7, value, "middle", "bridge-amount");
+    axisLabel(svg, center, height - 5, label === "Contributions" && width < 430 ? "Capital" : label);
+  });
+
+  interactivePlot(bridgeHost, bridgeSteps.map((_, i) => ({
+    x: slot * i, width: slot, y: 0, height, initial: i === bridgeSteps.length - 1
+  })), (i) => {
+    const [, title, , , value] = bridgeSteps[i];
+    return "<header><span>" + title + "</span></header><strong>" + value + " kr</strong>" +
+      (i === 4 ? "<p>Counted in net worth at 100% ownership.</p>" : "");
+  });
+}
+
+const profitMonths = B.slice(1);
+const costs = (month) => [money(month.personnel), money(month.external), money(month.depr)];
+function renderProfit() {
+  const width = profitHost.clientWidth;
+  const height = profitHost.clientHeight;
+  if (!width || !height) return;
+  const left = 38;
+  const right = width - 2;
+  const top = 9;
+  const bottom = height - 25;
+  const svg = initPlot(profitHost, width, height, top, bottom);
+  const slot = (right - left) / profitMonths.length;
+  const bw = Math.min(24, slot * .63);
+  const Y = (value) => top + (80000 - value) * (bottom - top) / 140000;
+  for (const tick of [80000, 40000, 0, -40000]) {
+    const y = Math.round(Y(tick)) + .5;
+    drawLine(svg, left, right, y, tick === 0 ? "guide zero" : "guide");
+    axisLabel(svg, left - 6, y + 4, tick ? amount(tick / 1000) + "k" : "0", "end", "y-label");
+  }
+  profitMonths.forEach((month, i) => {
+    const center = left + (i + .5) * slot;
+    const x = center - bw / 2;
+    bar(svg, x, Y(month.rev), bw, Y(0) - Y(month.rev), "#c98500");
+    rect(svg, x, Y(0) + 1, bw, Y(-month.cost) - Y(0) - 1, "#585858", 2);
+    rect(svg, x - 1, Y(month.result) - .75, bw + 2, 1.5, "#ededed", .75);
+    if (width > 430 || i % 2 === 0) axisLabel(svg, center, height - 5, LAB[month.m]);
+  });
+  interactivePlot(profitHost, profitMonths.map((_, i) => ({
+    x: left + i * slot, width: slot, y: 0, height, initial: i === profitMonths.length - 1
+  })), (i) => {
+    const month = profitMonths[i];
+    const [staff, external, depreciation] = costs(month);
+    return "<header><span>" + longMonths[i] + " 2026</span><span>" + (month === current ? "Preliminary" : "Closed") + "</span></header><strong>" +
+      signed(month.result) + " kr</strong>" + tipRows([["Revenue", money(month.rev)], ["Personnel", staff],
+        ["External costs", external], ["Depreciation", depreciation], ["Total costs", money(month.cost)]]);
+  });
+}
+
+const balanceRows = [
+  ["Fixed assets", (b) => b.fixed],
+  ["Receivables", (b) => b.ar + b.orec],
+  ["Trade receivables", (b) => b.ar, "subline"],
+  ["Other receivables", (b) => b.orec, "subline"],
+  ["Cash & bank", (b) => b.cash],
+  ["Business account", (b) => b.bank, "subline"],
+  ["Savings account", (b) => b.save, "subline"],
+  ["Total assets", (b) => b.assets, "total"],
+  ["Equity", (b) => b.equity],
+  ["Share capital", () => SHARE_CAPITAL, "subline"],
+  ["Shareholder contributions", (b) => CONTRIB[b.m], "subline"],
+  ["Accumulated losses", () => ACC_LOSS, "subline"],
+  ["Result for the year", (b) => b.ytd, "subline"],
+  ["Liabilities", (b) => b.liab],
+  ["Accounts payable", (b) => b.ap, "subline"],
+  ["Tax liabilities", (b) => b.tax, "subline"],
+  ["Accrued costs", (b) => b.accr, "subline"],
+  ["Total equity & liabilities", (b) => b.equity + b.liab, "total"]
+];
+const headerCells = (labels) => "<thead><tr>" + labels.map((label) => '<th scope="col">' + label + "</th>").join("") + "</tr></thead>";
+const dataCells = (values) => values.map((value) => "<td>" + amount(value) + "</td>").join("");
+$("#balance-sheet").innerHTML = headerCells(["Month-end", ...LAB.slice(1)]) + "<tbody>" +
+  balanceRows.map(([label, value, kind]) => '<tr class="' + (kind || "") + '"' + (kind === "subline" ? " hidden" : "") +
+    '><th scope="row">' + label + "</th>" + dataCells(profitMonths.map(value)) + "</tr>").join("") + "</tbody>";
+$("table", plTable).innerHTML = headerCells(["Month", "Revenue", "Costs", "Result"]) + "<tbody>" +
+  profitMonths.map((month) => '<tr><th scope="row">' + LAB[month.m] + "</th>" +
+    dataCells([month.rev, month.cost, month.result]) + "</tr>").join("") + "</tbody>";
+
+balanceToggle.onclick = () => {
+  const expanded = balanceToggle.getAttribute("aria-expanded") === "true";
+  balanceToggle.setAttribute("aria-expanded", !expanded);
+  document.querySelectorAll(".subline").forEach((row) => { row.hidden = expanded; });
+};
+plToggle.onclick = () => {
+  const showTable = plTable.hidden;
+  plToggle.setAttribute("aria-pressed", showTable);
+  plTable.hidden = !showTable;
+  profitHost.hidden = showTable;
+  if (!showTable) renderProfit();
+};
+const layout = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    if (target === bridgeHost) renderBridge();
+    else renderProfit();
+  }
+});
+layout.observe(bridgeHost);
+layout.observe(profitHost);
+if (matchMedia("(max-width: 700px)").matches) sheetScroll.scrollLeft = sheetScroll.scrollWidth;
+
+</script>
+</body>
+</html>
