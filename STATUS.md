@@ -7,6 +7,7 @@ owner approves `00-PLAN.md`.
 
 - Repo skeleton, agent rules (`AGENTS.md`), decision log (`02-DECISIONS.md`).
 - Private companion repo `watchfloor-private` created (local only).
+- Draft plan reviewed against the research and backfill evidence. See `research/2026-11-26-plan-review.md`.
 
 ## In flight (2026-11-26)
 
