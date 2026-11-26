@@ -1,44 +1,44 @@
 # Status
 
-**Phase:** Plan v3 (2026-11-26). Plan v2 approved (D-0004) with scope additions
-requested: projections from income and spending, drill-down pages (holdings
-inside an account, company balance sheet and P&L), a cash-flow layer, life
-milestones. These are being researched and designed, then folded into
-`00-PLAN.md` v3. No code yet; M0 starts after v3 and the name decision.
+**Phase:** Plan v3 ready for owner sign-off (2026-11-26). Plan v2 approved
+(D-0004); v3 adds the cash-flow layer, company statements, drill-downs,
+projections and life milestones (`00-PLAN.md` §15) and design revision 2
+(`design/`). No code yet. M0 starts after the decisions below.
 
 ## Done
 
-- Repo skeleton, agent rules (`AGENTS.md`), decision log (`02-DECISIONS.md`,
-  D-0001 to D-0012).
-- Private companion repo `watchfloor-private` (local only): owner data inventory
-  and backfill/connector map.
+- Agent rules (`AGENTS.md`), decision log (`02-DECISIONS.md`, D-0001 to D-0012).
+- Private companion repo `watchfloor-private` (local only): data inventory,
+  backfill/connector map, company-books instance notes.
 - Research (`research/`): prior art, data sources, architecture and security,
-  planning domain, plan review.
-- Design concept "Grid operator" v1 with mockup and renders (`design/`).
-- `00-PLAN.md` v2 approved.
-- Income, spending, projections and life milestones researched in [the cash-flow report](research/2026-11-26-cashflow-projections.md).
-
-## In flight (2026-11-26)
-
-| Topic | Output |
-|---|---|
-| Name and subdomain candidates, GitHub/npm conflict check | `research/2026-11-26-naming.md` |
-| Company books export: Accounted/gnubok API, SIE4 generic path, statement presentation | `research/2026-11-26-company-books.md` + private instance notes |
-| Design revision 2: calmer Overview, projections on the chart, milestones, account/company/cash-flow/planning mockups | `design/` |
+  planning domain, plan review, naming, company books, cash flow and
+  projections.
+- Design revision 2: calmer Overview with projection and milestones; account,
+  company, cash-flow and planning mockups (`design/`, sources in `design/src/`,
+  build with `node design/build.mjs`).
+- `00-PLAN.md` v3.
 
 ## Open decisions (owner)
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D3 | Product name and subdomain(s) | Pending naming research |
-| D13 | Country focus | Swedish-first features (SIE, BankID/PSD2 banks, ISK/KF, Skatteverket rules) on a country-neutral core; English UI with Swedish translation from the start |
-| D14 | Wealth vs whole personal finance | Wealth-first with a cash-flow layer (income, spending by a few categories, savings rate) that feeds projections; no envelope budgeting. Confirm after research |
+| D3 | Name and subdomains | Keep **Watchfloor** (no notable GitHub/npm/product conflict). Short `wf` plus descriptive `watchfloor` subdomain. Trademark register check before logo work |
+| D13 | Country focus | Swedish-first features on a country-neutral core; English UI with Swedish translation from the start |
+| D14 | Wealth vs whole personal finance | Wealth-first with a light cash-flow layer (income, ~6 spending categories, savings rate) feeding projections; no budgets |
+| D15 | Design revision 2 defaults: (a) 5 nav destinations, (b) projection on by default, 24 months at 5Y, (c) own-company dividends excluded from savings rate by default, (d) projected columns in muted class hues, (e) milestone labels shown in the lane | Yes to all |
 
 ## Next
 
-1. Fold research and design revision 2 into `00-PLAN.md` v3.
-2. Owner decides D3, D13, D14; create private GitHub repos (D-0012).
-3. M0 task breakdown and build.
+1. Owner answers D3, D13–D15 and signs off plan v3.
+2. Create both repos as private on GitHub (D-0012) under the chosen name.
+3. M0 task breakdown into parallel agent tasks, then build.
+
+## Owner actions (when the milestone needs them)
+
+- M2 backfill: authorise the Gmail connector (Tradera sale emails); export
+  histories listed in the private backfill plan.
+- M4: create a read-only Accounted API key (the current MCP key can write),
+  register Enable Banking, create read-only exchange keys.
 
 ## Hosting target (generic)
 

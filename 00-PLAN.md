@@ -230,10 +230,19 @@ FX and indices. **Wall mode** is a mode of the Overview scaled from one root
 size for TVs; **privacy mode** masks amounts at the server (not CSS blur) and
 indexes the chart to 100; a **demo dataset** produces README screenshots.
 
-**Design follow-ups from plan v2** (before M1 UI work): add *unknown* and
-*incomplete* states to the month-status track and suppress comparisons against
-incomplete months; draw liabilities below the baseline with a net-worth tick;
-show months-changed-since-revision markers.
+**Revision 2** (`design/concept.md` "Revision 2"; mockups generated from
+`design/src/` by `node design/build.mjs`): the Overview drops from 9 default
+panels to 4 (hero chart, one figures strip, "Needs attention", allocation);
+healthy sources fold into one line; movers, milestones and reference rates move
+into a closed drawer. The hero chart gains the projection (future columns in
+muted hues after a "Today" line, downside–upside band, three end labels), the
+month states backfilled / closed / open / unknown / incomplete plus a "revised"
+dot, liabilities below the baseline with a net-worth tick, and a milestone lane
+above the plot. Navigation goes from 7 to 5 destinations: Overview, Accounts
+(incl. companies and physical assets), Cash flow, Planning, Data (connectors,
+imports, monthly close). New mockups: account (broker ISK with holdings and tax
+estimate), company (equity bridge, monthly balance sheet and P&L with
+drill-to-postings), cash flow, planning. The v2 design follow-ups are done.
 
 Fixed requirements regardless of direction: hero monthly net-worth column chart
 spanning full history with liabilities below the baseline; big KPI numbers

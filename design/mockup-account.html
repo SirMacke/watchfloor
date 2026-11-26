@@ -1,0 +1,1188 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-mode="desk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchfloor — Account detail: broker ISK (design mockup, synthetic data)</title>
+<!--
+  GENERATED FILE. Edit design/src/account.html (page) or design/src/base.css, base.js, shell.html (shared),
+  then run: node design/build.mjs
+  ALL DATA IS SYNTHETIC: generated in the script below from a fixed seed. No real person, account,
+  institution or balance is represented.
+-->
+<!--
+  Account detail for a broker investment savings account (ISK). Reached from Accounts, from an
+  allocation row or from a tooltip on the Overview. Flags: #privacy, #light, #range=12|36|60, #table.
+  The tax parameters in the estimate panel are placeholders, not verified figures.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ── Tokens ─────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: dark;
+  --plane: #070a0e;        /* the dark room */
+  --panel: #0d1218;        /* chart surface — palette validated against this */
+  --raised: #151d27;
+  --line: #1b2530;
+  --line-strong: #2a3644;
+  --grid: #19232e;
+  --axis: #2f3c4b;
+  --ink: #e8eef4;
+  --ink-2: #a3b1c2;
+  --ink-3: #7b8a9c;
+  --ink-inv: #070a0e;
+
+  /* Categorical: asset classes, fixed order = stack order (bottom → top).
+     Validated with dataviz/scripts/validate_palette.js --mode dark --surface #0d1218 */
+  --s-cash: #199e70;
+  --s-broker: #3987e5;
+  --s-company: #c98500;
+  --s-p2p: #d55181;
+  --s-physical: #9085e9;
+  --s-crypto: #d95926;
+  --on-company: #ffffff;   /* label colour inside the yellow fill */
+  --col-total: #6f8196;    /* neutral columns: de-emphasis grey, open month in ink */
+  --liab: #4d5b6d;         /* liabilities and outflows: below the baseline, neutral */
+  --proj-mix: 60%;         /* projected months: same hue, mixed this far toward the surface */
+  --band: rgba(232, 238, 244, 0.085);   /* scenario range behind projected columns */
+
+  /* Status: reserved, never a series colour, always icon + label */
+  --good: #0ca30c;
+  --warn: #fab219;
+  --serious: #ec835a;
+  --crit: #d03b3b;
+  --up: #3dbb55;
+  --down: #f07b7b;
+
+  --prov-backfill: #2c3846;
+  --prov-closed: #586779;
+  --prov-open: #e8eef4;
+
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --r: 0.375rem;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --plane: #e9ecef;
+  --panel: #fbfcfc;
+  --raised: #ffffff;
+  --line: #dde2e7;
+  --line-strong: #c3cad2;
+  --grid: #e8ecef;
+  --axis: #b4bdc7;
+  --ink: #0d1319;
+  --ink-2: #47525e;
+  --ink-3: #6b7682;
+  --ink-inv: #fbfcfc;
+  /* same six hues, light steps; validated --mode light --surface #fbfcfc */
+  --s-cash: #1baf7a;
+  --s-broker: #2a78d6;
+  --s-company: #eda100;
+  --s-p2p: #e87ba4;
+  --s-physical: #6250d6;
+  --s-crypto: #eb6834;
+  --on-company: #0b0b0b;
+  --col-total: #8794a2;
+  --liab: #a3adb8;
+  --band: rgba(13, 19, 25, 0.07);
+  --up: #006300;
+  --down: #b42a2a;
+  --prov-backfill: #d3d9df;
+  --prov-closed: #8d99a6;
+  --prov-open: #0d1319;
+}
+html[data-mode="wall"] { font-size: max(16px, calc(100vw / 90)); }
+
+/* ── Base ───────────────────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+html { font-size: 16px; }
+body {
+  margin: 0; background: var(--plane); color: var(--ink);
+  font: 400 0.8125rem/1.4 var(--sans);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.ico { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[hidden] { display: none !important; }
+
+.app { min-height: 100vh; display: flex; flex-direction: column; }
+
+/* ── Top bar ────────────────────────────────────────────────────────────── */
+.topbar {
+  display: flex; align-items: center; gap: 1.5rem; height: 3rem; padding: 0 1rem;
+  background: var(--panel); border-bottom: 1px solid var(--line); flex: none;
+}
+.brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; letter-spacing: 0.16em; font-size: 0.75rem; text-decoration: none; }
+.brand svg { width: 1.125rem; height: 1.125rem; }
+.nav { display: flex; align-self: stretch; gap: 0.25rem; }
+.nav a {
+  display: flex; align-items: center; gap: 0.375rem; padding: 0 0.625rem; color: var(--ink-3);
+  text-decoration: none; border-bottom: 2px solid transparent; border-top: 2px solid transparent; white-space: nowrap;
+}
+.nav a:hover { color: var(--ink-2); }
+.nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
+.count {
+  display: inline-flex; align-items: center; gap: 0.2rem; font: 500 0.625rem/1 var(--mono); padding: 0.2rem 0.3rem;
+  border-radius: 0.2rem; color: var(--ink); background: var(--raised); border: 1px solid var(--line-strong);
+}
+.count .ico { width: 0.625rem; height: 0.625rem; color: var(--serious); stroke-width: 2; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 0.875rem; }
+.badge {
+  font: 500 0.625rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2);
+  border: 1px solid var(--line-strong); border-radius: 0.2rem; padding: 0.3rem 0.4rem; white-space: nowrap;
+}
+.asof { display: flex; align-items: center; gap: 0.5rem; color: var(--ink-2); white-space: nowrap; }
+.asof .clock { font: 500 0.8125rem/1 var(--mono); color: var(--ink); }
+.live-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--good); flex: none; animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+.ibtns { display: flex; gap: 0.125rem; }
+.ibtn { width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: var(--r); color: var(--ink-3); }
+.ibtn:hover { color: var(--ink); background: var(--raised); }
+.ibtn[aria-pressed="true"] { color: var(--ink); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+/* ── Controls ───────────────────────────────────────────────────────────── */
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; flex: none; }
+.seg button { padding: 0.25rem 0.625rem; color: var(--ink-3); font-size: 0.75rem; white-space: nowrap; }
+.seg button + button { border-left: 1px solid var(--line-strong); }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--ink); }
+.tbtn {
+  display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.55rem; font-size: 0.75rem; color: var(--ink-3);
+  border: 1px solid var(--line-strong); border-radius: var(--r); white-space: nowrap; flex: none; text-decoration: none;
+}
+.tbtn:hover { color: var(--ink); }
+.tbtn[aria-pressed="true"] { color: var(--ink); background: var(--raised); }
+.tbtn.icon { padding: 0.25rem 0.4rem; }
+/* switch: a labelled on/off control (projection, milestones) */
+.sw-btn .dot { width: 1.375rem; height: 0.75rem; border-radius: 0.75rem; background: var(--line-strong); position: relative; flex: none; }
+.sw-btn .dot::after { content: ""; position: absolute; top: 0.125rem; left: 0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--ink-3); transition: transform 120ms; }
+.sw-btn[aria-pressed="true"] .dot { background: var(--ink-3); }
+.sw-btn[aria-pressed="true"] .dot::after { transform: translateX(0.625rem); background: var(--ink); }
+.act {
+  font-size: 0.6875rem; font-weight: 500; padding: 0.2rem 0.5rem; border-radius: 0.25rem; white-space: nowrap;
+  color: var(--ink); background: var(--raised); border: 1px solid var(--line-strong); text-decoration: none;
+}
+.act:hover { border-color: var(--ink-3); }
+.link { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--line-strong); }
+.link:hover { color: var(--ink); border-bottom-color: var(--ink-3); }
+
+/* ── Panels ─────────────────────────────────────────────────────────────── */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; display: flex; flex-direction: column; }
+.panel-h {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 1.75rem;
+  padding: 0.625rem 0.875rem 0; font-size: 0.6875rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3);
+}
+.panel-h .h-meta { letter-spacing: 0; text-transform: none; font-size: 0.6875rem; color: var(--ink-3); white-space: nowrap; }
+.panel-h .ctl { display: flex; align-items: center; gap: 0.5rem; letter-spacing: 0; text-transform: none; }
+.p-body { padding: 0.5rem 0.875rem 0.75rem; flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.p-note { color: var(--ink-3); font-size: 0.6875rem; line-height: 1.45; }
+.p-note b { color: var(--ink-2); font-weight: 500; }
+
+.arr { font-size: 0.6em; position: relative; top: -0.15em; }
+.up .arr, .arr.up { color: var(--up); }
+.down .arr, .arr.down { color: var(--down); }
+.flat .arr { color: var(--ink-3); }
+.st-ok { color: var(--good); } .st-stale { color: var(--warn); } .st-action { color: var(--serious); } .st-error { color: var(--crit); } .st-manual { color: var(--ink-3); }
+.bg-ok { background: var(--good); } .bg-stale { background: var(--warn); } .bg-action { background: var(--serious); } .bg-manual { background: var(--ink-3); }
+
+.sw { width: 0.625rem; height: 0.625rem; border-radius: 2px; flex: none; display: inline-block; }
+.sw.cash { background: var(--s-cash); } .sw.broker { background: var(--s-broker); } .sw.company { background: var(--s-company); }
+.sw.p2p { background: var(--s-p2p); } .sw.physical { background: var(--s-physical); } .sw.crypto { background: var(--s-crypto); }
+.sw.total, .sw.neutral { background: var(--col-total); } .sw.liab, .sw.out { background: var(--liab); } .sw.ink { background: var(--ink); }
+.sw.inc { background: var(--ink-2); }
+.sw.proj { opacity: 0.5; }
+.sw.tick { height: 0.125rem; width: 0.75rem; border-radius: 1px; background: var(--ink); }
+.sw.line { height: 0.125rem; width: 0.875rem; border-radius: 1px; background: var(--ink); }
+.sw.bandk { background: var(--band); box-shadow: inset 0 1px 0 var(--ink-3), inset 0 -1px 0 var(--ink-3); width: 0.875rem; }
+.sw.hatch { background: repeating-linear-gradient(135deg, var(--ink-3) 0 1px, transparent 1px 3px); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0.625rem 0.875rem 0; color: var(--ink-2); font-size: 0.75rem; }
+.legend span { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.legend .sep { width: 1px; height: 0.75rem; background: var(--line-strong); gap: 0; }
+
+.meter { height: 0.25rem; border-radius: 0.25rem; background: var(--line-strong); overflow: hidden; margin-top: 0.375rem; }
+.meter i { display: block; height: 100%; border-radius: 0.25rem; background: var(--ink-2); }
+
+/* ── Column chart (one component for every page) ────────────────────────── */
+.plot { position: relative; flex: 1 1 auto; min-height: 13rem; margin: 0.25rem 0.375rem 0; outline-offset: -2px; }
+.plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.plot text { font-family: var(--mono); font-size: 0.6875rem; fill: var(--ink-3); }
+.plot .grid { stroke: var(--grid); stroke-width: 1; }
+.plot .axis { stroke: var(--axis); stroke-width: 1; }
+.plot .yearline { stroke: var(--grid); stroke-width: 1; }
+.plot .year { fill: var(--ink-2); font-family: var(--sans); font-size: 0.75rem; }
+.plot .seg-cash { fill: var(--s-cash); } .plot .seg-broker { fill: var(--s-broker); } .plot .seg-company { fill: var(--s-company); }
+.plot .seg-p2p { fill: var(--s-p2p); } .plot .seg-physical { fill: var(--s-physical); } .plot .seg-crypto { fill: var(--s-crypto); }
+.plot .seg-total, .plot .seg-neutral { fill: var(--col-total); } .plot .col.is-open .seg-total { fill: var(--ink); }
+.plot .seg-liab, .plot .seg-out { fill: var(--liab); }
+.plot .seg-inc { fill: var(--ink-2); } .plot .seg-ink { fill: var(--ink); }
+/* projected months: the same hue, muted toward the surface */
+.plot .col.proj .seg-cash { fill: color-mix(in oklab, var(--s-cash) var(--proj-mix), var(--panel)); }
+.plot .col.proj .seg-broker { fill: color-mix(in oklab, var(--s-broker) var(--proj-mix), var(--panel)); }
+.plot .col.proj .seg-company { fill: color-mix(in oklab, var(--s-company) var(--proj-mix), var(--panel)); }
+.plot .col.proj .seg-p2p { fill: color-mix(in oklab, var(--s-p2p) var(--proj-mix), var(--panel)); }
+.plot .col.proj .seg-physical { fill: color-mix(in oklab, var(--s-physical) var(--proj-mix), var(--panel)); }
+.plot .col.proj .seg-crypto { fill: color-mix(in oklab, var(--s-crypto) var(--proj-mix), var(--panel)); }
+.plot .col.proj .seg-total, .plot .col.proj .seg-neutral, .plot .col.proj .seg-inc { fill: color-mix(in oklab, var(--col-total) var(--proj-mix), var(--panel)); }
+.plot .col.proj .seg-liab, .plot .col.proj .seg-out { fill: color-mix(in oklab, var(--liab) 60%, var(--panel)); }
+.plot .col.proj .tick { fill: var(--ink-2); }
+.plot .col.part .seg-inc, .plot .col.part .seg-out, .plot .col.part .seg-company, .plot .col.part .seg-neutral { opacity: 0.55; }
+.plot .tick { fill: var(--ink); } .plot .tick-ring { fill: var(--panel); }
+.plot .cap { fill: url(#hatch); }
+.plot .col { transition: opacity 120ms linear; }
+.plot svg.has-active .col { opacity: 0.38; }
+.plot svg.has-active .col.is-active { opacity: 1; }
+.plot .hoverband { fill: var(--raised); opacity: 0; }
+.plot svg.has-active .hoverband { opacity: 1; }
+.plot .hit { fill: transparent; }
+.plot .prov-backfill { fill: var(--prov-backfill); } .plot .prov-closed { fill: var(--prov-closed); } .plot .prov-open { fill: var(--prov-open); }
+.plot .prov-unknown { fill: none; stroke: var(--ink-3); stroke-width: 1; } .plot .prov-incomplete { fill: var(--warn); }
+.plot .prov-plan { fill: none; }
+.plot .rev { fill: var(--ink); }
+.plot .note { fill: var(--ink-2); font-family: var(--sans); font-size: 0.6875rem; }
+.plot .note .strong { fill: var(--ink); font-weight: 600; }
+.plot .note.dim { fill: var(--ink-3); }
+.plot .leader { stroke: var(--axis); stroke-width: 1; }
+.plot .sband { fill: var(--band); } .plot .sband-edge { fill: none; stroke: var(--ink-3); stroke-width: 1; }
+.plot .today { stroke: var(--ink-2); stroke-width: 1; }
+.plot .today-l { fill: var(--ink); font-family: var(--sans); font-size: 0.6875rem; font-weight: 500; }
+.plot .hline { stroke: var(--ink-3); stroke-width: 1; }
+.plot .ln { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .ln-ring { fill: none; stroke: var(--panel); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+.plot .ln-dot { fill: var(--ink); stroke: var(--panel); stroke-width: 2; }
+.plot .flag-pole { stroke: var(--axis); stroke-width: 1; }
+.plot .flag { fill: var(--ink-2); stroke: var(--ink-2); stroke-width: 1; stroke-linejoin: round; }
+.plot .flag.planned { fill: var(--panel); }
+.plot .flag-l { fill: var(--ink-2); font-family: var(--sans); font-size: 0.6875rem; }
+.plot svg.rise .col { transform-box: fill-box; transform-origin: 50% 100%; animation: rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: var(--d, 0ms); }
+@keyframes rise { from { transform: scaleY(0); opacity: 0; } }
+
+.tip {
+  position: absolute; z-index: 5; pointer-events: none; min-width: 15rem; max-width: 19rem; padding: 0.625rem 0.75rem;
+  background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r);
+  box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.45); opacity: 0; transition: opacity 90ms linear;
+}
+.tip.on { opacity: 1; }
+.tip-h { display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: var(--ink-2); font-size: 0.75rem; }
+.tip-tag { font: 500 0.625rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.tip-tag .ico { width: 0.75rem; height: 0.75rem; }
+.tip-total { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 0.2rem 0 0.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--line-strong); }
+.tip-total .v { font-size: 1.125rem; font-weight: 600; white-space: nowrap; }
+.tip-total .d { font-size: 0.75rem; color: var(--ink-2); white-space: nowrap; }
+.tip-row { display: grid; grid-template-columns: 0.875rem 1fr auto 2.75rem; align-items: center; gap: 0.5rem; padding: 0.125rem 0; font-size: 0.75rem; }
+.tip-row.two { grid-template-columns: 0.875rem 1fr auto; }
+.tip-row .key { width: 0.875rem; height: 0.1875rem; border-radius: 1px; }
+.tip-row .n { color: var(--ink-2); white-space: nowrap; }
+.tip-row .v { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--ink); text-align: right; white-space: nowrap; }
+.tip-row .p { font-variant-numeric: tabular-nums; color: var(--ink-3); text-align: right; }
+.tip-row.sum { border-top: 1px solid var(--line-strong); margin-top: 0.25rem; padding-top: 0.3rem; }
+.tip-foot { margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--line-strong); color: var(--ink-3); font-size: 0.6875rem; display: flex; justify-content: space-between; gap: 1rem; }
+.tip-foot.col { flex-direction: column; gap: 0.2rem; }
+.tip-foot .ms { display: flex; gap: 0.4rem; align-items: baseline; color: var(--ink-2); }
+.tip-foot .warn { color: var(--ink-2); display: flex; gap: 0.4rem; align-items: flex-start; }
+.tip-foot .ico { width: 0.8125rem; height: 0.8125rem; position: relative; top: 0.1rem; }
+
+.chart-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.25rem 0.875rem 0.625rem; color: var(--ink-3); font-size: 0.6875rem; flex-wrap: wrap; }
+.prov-legend { display: flex; gap: 0.25rem 0.875rem; align-items: center; flex-wrap: wrap; }
+.prov-legend span { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.35rem; }
+.prov-legend i { display: inline-block; width: 0.75rem; height: 0.1875rem; border-radius: 1px; }
+.prov-legend i.unknown { background: none; box-shadow: inset 0 0 0 1px var(--ink-3); height: 0.25rem; }
+.prov-legend i.dot { width: 0.25rem; height: 0.25rem; border-radius: 50%; background: var(--ink); }
+.prov-legend i.hatch { height: 0.4rem; background: repeating-linear-gradient(135deg, var(--ink-3) 0 1px, transparent 1px 3px); }
+
+/* ── Tables ─────────────────────────────────────────────────────────────── */
+.tablewrap { flex: 1 1 auto; min-height: 13rem; height: 0; overflow: auto; margin: 0.5rem 0.875rem 0.75rem; border: 1px solid var(--line); border-radius: var(--r); }
+.tablewrap.auto { height: auto; min-height: 0; flex: none; }
+table.data { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+table.data th, table.data td { padding: 0.3rem 0.625rem; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+table.data th { position: sticky; top: 0; background: var(--raised); color: var(--ink-2); font-weight: 500; }
+table.data th:first-child, table.data td:first-child { text-align: left; }
+table.data td { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+table.data td:first-child { font-family: var(--sans); color: var(--ink); }
+table.data td.t { color: var(--ink); font-weight: 500; }
+table.data tr:last-child td { border-bottom: 0; }
+table.data .l { text-align: left; }
+table.data .dim { color: var(--ink-3); }
+
+/* ── Sub-page chrome ────────────────────────────────────────────────────── */
+.page { flex: 1 0 auto; display: grid; gap: 0.75rem; padding: 0 1rem 1rem; align-content: start; }
+.page-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; padding: 0.75rem 1rem 0.625rem; flex-wrap: wrap; }
+.crumbs { display: flex; gap: 0.4rem; align-items: center; color: var(--ink-3); font-size: 0.75rem; }
+.crumbs a { color: var(--ink-3); text-decoration: none; } .crumbs a:hover { color: var(--ink); }
+.page-h h1 { margin: 0.125rem 0 0; font-size: 1.375rem; font-weight: 500; letter-spacing: -0.01em; display: flex; align-items: center; gap: 0.625rem; }
+.page-h h1 .sw { width: 0.75rem; height: 0.75rem; }
+.page-h .sub { color: var(--ink-2); font-size: 0.75rem; margin-top: 0.125rem; }
+.page-h .ctl { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.6875rem; color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: 1rem; padding: 0.15rem 0.5rem; white-space: nowrap; }
+.chip .ico { width: 0.75rem; height: 0.75rem; }
+.cols { display: grid; gap: 0.75rem; min-width: 0; }
+.fig .l { font-size: 0.6875rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); display: flex; justify-content: space-between; gap: 0.5rem; white-space: nowrap; }
+.fig .l em { font-style: normal; letter-spacing: 0; text-transform: none; }
+.fig .v { font-size: 1.5rem; line-height: 1.2; font-weight: 500; letter-spacing: -0.015em; white-space: nowrap; margin-top: 0.125rem; }
+.fig .v small { font-size: 0.8125rem; color: var(--ink-3); font-weight: 400; letter-spacing: 0; margin-left: 0.2rem; }
+.fig .s { font-size: 0.6875rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fig.big .v { font-size: 2.5rem; letter-spacing: -0.02em; line-height: 1.1; }
+.figs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.figs > .fig { padding: 0.625rem 0.875rem 0.75rem; border-left: 1px solid var(--line); min-width: 0; text-decoration: none; display: block; }
+.figs > .fig:first-child { border-left: 0; }
+a.fig:hover .l { color: var(--ink-2); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; font-size: 0.75rem; margin: 0; }
+.kv dt { color: var(--ink-3); white-space: nowrap; } .kv dd { margin: 0; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.kv dd.l { text-align: left; }
+.kv .rule { grid-column: 1 / -1; height: 1px; background: var(--line); margin: 0.2rem 0; }
+.kv dt.strong, .kv dd.strong { color: var(--ink); font-weight: 600; }
+.amt-mask { letter-spacing: 0.06em; color: var(--ink-3); }
+html[data-privacy="on"] .amt { letter-spacing: 0.06em; color: var(--ink-3); }
+
+.mnav, .short { display: none; }
+@media (max-width: 760px) {
+  html[data-mode="desk"] .nav, html[data-mode="desk"] .badge, html[data-mode="desk"] .no-phone, html[data-mode="desk"] .long { display: none; }
+  html[data-mode="desk"] .short { display: inline; }
+  html[data-mode="desk"] .legend .sep { display: none; }
+  html[data-mode="desk"] .fig .l { white-space: normal; }
+  html[data-mode="desk"] .topbar { gap: 0.75rem; padding: 0 0.75rem; }
+  html[data-mode="desk"] .app { padding-bottom: 3.5rem; }
+  html[data-mode="desk"] .page { padding: 0 0.75rem 0.75rem; }
+  html[data-mode="desk"] .page-h { padding: 0.75rem; }
+  html[data-mode="desk"] .mnav {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 3.5rem; display: grid; grid-template-columns: repeat(5, 1fr);
+    background: var(--panel); border-top: 1px solid var(--line-strong); z-index: 10;
+  }
+  .mnav a { display: grid; place-items: center; align-content: center; gap: 0.2rem; font-size: 0.625rem; color: var(--ink-3); text-decoration: none; position: relative; }
+  .mnav a[aria-current="page"] { color: var(--ink); }
+  .mnav .ico { width: 1.125rem; height: 1.125rem; }
+  .mnav .pip { position: absolute; top: 0.6rem; left: calc(50% + 0.45rem); width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--serious); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot, .plot svg.rise .col { animation: none; }
+  .plot .col, .tip { transition: none; }
+}
+
+
+.layout { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; }
+.main, .side { display: grid; gap: 0.75rem; min-width: 0; }
+.val-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; padding: 0.125rem 0.875rem 0; flex-wrap: wrap; }
+.val-row .figs3 { display: flex; gap: 1.75rem; padding-bottom: 0.3rem; }
+.val-row .figs3 .fig .v { font-size: 1.125rem; }
+.value .plot { height: 17rem; flex: none; }
+.value .tablewrap { height: 17rem; flex: none; }
+.pad0 { padding: 0.5rem 0 0.25rem; }
+table.data.flush th, table.data.flush td { padding: 0.4rem 0.875rem; }
+table.data.flush th { position: static; background: none; font-size: 0.625rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--line); }
+table.data.flush td small { color: var(--ink-3); font-size: 0.6875rem; margin-left: 0.4rem; font-family: var(--sans); }
+table.data.flush tfoot td { border-top: 1px solid var(--line-strong); border-bottom: 0; color: var(--ink); font-weight: 600; }
+.bar-cell { display: inline-flex; align-items: center; gap: 0.5rem; justify-content: flex-end; }
+.bar-cell i { display: inline-block; height: 0.25rem; border-radius: 0.25rem; background: var(--s-broker); min-width: 2px; }
+.bar-cell .trk { width: 4.5rem; display: flex; justify-content: flex-start; background: var(--line); border-radius: 0.25rem; }
+.tx-type { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--ink-2); }
+.tx-type .ico { width: 0.75rem; height: 0.75rem; color: var(--ink-3); }
+.est { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.5rem; margin-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+.est .v { font-size: 1.5rem; font-weight: 500; letter-spacing: -0.015em; white-space: nowrap; }
+.est .v small { font-size: 0.8125rem; color: var(--ink-3); font-weight: 400; margin-left: 0.2rem; }
+.est .s { font-size: 0.6875rem; color: var(--ink-3); text-align: right; }
+.inp { display: inline-block; font-size: 0.5625rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: 0.2rem; padding: 0 0.25rem; margin-left: 0.35rem; vertical-align: 0.1em; }
+.status-line { display: flex; align-items: center; gap: 0.5rem; padding-bottom: 0.5rem; margin-bottom: 0.5rem; border-bottom: 1px solid var(--line); font-weight: 500; }
+@media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { grid-template-columns: 1fr 1fr; align-items: start; } }
+@media (max-width: 760px) {
+  .side { grid-template-columns: minmax(0, 1fr); }
+  .val-row .figs3 { gap: 0.5rem 1.25rem; flex-wrap: wrap; } .fig.big .v { font-size: 2rem; }
+  .scroll-x { overflow-x: auto; } .value .plot, .value .tablewrap { height: 14rem; }
+  table.data.flush .opt { display: none; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.25" height="4" fill="var(--ink-3)"/></pattern>
+    <symbol id="i-ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M5.2 8.3l1.9 1.9 3.8-4.2"/></symbol>
+    <symbol id="i-stale" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.6V8l2.3 1.5"/></symbol>
+    <symbol id="i-action" viewBox="0 0 16 16"><path d="M8 1.5 14.5 8 8 14.5 1.5 8Z"/><path d="M8 5v3.4M8 10.8v.1"/></symbol>
+    <symbol id="i-error" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/></symbol>
+    <symbol id="i-manual" viewBox="0 0 16 16"><path d="M2.8 13.2l.7-2.9 7.2-7.2 2.2 2.2-7.2 7.2z"/><path d="M9.3 4.5l2.2 2.2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.3v3.6M8 5.1v.1"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2 14.5 13.5h-13Z"/><path d="M8 6.4v3.2M8 11.6v.1"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.5 8S3.9 3.5 8 3.5 14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></symbol>
+    <symbol id="i-theme" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 2v12A6 6 0 0 0 8 2Z" fill="currentColor"/></symbol>
+    <symbol id="i-wall" viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1"/><path d="M5.5 13.75h5M8 11.25v2.5"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 16 16"><path d="M2 4.5h6.5M12.5 4.5H14M2 11.5h1.5M7.5 11.5H14"/><circle cx="10.5" cy="4.5" r="1.75"/><circle cx="5.5" cy="11.5" r="1.75"/></symbol>
+    <symbol id="i-table" viewBox="0 0 16 16"><rect x="2" y="2.75" width="12" height="10.5" rx="1"/><path d="M2 6.25h12M2 9.75h12M6.5 6.25v7"/></symbol>
+    <symbol id="i-bars" viewBox="0 0 16 16"><path d="M3 13V8.5M6.5 13V5.5M10 13V7.5M13.5 13V3"/></symbol>
+    <symbol id="i-stack" viewBox="0 0 16 16"><path d="M4 13.5V9M4 7V4.5M8 13.5V10.5M8 8.5V2.5M12 13.5V8M12 6V5"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 16 16"><rect x="1.75" y="3.75" width="12.5" height="9" rx="1.25"/><path d="M10.5 8.25h1.25M1.75 6.5h12.5"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 16 16"><path d="M2.5 5.5h9M9 3l2.5 2.5L9 8M13.5 10.5h-9M7 8l-2.5 2.5L7 13"/></symbol>
+    <symbol id="i-plan" viewBox="0 0 16 16"><path d="M2 12.5l4-4.5 3 2.5 5-6.5"/><path d="M10.75 4H14v3.25"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 16 16"><circle cx="4" cy="8" r="2"/><circle cx="12" cy="4" r="1.75"/><circle cx="12" cy="12" r="1.75"/><path d="M5.8 7.1l4.6-2.3M5.8 8.9l4.6 2.3"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 16 16"><path d="M4 14V2.5M4 3h8l-2 2.75L12 8.5H4"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.25" y="7" width="9.5" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></symbol>
+    <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.8 9.2l2.4-2.4M7.2 4.6l1-1a2.7 2.7 0 0 1 3.8 3.8l-1 1M8.8 11.4l-1 1a2.7 2.7 0 0 1-3.8-3.8l1-1"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+
+<header class="topbar">
+    <a class="brand" href="mockup-overview.html" aria-label="Watchfloor">
+      <svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><rect x="1" y="10" width="3.5" height="5" rx="0.75"/><rect x="7.25" y="6" width="3.5" height="9" rx="0.75"/><rect x="13.5" y="2" width="3.5" height="13" rx="0.75"/><rect x="1" y="16.25" width="16" height="1" opacity="0.45"/></svg>
+      WATCHFLOOR
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="mockup-overview.html" data-nav="overview">Overview</a>
+      <a href="mockup-account.html" data-nav="accounts">Accounts</a>
+      <a href="mockup-cashflow.html" data-nav="cashflow">Cash flow</a>
+      <a href="mockup-planning.html" data-nav="planning">Planning</a>
+      <a href="#" data-nav="data">Data <span class="count"><svg class="ico"><use href="#i-action"/></svg>2</span></a>
+    </nav>
+    <div class="top-right">
+      <span class="badge" title="Every figure on this screen is synthetic">Demo data</span>
+      <div class="asof" title="Time of the most recent successful sync">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span class="date no-phone">Thu 26 Nov 2026</span>
+        <span class="clock">14:32</span>
+      </div>
+      <div class="ibtns">
+        <button class="ibtn" id="btnPrivacy" aria-pressed="false" title="Privacy mode — mask amounts (P)"><svg class="ico"><use href="#i-eye"/></svg><span class="sr">Privacy mode</span></button>
+        <button class="ibtn" id="btnTheme" aria-pressed="false" title="Daylight theme (T)"><svg class="ico"><use href="#i-theme"/></svg><span class="sr">Toggle theme</span></button>
+        <button class="ibtn" id="btnWall" aria-pressed="false" title="Wall mode (W)" hidden><svg class="ico"><use href="#i-wall"/></svg><span class="sr">Wall mode</span></button>
+        <button class="ibtn no-wall no-phone" title="Settings"><svg class="ico"><use href="#i-settings"/></svg><span class="sr">Settings</span></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-h">
+    <div>
+      <div class="crumbs"><a href="#">Accounts</a><span>/</span><a href="#">Brokerage</a><span>/</span><span>Demo Broker</span></div>
+      <h1><i class="sw broker"></i>Demo Broker · ISK</h1>
+      <div class="sub">Investment savings account · SEK · held by you, 100 % · counted in Brokerage</div>
+    </div>
+    <div class="ctl">
+      <span class="chip"><svg class="ico st-ok"><use href="#i-ok"/></svg>Fresh · synced 12 min ago</span>
+      <span class="chip"><svg class="ico"><use href="#i-lock"/></svg>Read-only access</span>
+      <div class="seg" role="group" aria-label="Accounts at this broker"><button aria-pressed="true">ISK</button><button aria-pressed="false">KF</button></div>
+    </div>
+  </div>
+
+  <main class="page">
+    <div class="layout">
+      <div class="main">
+
+        <section class="panel value" aria-labelledby="valTitle">
+          <div class="panel-h">
+            <span id="valTitle">Value · month-end</span>
+            <div class="ctl">
+              <div class="seg" id="segRange" role="group" aria-label="History">
+                <button data-range="12" aria-pressed="false">1Y</button><button data-range="36" aria-pressed="false">3Y</button><button data-range="60" aria-pressed="true">5Y</button>
+              </div>
+              <button class="tbtn icon" id="btnTable" aria-pressed="false" title="Table view"><svg class="ico"><use href="#i-table"/></svg><span class="sr">Table view</span></button>
+            </div>
+          </div>
+          <div class="val-row">
+            <div class="fig big"><div class="v"><span class="amt" id="vNow"></span><small>kr</small></div></div>
+            <div class="figs3">
+              <div class="fig"><div class="l">vs Oct close</div><div class="v" id="vMonth"></div></div>
+              <div class="fig"><div class="l">12 months</div><div class="v" id="vYear"></div></div>
+              <div class="fig"><div class="l">Return on deposits</div><div class="v" id="vRet"></div></div>
+            </div>
+          </div>
+          <div class="legend"><span><i class="sw broker"></i>Value</span><span><i class="sw line"></i>Money put in, cumulative</span></div>
+          <div class="plot" id="plot" tabindex="0" role="application" aria-label="Column chart of the account's month-end value with cumulative deposits as a line. Use left and right arrow keys to step through months.">
+            <svg aria-hidden="true"></svg><div class="tip" role="status"></div>
+          </div>
+          <div class="tablewrap" id="tableWrap" hidden></div>
+          <div class="chart-foot"><div class="prov-legend">
+            <span><i style="background:var(--prov-backfill)"></i>Backfilled from CSV export</span><span><i style="background:var(--prov-closed)"></i>Closed</span><span><i style="background:var(--prov-open)"></i>Open</span>
+          </div><span>The gap between columns and line is the return.</span></div>
+        </section>
+
+        <section class="panel" aria-labelledby="holdTitle">
+          <div class="panel-h"><span id="holdTitle">Holdings</span><span class="h-meta">9 positions · complete snapshot · prices 26 Nov 14:20</span></div>
+          <div class="pad0 scroll-x">
+            <table class="data flush" id="holdings"></table>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="txTitle">
+          <div class="panel-h"><span id="txTitle">Recent transactions</span><span class="h-meta"><a class="link" href="#">All transactions</a></span></div>
+          <div class="pad0 scroll-x">
+            <table class="data flush" id="tx"></table>
+          </div>
+          <div class="p-body" style="padding-top:0.25rem"><p class="p-note" style="margin:0"><svg class="ico" style="width:0.75rem;height:0.75rem;vertical-align:-0.1em"><use href="#i-link"/></svg> A deposit from your own bank account is matched to its other leg and counts as a transfer, so it never shows up as income or spending in <a class="link" href="mockup-cashflow.html">Cash flow</a>.</p></div>
+        </section>
+      </div>
+
+      <aside class="side">
+        <section class="panel" aria-labelledby="ytdTitle">
+          <div class="panel-h"><span id="ytdTitle">2026 so far</span><span class="h-meta">1 Jan → today</span></div>
+          <div class="p-body"><dl class="kv" id="ytd"></dl></div>
+        </section>
+
+        <section class="panel" aria-labelledby="srcTitle">
+          <div class="panel-h"><span id="srcTitle">Source and freshness</span></div>
+          <div class="p-body">
+            <div class="status-line"><svg class="ico st-ok"><use href="#i-ok"/></svg>Within its freshness limit</div>
+            <dl class="kv">
+              <dt>Connector</dt><dd>Demo Broker API</dd>
+              <dt>Access</dt><dd>Read-only, enforced by the provider</dd>
+              <dt>Last sync</dt><dd>26 Nov 14:20 · 12 min ago</dd>
+              <dt>Freshness limit</dt><dd>7 days, listed holdings</dd>
+              <dt>Consent expires</dt><dd>14 Feb 2027 · 80 days</dd>
+              <div class="rule"></div>
+              <dt>Valuation</dt><dd>Positions + cash, not a typed total</dd>
+              <dt>Latest snapshot</dt><dd>Complete set, 9 positions</dd>
+              <dt>History</dt><dd>41 months synced · 19 backfilled</dd>
+              <dt>Earliest evidence</dt><dd>Dec 2021 year-end statement</dd>
+            </dl>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="taxTitle">
+          <div class="panel-h"><span id="taxTitle">ISK tax estimate · 2026</span><span class="h-meta">standard-income method</span></div>
+          <div class="p-body">
+            <div class="est"><div class="v"><span class="amt" id="taxV"></span><small>kr</small></div><div class="s" id="taxS"></div></div>
+            <dl class="kv" id="tax"></dl>
+            <p class="p-note" style="margin:0.625rem 0 0">Estimate, not advice. The rate and the tax-free amount are yearly inputs with a source and a date; this mockup uses placeholders. An input that is missing is shown as missing and the estimate is withheld, never guessed.</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+<nav class="mnav" aria-label="Primary (phone)">
+    <a href="mockup-overview.html" data-nav="overview"><svg class="ico"><use href="#i-bars"/></svg>Overview</a>
+    <a href="mockup-account.html" data-nav="accounts"><svg class="ico"><use href="#i-wallet"/></svg>Accounts</a>
+    <a href="mockup-cashflow.html" data-nav="cashflow"><svg class="ico"><use href="#i-flow"/></svg>Cash flow</a>
+    <a href="mockup-planning.html" data-nav="planning"><svg class="ico"><use href="#i-plan"/></svg>Planning</a>
+    <a href="#" data-nav="data"><svg class="ico"><use href="#i-plug"/></svg><span class="pip"></span>Data</a>
+  </nav>
+</div>
+
+<script>
+"use strict";
+/* ═══ Synthetic demo persona ═══════════════════════════════════════════════
+   One invented person, 60 month-ends (Dec 2021 – Nov 2026), in SEK. Deterministic
+   (fixed seed). Every figure, name and rate in this file is invented. The same
+   dataset feeds all five mockup pages so their numbers agree with each other. */
+const AMORT = 2600;                         // student-loan principal, kr / month
+function buildDemoData() {
+  let seed = 20211231;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const jit = (amp) => (rnd() - 0.5) * 2 * amp;
+
+  // Invented index paths, Dec 2021 = 1.00, shaped like a risk-asset cycle.
+  const CRYPTO = [1.00,
+    .83,.88,.97,.82,.62,.40,.46,.41,.40,.42,.34,.33,
+    .46,.47,.57,.59,.55,.61,.59,.52,.54,.69,.76,.86,
+    .86,1.22,1.42,1.22,1.36,1.26,1.30,1.18,1.27,1.41,1.93,1.88,
+    2.05,1.69,1.65,1.88,2.08,2.14,2.31,2.16,2.26,2.19,1.80,1.74,
+    1.66,1.52,1.60,1.78,1.95,1.88,2.04,2.21,2.12,2.30,2.38];
+  const EQUITY = [1.00,
+    .94,.92,.95,.91,.90,.84,.90,.87,.80,.84,.89,.86,
+    .91,.90,.92,.93,.93,.97,.99,.97,.93,.91,.98,1.02,
+    1.03,1.07,1.10,1.07,1.11,1.13,1.14,1.16,1.18,1.16,1.20,1.19,
+    1.23,1.22,1.16,1.10,1.17,1.21,1.24,1.26,1.30,1.33,1.33,1.35,
+    1.37,1.36,1.32,1.35,1.39,1.41,1.40,1.43,1.46,1.45,1.48];
+
+  const months = [];
+  let cash = 268000, brokerUnits = 512000, cryptoUnits = 655000, p2p = 96000, company = 186000, physical = 58000;
+  let loan = 310000, iskDep = 262000;
+  const N = 60;
+  for (let i = 0; i < N; i++) {
+    const y = 2021 + Math.floor((i + 11) / 12), m = (i + 11) % 12;          // m: 0 = Jan
+    let contribution = 0, flow = null, iskIn = 0;                           // new money in
+    if (i > 0) {
+      const yearIdx = y - 2022;
+      contribution = Math.round((13500 + yearIdx * 1900 + jit(4500)) / 100) * 100;
+      const extra = (m === 5 || m === 11) ? 9000 : 0;                        // tax refund in June, bonus in December
+      contribution += extra;
+      cash += contribution;
+      const buy = 7000 + yearIdx * 1000;                                     // monthly fund purchase
+      cash -= buy; brokerUnits += buy / EQUITY[i]; iskIn = Math.round(buy * 0.6 / 100) * 100;
+      const dca = 2500; cash -= dca; cryptoUnits += dca / CRYPTO[i];         // small recurring crypto buy
+      p2p *= 1.0065;                                                         // interest reinvested
+      if (y === 2023 && m === 6) p2p -= 9500;                                // one default written off
+      if (y >= 2025) { const out = Math.min(p2p, 1500); p2p -= out; cash += out; }   // slow wind-down
+      const profit = [10500, 14500, 19500, 23500, 27000][yearIdx];           // retained earnings
+      company += profit * (0.55 + rnd() * 0.9);
+      let dividend = 0;
+      if (m === 3) { const div = [66000, 78000, 98000, 118000, 138000][yearIdx]; company -= div; dividend = div * 0.8; cash += dividend; }
+      if (y === 2024 && m === 8) { company += 25000; cash -= 25000; }         // second company founded
+      physical *= 0.978;                                                     // depreciation
+      if (y === 2023 && m === 7) { physical += 86000; cash -= 86000; }        // mining rigs, batch 1
+      if (y === 2024 && m === 1) { physical += 124000; cash -= 124000; }      // mining rigs, batch 2
+      if (y === 2025 && m === 11) { physical -= 38000; cash += 41000; }       // one rig resold
+      if ((y === 2024 && m === 2) || (y === 2025 && m === 0) || (y === 2025 && m === 6)) {   // profit-taking
+        const sold = cryptoUnits * 0.2; cryptoUnits -= sold; cash += sold * CRYPTO[i] * 0.97;
+      }
+      if (cash > 520000) { const sweep = 150000; cash -= sweep; brokerUnits += sweep / EQUITY[i]; iskIn += sweep * 0.6; }
+      cash += jit(7000);
+      loan -= AMORT; iskDep += iskIn;
+      // Personal cash flow that explains the contribution: income − spending − loan principal = new money in.
+      const salary = 40000 + yearIdx * 2500;
+      flow = { salary, other: extra, dividend, spend: salary + extra - contribution - AMORT, amort: AMORT };
+      flow.income = flow.salary + flow.other; flow.saved = flow.income - flow.spend;
+    }
+    const r100 = (x) => Math.round(x / 100) * 100;
+    const v = { cash: r100(cash), broker: r100(brokerUnits * EQUITY[i]), company: r100(company),
+                p2p: r100(p2p), physical: r100(physical), crypto: r100(cryptoUnits * CRYPTO[i]) };
+    const isk = { value: r100(v.broker * (i === N - 1 ? 0.583 : 0.585)), deposit: iskIn, cumDep: iskDep };
+    let state = i === N - 1 ? "open" : (i <= 18 ? "backfill" : "closed"), gap = null;
+    // Two kinds of hole (plan §5.2): "unknown" = no evidence for an account, "incomplete" = a price or FX rate is missing.
+    if (i === 3 || i === 4) { gap = { key: "p2p", who: "Demo P2P", why: "no statement found for this month" }; v.p2p = 0; state = "unknown"; }
+    if (i === 55) { gap = { key: "broker", who: "Social trading · USD", why: "no USD/SEK rate at month-end" }; v.broker = r100(v.broker * 0.853); state = "incomplete"; }
+    const total = v.cash + v.broker + v.company + v.p2p + v.physical + v.crypto;
+    months.push({ i, y, m, v, total, loan, net: total - loan, contribution, flow, isk, state, gap, revised: i === 51 });
+  }
+  return months;
+}
+
+/* ═══ Model ════════════════════════════════════════════════════════════════ */
+const DATA = buildDemoData();
+const LATEST = DATA[DATA.length - 1], PREV = DATA[DATA.length - 2], YEAR_AGO = DATA[DATA.length - 13], FIRST = DATA[0];
+
+// Fixed order = stack order, bottom → top. Colour follows the class, never its rank.
+const CLASSES = [
+  { key: "cash",     name: "Cash & savings",    liquid: true,  href: "#" },
+  { key: "broker",   name: "Brokerage",         liquid: true,  href: "mockup-account.html" },
+  { key: "company",  name: "Private companies", liquid: false, href: "mockup-company.html" },
+  { key: "p2p",      name: "P2P lending",       liquid: false, href: "#" },
+  { key: "physical", name: "Physical assets",   liquid: false, href: "#" },
+  { key: "crypto",   name: "Crypto",            liquid: true,  href: "#" },
+];
+const KONSULT_EQUITY = 229000;              // Demo Konsult AB book equity, see the company page
+// Accounts: [name, share of class now, share of class at last close]
+const ACCOUNTS = {
+  cash:     [["Demo Bank · Spending", .11, .13], ["Demo Bank · Savings", .64, .63], ["Demo Bank · EUR buffer", .25, .24]],
+  broker:   [["Demo Broker · ISK", .583, .585], ["Demo Broker · KF", .27, .268], ["Social trading · USD", .147, .147]],
+  company:  [["Exempel Holding AB", .72, .725], ["Demo Konsult AB", .28, .275]],
+  p2p:      [["Demo P2P", 1, 1]],
+  physical: [["Mining rigs (3)", .62, .625], ["Camera & audio kit", .25, .245], ["Resale stock", .13, .13]],
+  crypto:   [["Demo Exchange", .30, .33], ["Cold wallet · BTC", .56, .54], ["Cold wallet · ETH", .14, .13]],
+};
+const SOURCES = [
+  { name: "Demo Bank",       sub: "Spending · Savings · EUR buffer", st: "action", lab: "Login needed", age: "9 d",    val: (v) => v.cash, btn: "Log in", why: "BankID session expired 17 Nov · 3 accounts held at last known value" },
+  { name: "Demo Broker",     sub: "ISK · KF",                        st: "ok",     lab: "OK",           age: "12 min", val: (v) => v.broker * .853 },
+  { name: "Social trading",  sub: "USD portfolio",                   st: "ok",     lab: "OK",           age: "1 h",    val: (v) => v.broker * .147 },
+  { name: "Demo Exchange",   sub: "Spot · staking",                  st: "ok",     lab: "OK",           age: "4 min",  val: (v) => v.crypto * .30 },
+  { name: "Cold wallets",    sub: "BTC · ETH, read on-chain",        st: "ok",     lab: "OK",           age: "4 min",  val: (v) => v.crypto * .70 },
+  { name: "Demo P2P",        sub: "Statement import",                st: "stale",  lab: "Stale",        age: "3 d",    val: (v) => v.p2p, btn: "Import", why: "Last file covers to 23 Nov · no API for this source" },
+  { name: "Company books",   sub: "2 companies · October closed",    st: "ok",     lab: "OK",           age: "1 d",    val: (v) => v.company },
+  { name: "FX & prices",     sub: "Daily fix · market data",         st: "ok",     lab: "OK",           age: "32 min", val: () => 0 },
+  { name: "Physical assets", sub: "Manual valuation · 5 items",      st: "manual", lab: "Manual",       age: "25 d",   val: (v) => v.physical, btn: "Review", why: "Mining rigs: resale value is 25 days old · review every 30" },
+  { name: "Student loan",    sub: "Annual statement + schedule",     st: "ok",     lab: "OK",           age: "1 d",    val: () => 0 },
+];
+const REFERENCE = [
+  ["USD/SEK", "9.482", -0.3], ["EUR/SEK", "10.964", 0.1], ["BTC/SEK", "968 400", 3.5], ["ETH/SEK", "33 120", 2.1],
+  ["Global equity index", "148.0", 2.1], ["Nordic equity index", "2 741", 1.4], ["Policy rate", "1.75 %", 0], ["Inflation, 12 mo", "1.9 %", 0],
+];
+// Life milestones. `i` is the month index (0 = Dec 2021, 59 = Nov 2026, 60+ = planned).
+const MILESTONES = [
+  { i: 20, label: "First mining rigs",   note: "86 000 kr of hardware entered the asset register" },
+  { i: 33, label: "Founded company",     note: "Demo Konsult AB · 25 000 kr share capital" },
+  { i: 42, label: "Motorcycle licence",  note: "Investment in yourself · cost 23 800 kr, counted as spending, adds 0 to net worth" },
+  { i: 48, label: "First rig sold",      note: "Sold for 41 000 kr · book value 38 000 kr" },
+  { i: 65, label: "Motorcycle",          note: "Planned purchase · 110 000 kr from cash, 95 000 kr enters Physical assets", planned: true },
+];
+
+/* Trailing-12-month cash flow: the last 12 complete months (Nov 2025 – Oct 2026). */
+const T12 = (() => {
+  const win = DATA.slice(47, 59), avg = (f) => win.reduce((s, d) => s + f(d), 0) / 12;
+  const income = avg(d => d.flow.income), spend = avg(d => d.flow.spend), dividend = avg(d => d.flow.dividend);
+  return { income, spend, dividend, saved: income - spend, rate: (income - spend) / income, from: "Nov 2025", to: "Oct 2026" };
+})();
+
+/* Planning assumptions (all editable in the app). Rates are nominal per year. */
+const ASSUME = {
+  income: 50000,                          // net salary; bonuses and refunds left out on purpose
+  spend: 30000,                           // owner's planning figure, above the trailing average
+  alloc: { broker: 0.60, crypto: 0.14, cash: 0.26 },
+  ret: { cash: 0.020, broker: 0.065, p2p: 0.070, crypto: 0.080 },
+  retained: 17000,                        // company book profit per month
+  dividend: 150000,                       // gross, each April; 80 % reaches the owner after tax
+  physDep: 0.022,                         // per month
+  inflation: 0.02,
+  fiSpend: 30000, fiMultiple: 25,
+  events: [{ i: 65, cash: -110000, physical: 95000 }],
+};
+const CASES = {
+  base: { name: "Baseline", ret: {} },
+  low:  { name: "Downside", ret: { broker: 0.03, crypto: -0.12 }, spendUp: 0.10, what: "equities 3 %, crypto −12 % a year, spending +10 %" },
+  high: { name: "Upside", ret: { broker: 0.085, crypto: 0.15 }, what: "equities 8.5 %, crypto +15 % a year" },
+  part: { name: "80 % work from 2028", ret: {}, incomeFrom: { i: 73, factor: 0.8 }, what: "net salary × 0.8 from January 2028" },
+};
+const FI_TARGET = ASSUME.fiSpend * 12 * ASSUME.fiMultiple;
+
+/* Deterministic projection: opening balances earn their class return, the monthly surplus
+   (income − spending − loan principal) is allocated by fixed shares, events land on their month. */
+function project(nMonths, caseKey) {
+  const c = CASES[caseKey || "base"], A = ASSUME, ret = Object.assign({}, A.ret, c.ret);
+  const mr = (r) => Math.pow(1 + r, 1 / 12) - 1;
+  const v = Object.assign({}, LATEST.v); let loan = LATEST.loan; const out = [];
+  for (let t = 1; t <= nMonths; t++) {
+    const i = LATEST.i + t, y = 2021 + Math.floor((i + 11) / 12), m = (i + 11) % 12;
+    const before = v.cash + v.broker + v.company + v.p2p + v.physical + v.crypto - loan;
+    for (const k of ["cash", "broker", "p2p", "crypto"]) v[k] *= 1 + mr(ret[k]);
+    v.physical *= 1 - A.physDep;
+    v.company += A.retained;
+    if (m === 3) { const d = Math.min(A.dividend, v.company * 0.5); v.company -= d; v.cash += d * 0.8; }
+    const wind = Math.min(v.p2p, 1500); v.p2p -= wind; v.cash += wind;
+    const income = A.income * (c.incomeFrom && i >= c.incomeFrom.i ? c.incomeFrom.factor : 1);
+    const spend = A.spend * (1 + (c.spendUp || 0));
+    const principal = Math.min(loan, AMORT); loan -= principal;
+    const surplus = income - spend - principal;
+    v.broker += surplus * A.alloc.broker; v.crypto += surplus * A.alloc.crypto; v.cash += surplus * A.alloc.cash;
+    for (const e of A.events) if (e.i === i) { v.cash += e.cash; v.physical += e.physical; }
+    const r100 = (x) => Math.round(x / 100) * 100, snap = {}; for (const k in v) snap[k] = r100(v[k]);
+    const total = snap.cash + snap.broker + snap.company + snap.p2p + snap.physical + snap.crypto, saved = income - spend;
+    out.push({ i, y, m, t, v: snap, total, loan, net: total - loan, proj: true, saved, growth: total - loan - before - saved, state: "plan" });
+  }
+  return out;
+}
+// First projected month (index) where net worth in today's money reaches the FI target, or null.
+function fiMonth(path) {
+  for (const d of path) if (d.net / Math.pow(1 + ASSUME.inflation, d.t / 12) >= FI_TARGET) return d;
+  return null;
+}
+
+/* ═══ Formatting ═══════════════════════════════════════════════════════════ */
+const state = { privacy: false, wall: false, theme: "dark" };
+const NB = " ", GS = " ", MINUS = "−";   // NB before units, GS groups thousands
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const group = (n) => Math.round(Math.abs(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, GS);
+const MASK = "•••" + GS + "•••";
+const kr = (n) => state.privacy ? MASK : (n < 0 ? MINUS : "") + group(n);
+const krSigned = (n) => state.privacy ? MASK : (n < 0 ? MINUS : "+") + group(n);
+const krU = (n) => kr(n) + NB + "kr";
+const num = (n, dp) => (n < 0 ? MINUS : "") + Math.abs(n).toFixed(dp).replace(/\B(?=(\d{3})+(?!\d))/g, GS);
+const pctSigned = (x, dp = 1) => (x < 0 ? MINUS : "+") + Math.abs(x * 100).toFixed(dp) + NB + "%";
+const pct = (x, dp = 0) => (x < 0 ? MINUS : "") + Math.abs(x * 100).toFixed(dp) + NB + "%";
+const share = (x) => (x * 100).toFixed(x < 0.0995 ? 1 : 0) + NB + "%";
+const compact = (n) => {
+  const a = Math.abs(n), s = n < 0 ? MINUS : "";
+  if (a >= 1e6) return s + (a / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/, "") + "M";
+  if (a >= 1e3) return s + Math.round(a / 1e3) + "k";
+  return s + String(Math.round(a));
+};
+const dir = (n) => n > 0 ? "up" : n < 0 ? "down" : "flat";
+const arrow = (n) => n > 0 ? "▲" : n < 0 ? "▼" : "–";
+const monthName = (d, long) => (long ? MONTH : MON)[d.m] + " " + d.y;
+// privacy mode re-expresses chart values as an index where `ref` = 100
+const scaleFor = (ref) => state.privacy ? { k: 100 / ref, tick: (v) => String(Math.round(Math.abs(v))) } : { k: 1, tick: compact };
+
+const $ = (s) => document.querySelector(s);
+const SVGNS = "http://www.w3.org/2000/svg";
+const sv = (tag, attrs, parent) => { const n = document.createElementNS(SVGNS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+const el = (tag, cls, text, parent) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; };
+const icon = (id, cls) => { const s = sv("svg", { class: "ico " + (cls || "") }); sv("use", { href: "#i-" + id }, s); return s; };
+const delta = (parent, n, text) => { const d = el("span", dir(n), null, parent); el("span", "arr", arrow(n), d); d.append(" " + text); return d; };
+
+/* tooltip building blocks */
+const tipHead = (tip, title, tag, tagIcon) => { const h = el("div", "tip-h", null, tip); el("span", "", title, h); const t = el("span", "tip-tag", null, h); if (tagIcon) t.append(icon(tagIcon[0], tagIcon[1])); t.append(tag || ""); return h; };
+const tipTotal = (tip, value) => { const t = el("div", "tip-total", null, tip); el("span", "v", value, t); return el("span", "d", null, t); };
+const tipRow = (tip, color, name, value, extra, cls) => {
+  const r = el("div", "tip-row" + (extra == null ? " two" : "") + (cls ? " " + cls : ""), null, tip);
+  const key = el("span", "key", null, r); if (color) key.style.background = color;
+  el("span", "n", name, r); el("span", "v", value, r); if (extra != null) el("span", "p", extra, r); return r;
+};
+
+function dataTable(wrap, cols, rows) {
+  wrap.replaceChildren();
+  const t = el("table", "data", null, wrap), hr = el("tr", "", null, el("thead", "", null, t));
+  for (const c of cols) el("th", "", c, hr);
+  const tb = el("tbody", "", null, t);
+  for (const r of rows) { const tr = el("tr", "", null, tb); r.forEach((c, j) => el("td", j === 1 ? "t" : "", c, tr)); }
+}
+
+/* ═══ Column chart ═════════════════════════════════════════════════════════
+   One component for every page. A datum is one time slot:
+     { up: [[cls, value]…], down: [[cls, value]…], tick, proj, open, part, cap, track, rev, major, minor }
+   `up` stacks above the baseline, `down` below it (liabilities, outflows), `tick` marks the net.
+   Options: scale, tick (formatter), lines, band {lo, hi}, divider {index, left, right}, hlines,
+   flags, notes, endLabels, tip(d, i, el), maxBar, padRight, animate, pinned. One y-axis, always. */
+function niceStep(max, target) {
+  const raw = max / target, pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const k of [1, 2, 2.5, 5, 10]) if (raw <= k * pow) return k * pow;
+  return 10 * pow;
+}
+function columnChart(host, cfg) {
+  const svg = host.querySelector("svg"), tip = host.querySelector(".tip");
+  const W = host.clientWidth, H = host.clientHeight;
+  if (!W || !H) return;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren();
+  svg.classList.toggle("rise", !!cfg.animate);
+  const data = cfg.data, n = data.length, k = cfg.scale || 1, fmt = cfg.tick || compact;
+  const sum = (a) => a ? a.reduce((s, p) => s + Math.max(0, p[1]), 0) : 0;
+  const ups = data.map(d => sum(d.up) * k), downs = data.map(d => sum(d.down) * k);
+  let maxUp = Math.max(...ups), maxDown = Math.max(0, ...downs);
+  for (const d of data) if (d.tick != null) { maxUp = Math.max(maxUp, d.tick * k); maxDown = Math.max(maxDown, -d.tick * k); }
+  for (const l of cfg.lines || []) for (const v of l.values) if (v != null) maxUp = Math.max(maxUp, v * k);
+  if (cfg.band) for (const v of cfg.band.hi) if (v != null) maxUp = Math.max(maxUp, v * k);
+  for (const h of cfg.hlines || []) maxUp = Math.max(maxUp, h.value * k * 1.04);
+
+  const flags = cfg.flags || [], hasFlags = flags.length > 0 || !!cfg.divider;
+  const hasMajor = data.some(d => d.major), hasTrack = data.some(d => d.track);
+  const padL = (cfg.padLeft || 2.9) * rem, padR = (cfg.padRight || 0.5) * rem;
+  const showMinor = data.some(d => d.minor) && (cfg.minor === true || (W - padL - padR) / n >= 1.9 * rem);
+  const twoRows = flags.length > 2 || (!!cfg.divider && flags.length > 0);
+  const laneH = (twoRows ? 2.15 : 1.2) * rem;        // top lane: one or two label rows
+  const m = { l: padL, r: padR, t: (cfg.padTop == null ? 1.5 : cfg.padTop) * rem + (hasFlags ? laneH : 0),
+              b: (0.45 + (hasTrack ? 0.5 : 0) + (showMinor ? 1.0 : 0) + (hasMajor ? 1.1 : 0)) * rem };
+  const step = niceStep(maxUp, cfg.ticks || 5), top = Math.ceil(maxUp / step - 1e-9) * step;
+  const mirrored = maxDown > top * 0.25;
+  const bottom = maxDown === 0 ? 0 : mirrored ? Math.ceil(maxDown / step - 1e-9) * step : maxDown * 1.15;
+  const pw = W - m.l - m.r, ph = H - m.t - m.b, yB = m.t + ph;
+  const Y = (v) => m.t + (top - v) / (top + bottom) * ph, y0 = Y(0);
+  const slot = pw / n, bw = Math.max(3, Math.min((cfg.maxBar || 1.5) * rem, Math.round(slot * 0.7)));
+  const X = (i) => m.l + slot * i + (slot - bw) / 2, CX = (i) => m.l + slot * (i + 0.5);
+  const gap = Math.max(1.5, rem / 8), rad = Math.min(rem / 4, bw / 2);
+  const laneY = m.t - laneH;
+
+  const hover = sv("rect", { class: "hoverband", x: 0, y: laneY - 0.2 * rem, width: slot, height: yB - laneY + 0.2 * rem, rx: 2 }, svg);
+  // grid + y ticks (clean numbers, solid hairlines)
+  for (let v = mirrored ? -bottom : 0; v <= top + 1e-9; v += step) {
+    const y = Math.round(Y(v)) + 0.5, zero = Math.abs(v) < 1e-9;
+    sv("line", { class: zero ? "axis" : "grid", x1: m.l, x2: W - m.r, y1: y, y2: y }, svg);
+    sv("text", { x: m.l - 0.5 * rem, y, "text-anchor": "end", "dominant-baseline": "middle" }, svg).textContent = fmt(zero ? 0 : v);
+  }
+  // time axis: group separators + labels
+  const minorY = yB + (hasTrack ? 0.5 : 0) * rem + 1.05 * rem, majorY = (showMinor ? minorY : yB + (hasTrack ? 0.5 : 0) * rem) + 1.1 * rem;
+  if (hasMajor) {
+    let from = 0;
+    const label = (a, b) => { if ((b - a) * slot >= 2.4 * rem) sv("text", { class: "year", x: m.l + slot * (a + b) / 2, y: majorY, "text-anchor": "middle" }, svg).textContent = data[a].major; };
+    data.forEach((d, i) => {
+      if (i > 0 && d.major !== data[i - 1].major) {
+        const x = Math.round(m.l + slot * i) + 0.5;
+        sv("line", { class: "yearline", x1: x, x2: x, y1: m.t - 0.4 * rem, y2: majorY + 0.3 * rem }, svg);
+        label(from, i); from = i;
+      }
+    });
+    label(from, n);
+  }
+  // scenario range behind the projected columns
+  let bandIdx = [];
+  if (cfg.band) {
+    bandIdx = data.map((d, i) => i).filter(i => cfg.band.hi[i] != null);
+    const hi = bandIdx.map(i => `${CX(i).toFixed(1)} ${Y(cfg.band.hi[i] * k).toFixed(1)}`);
+    const lo = bandIdx.map(i => `${CX(i).toFixed(1)} ${Y(cfg.band.lo[i] * k).toFixed(1)}`).reverse();
+    sv("path", { class: "sband", d: "M" + hi.concat(lo).join("L") + "Z" }, svg);
+  }
+  for (const h of cfg.hlines || []) {
+    const y = Math.round(Y(h.value * k)) + 0.5;
+    sv("line", { class: "hline", x1: m.l, x2: W - m.r, y1: y, y2: y }, svg);
+    const t = sv("text", { class: "note", x: m.l + 0.4 * rem, y: y - 0.4 * rem }, svg);
+    for (const [s, strong] of h.parts) sv("tspan", strong ? { class: "strong" } : {}, t).textContent = s;
+  }
+
+  // thin the slot labels when they would touch (always keeps the last one)
+  const minorEvery = Math.max(1, Math.ceil((Math.max(...data.map(d => (d.minor || "").length)) * 0.42 * rem + 4) / slot));
+  const cols = [], tops = [];
+  data.forEach((d, i) => {
+    const g = sv("g", { class: "col" + (d.open ? " is-open" : "") + (d.proj ? " proj" : "") + (d.part ? " part" : "") }, svg);
+    if (cfg.animate) g.style.setProperty("--d", Math.round(i / n * 420) + "ms");
+    const x = X(i);
+    const upParts = (d.up || []).map(p => [p[0], p[1] * k]).filter(p => p[1] > 0);
+    let acc = 0;
+    upParts.forEach(([key, v], j) => {
+      const yb = Y(acc); acc += v; const isTop = j === upParts.length - 1;
+      let yt = Y(acc) + (isTop ? 0 : gap); if (yb - yt < 1) yt = yb - 1;           // 2px surface gap between segments
+      if (isTop) {
+        const r = Math.min(rad, yb - yt);
+        sv("path", { class: "seg-" + key, d: `M${x} ${yb}V${yt + r}Q${x} ${yt} ${x + r} ${yt}H${x + bw - r}Q${x + bw} ${yt} ${x + bw} ${yt + r}V${yb}Z` }, g);
+      } else sv("rect", { class: "seg-" + key, x, y: yt, width: bw, height: yb - yt }, g);
+    });
+    const topY = Y(acc); tops.push(topY);
+    const downParts = (d.down || []).map(p => [p[0], p[1] * k]).filter(p => p[1] > 0);
+    let dacc = 0;
+    downParts.forEach(([key, v], j) => {
+      const yt = Y(-dacc) + (j === 0 ? 1.5 : gap); dacc += v; const isEnd = j === downParts.length - 1;
+      let yb = Y(-dacc); if (yb - yt < 1) yb = yt + 1;
+      if (isEnd) {
+        const r = Math.min(rad, yb - yt);
+        sv("path", { class: "seg-" + key, d: `M${x} ${yt}V${yb - r}Q${x} ${yb} ${x + r} ${yb}H${x + bw - r}Q${x + bw} ${yb} ${x + bw} ${yb - r}V${yt}Z` }, g);
+      } else sv("rect", { class: "seg-" + key, x, y: yt, width: bw, height: yb - yt }, g);
+    });
+    if (d.cap) sv("rect", { class: "cap", x, y: topY - gap - 0.4 * rem, width: bw, height: 0.4 * rem, rx: 1 }, g);
+    if (d.tick != null) {                                                        // net marker with a surface ring
+      const ty = Y(d.tick * k);
+      sv("rect", { class: "tick-ring", x: x - 2, y: ty - 2.5, width: bw + 4, height: 5 }, g);
+      sv("rect", { class: "tick", x: x - 1.5, y: ty - 1, width: bw + 3, height: 2, rx: 1 }, g);
+    }
+    if (d.track) {
+      const ty = yB + 0.3 * rem, th = Math.max(2, rem / 8);
+      if (d.track === "unknown") sv("rect", { class: "prov-unknown", x: x + 0.5, y: ty - 0.5, width: Math.max(2, bw - 1), height: th + 1, rx: 1 }, g);
+      else sv("rect", { class: "prov-" + d.track, x, y: ty, width: bw, height: th, rx: 1 }, g);
+      if (d.rev) sv("circle", { class: "rev", cx: x + bw / 2, cy: ty + th + 0.3 * rem, r: Math.max(1.5, rem / 10) }, g);
+    }
+    if (showMinor && d.minor && (n - 1 - i) % minorEvery === 0) sv("text", { x: x + bw / 2, y: minorY, "text-anchor": "middle" }, svg).textContent = d.minor;
+    cols.push(g);
+  });
+
+  if (cfg.band && bandIdx.length) for (const side of ["hi", "lo"])
+    sv("path", { class: "sband-edge", d: "M" + bandIdx.map(i => `${CX(i).toFixed(1)} ${Y(cfg.band[side][i] * k).toFixed(1)}`).join("L") }, svg);
+  for (const l of cfg.lines || []) {
+    const pts = l.values.map((v, i) => v == null ? null : [CX(i), Y(v * k)]).filter(Boolean);
+    if (pts.length < 2) continue;
+    const dd = "M" + pts.map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L");
+    sv("path", { class: "ln-ring", d: dd }, svg); sv("path", { class: "ln " + (l.cls || ""), d: dd }, svg);
+    const e = pts[pts.length - 1]; sv("circle", { class: "ln-dot", cx: e[0], cy: e[1], r: 4 }, svg);
+  }
+
+  // top lane: "today" divider and milestone flags
+  const taken = [[], []];
+  const free = (row, a, b) => a >= m.l - 2 && b <= W - 2 && !taken[row].some(([p, q]) => a < q + 6 && b > p - 6);
+  if (cfg.divider) {
+    const x = Math.round(m.l + slot * cfg.divider.index) + 0.5;
+    sv("line", { class: "today", x1: x, x2: x, y1: laneY - 0.1 * rem, y2: yB }, svg);
+    const t = sv("text", { class: "today-l", x: x + 0.4 * rem, y: laneY + 0.5 * rem }, svg); t.textContent = cfg.divider.label;
+    const tw = t.getComputedTextLength(), hitR = flags.some(f => CX(f.index) > x - 2 && CX(f.index) - 2 < x + 0.9 * rem + tw);
+    if (hitR) { t.setAttribute("y", laneY + 1.45 * rem); taken[1].push([x - 2, x + 0.4 * rem + tw]); taken[0].push([x - 1, x + 1]); }   // a flag sits where the label would go: use the second row
+    else { taken[0].push([x - 2, x + 0.4 * rem + tw]); taken[1].push([x - 1, x + 1]); }
+  }
+  for (const f of flags) taken[0].push([CX(f.index) - 1, CX(f.index) + 0.55 * rem]);
+  const rows2 = twoRows ? [0, 1] : [0];
+  for (const f of flags) {
+    const cx = Math.round(CX(f.index)) + 0.5, fy = laneY + 0.1 * rem, fw = 0.5 * rem, fh = 0.4 * rem;
+    sv("path", { class: "flag" + (f.planned ? " planned" : ""), d: `M${cx} ${fy}h${fw}l${-fw * 0.3} ${fh / 2}l${fw * 0.3} ${fh / 2}h${-fw}Z` }, svg);
+    const lt = sv("text", { class: "flag-l" }, svg); lt.textContent = f.label;
+    const w = lt.getComputedTextLength(), r1 = cx + fw + 0.4 * rem, l1 = cx - 0.5 * rem, r2 = cx + 0.4 * rem; let row = -1;
+    const put = (rw, x, anchor) => { lt.setAttribute("x", x); lt.setAttribute("y", laneY + (0.5 + rw * 0.95) * rem); lt.setAttribute("text-anchor", anchor); taken[rw].push(anchor === "end" ? [x - w, x] : [x, x + w]); row = rw; };
+    if (free(0, r1, r1 + w)) put(0, r1, "start");
+    else if (rows2.length > 1 && free(1, r2, r2 + w)) put(1, r2, "start");
+    else if (free(0, l1 - w, l1)) put(0, l1, "end");
+    else if (rows2.length > 1 && free(1, l1 - w, l1)) put(1, l1, "end");
+    else lt.remove();
+    sv("line", { class: "flag-pole", x1: cx, x2: cx, y1: fy, y2: Math.min(fy + (row === 1 ? 1.55 : 0.75) * rem, Math.max(fy + fh, tops[f.index] - 0.25 * rem)) }, svg);
+  }
+
+  // selective direct labels
+  for (const nt of cfg.notes || []) {
+    const i = nt.i; let y = tops[i] - 0.55 * rem, x = nt.anchor === "end" ? X(i) + bw : CX(i);
+    if (nt.leader) {
+      const near = tops.slice(Math.max(0, i - 5), i + 6); y = Math.min(...near) - 1.05 * rem;
+      sv("line", { class: "leader", x1: CX(i), x2: CX(i), y1: y + 0.35 * rem, y2: tops[i] - 0.25 * rem }, svg);
+    }
+    const t = sv("text", { class: "note", x, y, "text-anchor": nt.anchor || "middle" }, svg);
+    for (const [s, strong] of nt.parts) sv("tspan", strong ? { class: "strong" } : {}, t).textContent = s;
+  }
+  if (cfg.endLabels) {
+    const ls = cfg.endLabels.map(l => ({ l, y: Y(l.value * k) })).sort((a, b) => a.y - b.y);
+    for (let j = 1; j < ls.length; j++) if (ls[j].y - ls[j - 1].y < 0.95 * rem) ls[j].y = ls[j - 1].y + 0.95 * rem;
+    for (const { l, y } of ls) {
+      const t = sv("text", { class: "note", x: W - m.r + 0.45 * rem, y, "dominant-baseline": "middle" }, svg);
+      for (const [s, strong] of l.parts) sv("tspan", strong ? { class: "strong" } : {}, t).textContent = s;
+    }
+  }
+
+  // hit targets: the whole slot, taller than the mark
+  data.forEach((d, i) => {
+    const r = sv("rect", { class: "hit", x: m.l + slot * i, y: laneY - 0.2 * rem, width: slot, height: H - laneY }, svg);
+    r.addEventListener("pointerenter", (e) => activate(i, e));
+    r.addEventListener("pointermove", (e) => activate(i, e));
+  });
+
+  const cc = host._cc = { n, active: null, pinned: cfg.pinned == null ? null : cfg.pinned };
+  function activate(i, evt) {
+    if (cc.active !== i) {
+      cols.forEach((c, j) => c.classList.toggle("is-active", j === i));
+      svg.classList.add("has-active"); hover.setAttribute("x", m.l + slot * i);
+      tip.replaceChildren(); cfg.tip(data[i], i, tip); cc.active = i;
+    }
+    const tw = tip.offsetWidth, th = tip.offsetHeight, cx = CX(i), off = slot / 2 + 10;
+    let left = cx + off; if (left + tw > W - 4) left = cx - off - tw; if (left < 4) left = 4;
+    const py = evt ? evt.clientY - host.getBoundingClientRect().top : m.t + 12;
+    tip.style.left = left + "px"; tip.style.top = Math.max(4, Math.min(H - th - 4, py - th / 2)) + "px"; tip.classList.add("on");
+  }
+  function hide() { svg.classList.remove("has-active"); cols.forEach(c => c.classList.remove("is-active")); tip.classList.remove("on"); cc.active = null; }
+  cc.activate = activate; cc.hide = hide;
+  if (!host._wired) {
+    host._wired = true;
+    host.addEventListener("pointerleave", () => { host._cc.pinned = null; host._cc.hide(); });
+    host.addEventListener("focus", () => { if (host._cc.active == null) host._cc.activate(host._cc.n - 1, null); });
+    host.addEventListener("blur", () => { if (host._cc.pinned == null) host._cc.hide(); });
+    host.addEventListener("keydown", (e) => {
+      const c = host._cc, cur = c.active == null ? c.n - 1 : c.active;
+      if (e.key === "Escape") { c.hide(); return; }
+      const to = { ArrowLeft: cur - 1, ArrowRight: cur + 1, Home: 0, End: c.n - 1 }[e.key];
+      if (to == null) return; e.preventDefault(); c.activate(Math.max(0, Math.min(c.n - 1, to)), null);
+    });
+  }
+  if (cc.pinned != null && cc.pinned >= 0 && cc.pinned < n) activate(cc.pinned, null); else hide();
+}
+
+/* ═══ Shell: nav, theme, privacy, URL flags ════════════════════════════════
+   Shared flags: #privacy, #light. Pages add their own through `onFlag(key, value)`. */
+function initShell(page, opts) {
+  const render = opts.render, onFlag = opts.onFlag, charts = opts.charts || (() => render(false));
+  document.querySelectorAll("[data-nav]").forEach(a => { if (a.dataset.nav === page) a.setAttribute("aria-current", "page"); });
+  for (const tok of location.hash.replace(/^#/, "").split(/[,&]/).filter(Boolean)) {
+    const [k, v] = tok.split("=");
+    if (k === "privacy") state.privacy = true; else if (k === "light") state.theme = "light"; else if (onFlag) onFlag(k, v);
+  }
+  const apply = (animate) => {
+    const root = document.documentElement;
+    root.dataset.theme = state.theme; root.dataset.mode = state.wall ? "wall" : "desk"; root.dataset.privacy = state.privacy ? "on" : "off";
+    $("#btnPrivacy").setAttribute("aria-pressed", state.privacy); $("#btnTheme").setAttribute("aria-pressed", state.theme === "light");
+    render(animate);
+  };
+  $("#btnPrivacy").addEventListener("click", () => { state.privacy = !state.privacy; apply(false); });
+  $("#btnTheme").addEventListener("click", () => { state.theme = state.theme === "light" ? "dark" : "light"; apply(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (key === "p") { state.privacy = !state.privacy; apply(false); } else if (key === "t") { state.theme = state.theme === "light" ? "dark" : "light"; apply(false); }
+  });
+  // carry theme and privacy across the mockup pages
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href^='mockup-']"); if (!a) return;
+    const flags = [state.theme === "light" ? "light" : "", state.privacy ? "privacy" : ""].filter(Boolean).join(",");
+    a.setAttribute("href", a.getAttribute("href").split("#")[0] + (flags ? "#" + flags : ""));
+  });
+  let raf = 0;
+  const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => charts()); });
+  document.querySelectorAll(".plot").forEach(p => ro.observe(p));
+  apply(true);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => charts());
+  return apply;
+}
+
+
+/* ═══ Account detail: Demo Broker · ISK ════════════════════════════════════ */
+Object.assign(state, { range: 60, table: false });
+const NOW = LATEST.isk, valueNow = NOW.value;
+// Holdings: [name, kind, share of account, price, currency, return since purchase]. Names are invented.
+const HOLD = [
+  ["Global Index Fund A", "Fund", 0.34, 312.48, "SEK", 0.482],
+  ["Nordic Index Fund", "Fund", 0.17, 188.92, "SEK", 0.315],
+  ["Demo Industri AB", "Share", 0.12, 246.50, "SEK", 0.660],
+  ["Nordtech AB", "Share", 0.10, 298.00, "SEK", -0.083],
+  ["Emerging Markets Fund", "Fund", 0.08, 141.07, "SEK", 0.124],
+  ["Exempel Fastigheter AB", "Share", 0.07, 87.35, "SEK", 0.217],
+  ["Demo Health Corp", "Share · USD", 0.06, 64.20, "USD", 0.359],
+  ["Short Bond Fund", "Fund", 0.04, 104.66, "SEK", 0.031],
+];
+const USDSEK = 9.482;
+const TX = [
+  ["25 Nov", "Deposit", "link", "From Demo Bank · Savings", 6600],
+  ["25 Nov", "Buy", null, "Global Index Fund A · 14.08 units", -4400],
+  ["25 Nov", "Buy", null, "Nordic Index Fund · 11.65 units", -2200],
+  ["18 Nov", "Dividend", null, "Demo Industri AB · 3.75 kr a share", 3150],
+  ["12 Nov", "Sell", null, "Nordtech AB · 40 shares at 298.00", 11920],
+  ["12 Nov", "Buy", null, "Demo Health Corp · 19 shares at 64.20 USD", -11566],
+  ["12 Nov", "Fee", null, "Currency exchange, 0.25 %", -29],
+  ["27 Oct", "Deposit", "link", "From Demo Bank · Savings", 6600],
+];
+
+function fillDelta(host, abs, rel) {
+  host.replaceChildren(); host.className = "v " + dir(abs);
+  el("span", "arr", arrow(abs), host); host.append(" " + (state.privacy ? "" : krSigned(abs) + NB + "kr · ") + pctSigned(rel));
+}
+
+function renderStatic() {
+  $("#vNow").textContent = kr(valueNow);
+  fillDelta($("#vMonth"), valueNow - PREV.isk.value, valueNow / PREV.isk.value - 1);
+  fillDelta($("#vYear"), valueNow - YEAR_AGO.isk.value, valueNow / YEAR_AGO.isk.value - 1);
+  fillDelta($("#vRet"), valueNow - NOW.cumDep, valueNow / NOW.cumDep - 1);
+
+  // holdings: values derive from the account value so the table always sums to it
+  const t = $("#holdings"); t.replaceChildren();
+  const hr = el("tr", "", null, el("thead", "", null, t));
+  [["Holding", ""], ["Units", "opt"], ["Price", "opt"], ["Value, kr", ""], ["Share", ""], ["Return", ""]].forEach(([h, c]) => el("th", c, h, hr));
+  const tb = el("tbody", "", null, t); let used = 0, gain = 0;
+  const row = (name, kind, units, price, value, f, ret) => {
+    const tr = el("tr", "", null, tb);
+    const n = el("td", "", name, tr); el("small", "", kind, n);
+    el("td", "opt", units, tr); el("td", "opt", price, tr); el("td", "t amt", kr(value), tr);
+    const sc = el("td", "", null, tr), bc = el("span", "bar-cell", null, sc), trk = el("span", "trk", null, bc);
+    el("i", "", null, trk).style.width = (f / 0.34 * 100).toFixed(0) + "%"; bc.append(share(f));
+    const rc = el("td", "", null, tr);
+    if (ret == null) rc.textContent = "–"; else { const g = value - value / (1 + ret); gain += g; delta(rc, ret, (state.privacy ? "" : krSigned(Math.round(g / 100) * 100) + " · ") + pctSigned(ret).replace(/^[+−]/, "")); }
+  };
+  for (const [name, kind, f, price, cur, ret] of HOLD) {
+    const value = Math.round(valueNow * f / 100) * 100; used += value;
+    const units = value / (price * (cur === "USD" ? USDSEK : 1));
+    row(name, kind, state.privacy ? "•••" : num(units, kind.startsWith("Fund") ? 2 : 0), num(price, 2) + (cur === "USD" ? " USD" : ""), value, f, ret);
+  }
+  row("Cash", "uninvested", "", "", valueNow - used, (valueNow - used) / valueNow, null);
+  const fr = el("tr", "", null, el("tfoot", "", null, t));
+  el("td", "", "Account value", fr); el("td", "opt", "", fr); el("td", "opt", "", fr); el("td", "amt", kr(valueNow), fr); el("td", "", "100 %", fr);
+  const tot = el("td", "", null, fr); delta(tot, gain, state.privacy ? "unrealised" : krSigned(Math.round(gain / 100) * 100) + " unrealised");
+
+  const x = $("#tx"); x.replaceChildren();
+  const xh = el("tr", "", null, el("thead", "", null, x)); ["Date", "Type", "Detail", "Amount, kr"].forEach((h, j) => el("th", j === 1 || j === 2 ? "l" : "", h, xh));
+  const xb = el("tbody", "", null, x);
+  for (const [date, type, ic, detail, amt] of TX) {
+    const tr = el("tr", "", null, xb); el("td", "", date, tr);
+    const ty = el("td", "l", null, tr), s = el("span", "tx-type", type, ty); if (ic) s.append(icon(ic));
+    el("td", "l dim", state.privacy ? detail.replace(/ · .*$/, "") : detail, tr);   // quantities would give the amount away el("td", "t amt", krSigned(amt), tr);
+  }
+
+  // this year: opening + money in + return = now
+  const open = DATA[48].isk.value, dep = DATA.slice(49).reduce((s, d) => s + d.isk.deposit, 0), ret = valueNow - open - dep;
+  const y = $("#ytd"); y.replaceChildren();
+  const kv = (host, k, v, cls) => { el("dt", cls || "", k, host); const d = el("dd", (cls || "") + " amt", v, host); return d; };
+  kv(y, "Value on 1 January", kr(open)); kv(y, "Money put in", krSigned(dep)); kv(y, "Return", krSigned(ret));
+  kv(y, "  of which dividends", krSigned(18400)).previousSibling.style.paddingLeft = "0.75rem"; kv(y, "  of which fees", krSigned(-310)).previousSibling.style.paddingLeft = "0.75rem";
+  el("div", "rule", null, y); kv(y, "Value now", kr(valueNow), "strong");
+  kv(y, "Return on average capital", pctSigned(ret / (open + dep / 2))).classList.remove("amt");
+
+  // ISK standard-income estimate; RATE and ALLOWANCE are placeholder inputs
+  const RATE = 0.0355, ALLOWANCE = 300000, q = [48, 51, 54, 57].map(i => DATA[i].isk.value);
+  const base = (q.reduce((s, v) => s + v, 0) + dep) / 4, taxable = Math.max(0, base - ALLOWANCE), income = taxable * RATE, tax = Math.round(income * 0.30 / 10) * 10;
+  $("#taxV").textContent = kr(tax); $("#taxS").textContent = pct(tax / valueNow, 2) + " of the account value";
+  const tx = $("#tax"); tx.replaceChildren();
+  ["1 Jan", "1 Apr", "1 Jul", "1 Oct"].forEach((lab, j) => kv(tx, "Value on " + lab, kr(q[j])));
+  kv(tx, "Deposits in 2026", krSigned(dep)); el("div", "rule", null, tx);
+  kv(tx, "Capital base (sum ÷ 4)", kr(base));
+  const a = kv(tx, "Tax-free amount", kr(-ALLOWANCE)); a.previousSibling.append(Object.assign(document.createElement("span"), { className: "inp", textContent: "input" }));
+  const r = kv(tx, "Standard rate", num(RATE * 100, 2) + NB + "%"); r.classList.remove("amt"); r.previousSibling.append(Object.assign(document.createElement("span"), { className: "inp", textContent: "input" }));
+  kv(tx, "Standard income", kr(income)); kv(tx, "Tax at 30 %", kr(tax), "strong");
+  el("div", "rule", null, tx);
+  const sh = el("dt", "", "Tax-free amount is per person", tx); sh.style.gridColumn = "1 / -1"; sh.style.whiteSpace = "normal"; sh.textContent = "The tax-free amount is per person and shared with Demo Broker · KF. It is applied here first (a setting).";
+}
+
+function series() { return DATA.slice(DATA.length - state.range); }
+function renderChart(animate) {
+  const hist = series(), sc = scaleFor(valueNow), n = hist.length;
+  const val = (v) => state.privacy ? (v / valueNow * 100).toFixed(0) : compact(v);
+  columnChart($("#plot"), {
+    data: hist.map(d => ({ src: d, up: [["broker", d.isk.value]], open: d.state === "open", track: d.state === "open" ? "open" : d.i <= 18 ? "backfill" : "closed", major: String(d.y), minor: MON[d.m] })),
+    lines: [{ values: hist.map(d => d.isk.cumDep) }],
+    scale: sc.k, tick: sc.tick, animate, maxBar: 1.5, padRight: 6.4,
+    endLabels: [{ value: valueNow, parts: [["Value ", false], [val(valueNow), true]] }, { value: NOW.cumDep, parts: [["Put in ", false], [val(NOW.cumDep), true]] }],
+    tip: (dd, i, tip) => {
+      const d = dd.src, prev = DATA[d.i - 1];
+      tipHead(tip, monthName(d, true), d.state === "open" ? "Open · to date" : d.i <= 18 ? "Backfilled" : "Closed");
+      const dl = tipTotal(tip, state.privacy ? "Index " + val(d.isk.value) : group(d.isk.value) + NB + "kr");
+      if (prev) { dl.className = "d " + dir(d.isk.value - prev.isk.value); el("span", "arr", arrow(d.isk.value - prev.isk.value), dl); dl.append(" " + pctSigned(d.isk.value / prev.isk.value - 1)); }
+      if (prev) { tipRow(tip, "", "Money put in this month", krSigned(d.isk.deposit)); tipRow(tip, "", "Market movement", krSigned(d.isk.value - prev.isk.value - d.isk.deposit)); }
+      tipRow(tip, "var(--ink)", "Put in to date", kr(d.isk.cumDep), null, "sum"); tipRow(tip, "", "Return to date", krSigned(d.isk.value - d.isk.cumDep));
+    },
+  });
+}
+function renderTable() {
+  dataTable($("#tableWrap"), ["Month", state.privacy ? "Index" : "Value", "Put in this month", "Put in to date", "Return to date", "Status"],
+    series().reverse().map(d => [monthName(d), state.privacy ? (d.isk.value / valueNow * 100).toFixed(1) : group(d.isk.value), krSigned(d.isk.deposit), kr(d.isk.cumDep), krSigned(d.isk.value - d.isk.cumDep), d.state === "open" ? "Open" : d.i <= 18 ? "Backfilled" : "Closed"]));
+}
+function renderAll(animate) {
+  document.querySelectorAll("#segRange button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.range === state.range));
+  $("#btnTable").setAttribute("aria-pressed", state.table); $("#plot").hidden = state.table; $("#tableWrap").hidden = !state.table;
+  renderStatic(); if (state.table) renderTable(); else renderChart(animate);
+}
+const apply = initShell("accounts", { render: renderAll, charts: () => { if (!state.table) renderChart(false); },
+  onFlag: (k, v) => { if (k === "table") state.table = true; else if (k === "range" && [12, 36, 60].includes(+v)) state.range = +v; } });
+$("#segRange").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; state.range = +b.dataset.range; apply(true); });
+$("#btnTable").addEventListener("click", () => { state.table = !state.table; apply(false); });
+</script>
+</body>
+</html>

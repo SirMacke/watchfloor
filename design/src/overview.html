@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-mode="desk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchfloor — Overview (design mockup, synthetic data)</title>
+<!--@generated-->
+<!--
+  Overview ("main floor"), revision 2: one hero chart with projection, one figures strip, one rail.
+
+  URL hash flags (combine with commas), handy for README screenshots:
+    #wall            wall / kiosk mode for a TV
+    #privacy         mask every absolute amount, index the chart to 100
+    #light           daylight theme
+    #range=12|36|60  history shown, in months
+    #noproj          hide the projection
+    #noflags         hide milestone flags
+    #total           unstacked columns
+    #table           table view of the chart
+    #more            open the detail drawer (movers, milestones, reference rates)
+    #sources         list every data source in the attention panel
+    #focus=2022-06   pin the tooltip on a month (future months work when the projection is on)
+  Keys: P privacy · W wall · T theme · ←/→ step through months when the chart has focus.
+
+  The shipped app bundles its fonts locally (a wealth app should make no third-party
+  requests). The mockup pulls IBM Plex from Google Fonts and falls back to system fonts.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*@base.css*/
+
+/* ── Overview layout ────────────────────────────────────────────────────── */
+.floor {
+  flex: 1 0 auto; display: grid; gap: 0.75rem; padding: 0.75rem 1rem 0; min-height: 36rem;
+  grid-template-columns: minmax(0, 1fr) 20rem; grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "hero rail" "figs rail";
+}
+.hero { grid-area: hero; }
+.figs-p { grid-area: figs; }
+.rail { grid-area: rail; display: grid; gap: 0.75rem; grid-template-rows: auto minmax(min-content, 1fr); min-width: 0; }
+
+.hero-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; padding: 0.125rem 0.875rem 0; flex-wrap: wrap; }
+.hero-fig { display: flex; align-items: baseline; gap: 0.5rem; white-space: nowrap; }
+.hero-fig .v { font-size: 4rem; line-height: 1.05; font-weight: 500; letter-spacing: -0.025em; }
+.hero-fig .unit { font-size: 1.5rem; color: var(--ink-3); font-weight: 400; }
+.hero-deltas { display: flex; gap: 1.75rem; padding-bottom: 0.5rem; }
+.hd .l { font-size: 0.6875rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
+.hd .v { font-size: 1.125rem; font-weight: 500; white-space: nowrap; display: flex; align-items: baseline; gap: 0.3rem; }
+.hd .s { font-size: 0.75rem; color: var(--ink-2); white-space: nowrap; }
+.hero .plot { min-height: 15rem; }
+
+/* attention: the only place sources appear by default; healthy ones are folded away */
+.h-sum { padding: 0.25rem 0.875rem 0.625rem; border-bottom: 1px solid var(--line); }
+.h-sum .v { font-size: 1.5rem; font-weight: 500; letter-spacing: -0.015em; line-height: 1.2; }
+.h-sum .v small { font-size: 0.75rem; color: var(--ink-2); font-weight: 400; letter-spacing: 0; margin-left: 0.4rem; }
+.h-bar { display: flex; gap: 2px; height: 0.375rem; margin: 0.5rem 0 0; }
+.h-bar i { display: block; height: 100%; border-radius: 0.375rem; min-width: 0.25rem; }
+.h-list { list-style: none; margin: 0; padding: 0.25rem 0; }
+.h-list li { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; gap: 0.625rem; align-items: center; padding: 0.4rem 0.875rem; border-left: 2px solid transparent; }
+.h-list li.is-action { border-left-color: var(--serious); background: color-mix(in srgb, var(--serious) 7%, transparent); }
+.h-list li.is-stale { border-left-color: var(--warn); }
+.h-list li.is-ok { padding-top: 0.2rem; padding-bottom: 0.2rem; }
+.h-list .n { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h-list .sub { font-size: 0.6875rem; line-height: 1.3; color: var(--ink-3); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.h-list li.is-ok .sub { -webkit-line-clamp: 1; }
+.h-list .r { text-align: right; }
+.h-list .lab { font-size: 0.6875rem; color: var(--ink-2); white-space: nowrap; }
+.h-list .age { font-size: 0.6875rem; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--ink-3); white-space: nowrap; }
+.fold { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.45rem 0.875rem; color: var(--ink-2); font-size: 0.75rem; border-top: 1px solid var(--line); text-align: left; }
+.fold:hover { color: var(--ink); }
+.fold .ico.chev { margin-left: auto; width: 0.75rem; height: 0.75rem; color: var(--ink-3); transition: transform 120ms; }
+.fold[aria-expanded="true"] .ico.chev { transform: rotate(90deg); }
+.closebox { padding: 0.625rem 0.875rem 0.75rem; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 0.1rem 0.75rem; align-items: center; }
+.closebox .t { font-weight: 500; } .closebox .c { color: var(--ink-3); font-size: 0.6875rem; }
+.closebox .meter { grid-column: 1 / -1; }
+
+.a-bar { display: flex; gap: 2px; height: 0.5rem; margin: 0.125rem 0 0.5rem; }
+.a-bar i { display: block; height: 100%; border-radius: 0.5rem; min-width: 0.1875rem; }
+.rows { display: grid; align-items: center; column-gap: 0.75rem; flex: 1; align-content: space-between; }
+.alloc .rows { grid-template-columns: 0.625rem minmax(0, 1fr) auto 2.75rem; }
+.movers .rows { grid-template-columns: 0.625rem minmax(0, 1fr) auto 4rem; row-gap: 0.25rem; }
+.rows > * { padding: 0.17rem 0; white-space: nowrap; }
+.rows a.n { text-decoration: none; } .rows a.n:hover { text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 0.2em; }
+.rows .n { overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.rows .num { font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
+.rows .dim { color: var(--ink-2); }
+.rows .hd { font-size: 0.625rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); text-align: right; padding-top: 0; }
+.rows .rule { grid-column: 1 / -1; height: 1px; background: var(--line); padding: 0; margin: 0.2rem 0; }
+.rows .strong { font-weight: 600; }
+
+/* detail drawer: closed by default */
+.more-bar { display: flex; justify-content: center; padding: 0.5rem 1rem 0.75rem; flex: none; }
+.more-bar .tbtn .ico { width: 0.75rem; height: 0.75rem; transition: transform 120ms; }
+.more-bar .tbtn[aria-expanded="true"] .ico { transform: rotate(90deg); }
+.lower { flex: none; display: grid; gap: 0.75rem; padding: 0 1rem 1rem; grid-template-columns: 1fr 1.15fr 1fr; }
+.ms-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.ms-list li { display: grid; grid-template-columns: 1rem 6.5rem minmax(0, 1fr); gap: 0.5rem; align-items: baseline; }
+.ms-list .ico { width: 0.8125rem; height: 0.8125rem; color: var(--ink-2); position: relative; top: 0.15rem; }
+.ms-list li.planned .ico { color: var(--ink-3); }
+.ms-list .when { color: var(--ink-3); font-size: 0.75rem; white-space: nowrap; }
+.ms-list .n { font-weight: 500; } .ms-list .sub { font-size: 0.6875rem; color: var(--ink-3); line-height: 1.35; }
+.ref { display: grid; grid-template-columns: 1fr auto 3.5rem; gap: 0.3rem 0.75rem; font-size: 0.75rem; align-items: baseline; }
+.ref span { color: var(--ink-2); white-space: nowrap; } .ref b { font-variant-numeric: tabular-nums; font-weight: 500; text-align: right; }
+.ref .d { font-variant-numeric: tabular-nums; font-size: 0.6875rem; text-align: right; }
+
+/* reference strip: wall mode only */
+.ticker { flex: none; display: none; align-items: center; height: 2rem; border-top: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+.ticker .lbl { flex: none; padding: 0 1rem; font-size: 0.6875rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); border-right: 1px solid var(--line); align-self: stretch; display: flex; align-items: center; background: var(--panel); z-index: 1; }
+.ticker .track { display: flex; gap: 2rem; padding: 0 1rem; white-space: nowrap; animation: marquee 80s linear infinite; }
+.ticker .it { display: inline-flex; align-items: baseline; gap: 0.5rem; color: var(--ink-2); font-size: 0.75rem; }
+.ticker .it b { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--ink); }
+.ticker .it .d { font-variant-numeric: tabular-nums; font-size: 0.6875rem; }
+@keyframes marquee { to { transform: translateX(-50%); } }
+
+/* ── Wall / kiosk mode ──────────────────────────────────────────────────── */
+html[data-mode="wall"] .nav, html[data-mode="wall"] .more-bar, html[data-mode="wall"] .lower, html[data-mode="wall"] .no-wall,
+html[data-mode="wall"] .hero .ctl, html[data-mode="wall"] .fold .chev { display: none; }
+html[data-mode="wall"] body { overflow: hidden; }
+html[data-mode="wall"] .app { height: 100vh; }
+html[data-mode="wall"] .topbar { height: 3.25rem; }
+html[data-mode="wall"] .asof .clock { font-size: 1.375rem; }
+html[data-mode="wall"] .floor { min-height: 0; flex: 1 1 0; padding-bottom: 0.75rem; }
+html[data-mode="wall"] .hero-fig .v { font-size: 5.25rem; }
+html[data-mode="wall"] .hero-fig .unit { font-size: 2rem; }
+html[data-mode="wall"] .ticker { display: flex; }
+html[data-mode="wall"] .ibtn { opacity: 0.5; }
+
+/* ── Responsive ─────────────────────────────────────────────────────────── */
+@media (max-width: 1240px) {
+  html[data-mode="desk"] .floor { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "hero" "figs" "rail"; min-height: 0; }
+  html[data-mode="desk"] .rail { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
+  html[data-mode="desk"] .plot, html[data-mode="desk"] .hero .tablewrap { flex: none; height: 22rem; }
+  html[data-mode="desk"] .lower { grid-template-columns: 1fr 1fr; }
+  html[data-mode="desk"] .lower .refs { grid-column: 1 / -1; }
+  html[data-mode="desk"] .asof .date { display: none; }
+}
+@media (max-width: 760px) {
+  html[data-mode="desk"] .floor { padding: 0.75rem 0.75rem 0; }
+  html[data-mode="desk"] .rail, html[data-mode="desk"] .lower { grid-template-columns: minmax(0, 1fr); }
+  html[data-mode="desk"] .lower { padding: 0 0.75rem 0.75rem; }
+  html[data-mode="desk"] .hero .panel-h { flex-wrap: wrap; }
+  html[data-mode="desk"] .hero-fig .v { font-size: 2.75rem; }
+  html[data-mode="desk"] .hero-fig .unit { font-size: 1.125rem; }
+  html[data-mode="desk"] .hero-deltas { gap: 1.25rem; padding-bottom: 0; }
+  html[data-mode="desk"] .hd .v { font-size: 0.9375rem; }
+  html[data-mode="desk"] .hd.opt { display: none; }
+  html[data-mode="desk"] .plot, html[data-mode="desk"] .hero .tablewrap { height: 16.5rem; }
+  html[data-mode="desk"] .figs { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+  html[data-mode="desk"] .figs > .fig { border-left: 0; border-top: 1px solid var(--line); }
+  html[data-mode="desk"] .figs > .fig:nth-child(even) { border-left: 1px solid var(--line); }
+  html[data-mode="desk"] .figs > .fig:nth-child(-n+2) { border-top: 0; }
+  html[data-mode="desk"] .figs > .fig:last-child { grid-column: 1 / -1; }
+  html[data-mode="desk"] .fig .v { font-size: 1.25rem; }
+}
+@media (prefers-reduced-motion: reduce) { .ticker .track { animation: none; } }
+</style>
+</head>
+<body>
+
+<!--@icons-->
+
+<div class="app">
+
+<!--@topbar-->
+
+  <main class="floor">
+
+    <section class="panel hero" aria-labelledby="heroTitle">
+      <div class="panel-h">
+        <span><span id="heroTitle">Net worth · all accounts</span> <span class="h-meta no-phone" id="heroMeta"></span></span>
+        <div class="ctl" role="toolbar" aria-label="Chart options">
+          <div class="seg" id="segRange" role="group" aria-label="History">
+            <button data-range="12" aria-pressed="false">1Y</button>
+            <button data-range="36" aria-pressed="false">3Y</button>
+            <button data-range="60" aria-pressed="true">5Y</button>
+          </div>
+          <button class="tbtn sw-btn" id="btnProj" aria-pressed="true" title="Extend the chart with the baseline plan"><span class="dot"></span>Projection</button>
+          <button class="tbtn sw-btn no-phone" id="btnFlags" aria-pressed="true" title="Show life milestones on the time axis"><span class="dot"></span>Milestones</button>
+          <button class="tbtn icon no-phone" id="btnTotal" aria-pressed="false" title="One column per month instead of asset classes"><svg class="ico"><use href="#i-bars"/></svg><span class="sr">Total columns</span></button>
+          <button class="tbtn icon" id="btnTable" aria-pressed="false" title="Table view"><svg class="ico"><use href="#i-table"/></svg><span class="sr">Table view</span></button>
+        </div>
+      </div>
+      <div class="hero-row">
+        <div class="hero-fig"><span class="v amt" id="heroValue"></span><span class="unit">kr</span></div>
+        <div class="hero-deltas">
+          <div class="hd" id="hdMonth"><div class="l">vs Oct close</div><div class="v"></div><div class="s"></div></div>
+          <div class="hd" id="hdYear"><div class="l">12 months</div><div class="v"></div><div class="s"></div></div>
+          <div class="hd opt" id="hdAll"><div class="l">Since Dec 2021</div><div class="v"></div><div class="s"></div></div>
+        </div>
+      </div>
+      <div class="legend" id="legend" aria-label="Legend"></div>
+      <div class="plot" id="plot" tabindex="0" role="application" aria-label="Column chart of monthly net worth with a projection. Use left and right arrow keys to step through months.">
+        <svg id="plotSvg" aria-hidden="true"></svg>
+        <div class="tip" id="tip" role="status"></div>
+      </div>
+      <div class="tablewrap" id="tableWrap" hidden></div>
+      <div class="chart-foot">
+        <div class="prov-legend" id="provLegend" title="How far each month can be trusted"></div>
+      </div>
+    </section>
+
+    <section class="panel figs-p" aria-label="Key figures">
+      <div class="figs">
+        <a class="fig" href="mockup-account.html" title="Open Accounts">
+          <div class="l">Liquid <em id="kLiquidShare"></em></div>
+          <div class="v"><span class="amt" id="kLiquid"></span><small>kr</small></div>
+          <div class="s">Illiquid <span class="amt" id="kIlliquid"></span> kr</div>
+        </a>
+        <div class="fig">
+          <div class="l">November so far</div>
+          <div class="v" id="kMonthWrap"><span class="arr">▲</span> <span class="amt" id="kMonth"></span><small>kr</small></div>
+          <div class="s">Added <span class="amt" id="kContrib"></span> · market <span class="amt" id="kMarket"></span></div>
+        </div>
+        <a class="fig" href="mockup-cashflow.html" title="Open Cash flow">
+          <div class="l">Saved per month <em>12-mo avg</em></div>
+          <div class="v"><span class="amt" id="kSaved"></span><small>kr</small></div>
+          <div class="s"><span id="kRate"></span> of take-home income</div>
+        </a>
+        <div class="fig">
+          <div class="l">Cash runway</div>
+          <div class="v"><span id="kRunway"></span><small>months</small></div>
+          <div class="s">at <span class="amt" id="kSpend"></span> kr a month spent</div>
+        </div>
+        <a class="fig" href="mockup-planning.html" title="Open Planning">
+          <div class="l"><span class="long">Financial independence</span><span class="short">Independence</span></div>
+          <div class="v"><span id="kFi"></span><small>of target</small></div>
+          <div class="s" id="kFiEta"></div>
+        </a>
+      </div>
+    </section>
+
+    <div class="rail">
+      <section class="panel health" aria-labelledby="healthTitle">
+        <div class="panel-h"><span id="healthTitle">Needs attention</span><span class="h-meta" id="healthMeta"></span></div>
+        <div class="h-sum">
+          <div class="v"><span id="hFresh"></span><small>of value is within its freshness target</small></div>
+          <div class="h-bar" id="hBar" aria-hidden="true"></div>
+        </div>
+        <ul class="h-list" id="hList"></ul>
+        <button class="fold" id="btnSources" aria-expanded="false"><svg class="ico st-ok"><use href="#i-ok"/></svg><span id="okLine"></span><svg class="ico chev"><use href="#i-chev"/></svg></button>
+        <ul class="h-list" id="okList" hidden></ul>
+        <div class="closebox">
+          <span class="t">November closes in 4 days</span><a class="act no-wall" href="#">Open close</a>
+          <span class="c" style="grid-column:1/-1">11 of 14 accounts reconciled · last close October, signed off 3 Nov</span>
+          <div class="meter" aria-hidden="true"><i style="width:78.6%"></i></div>
+        </div>
+      </section>
+
+      <section class="panel alloc" aria-labelledby="allocTitle">
+        <div class="panel-h"><span id="allocTitle">Allocation</span><span class="h-meta">share of assets</span></div>
+        <div class="p-body">
+          <div class="a-bar" id="aBar" aria-hidden="true"></div>
+          <div class="rows" id="aRows"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="more-bar">
+    <button class="tbtn" id="btnMore" aria-expanded="false" aria-controls="lower"><svg class="ico"><use href="#i-chev"/></svg>Movers, milestones and reference rates</button>
+  </div>
+  <div class="lower" id="lower" hidden>
+    <section class="panel movers" aria-labelledby="moversTitle">
+      <div class="panel-h"><span id="moversTitle">Movers</span><span class="h-meta">accounts, month to date</span></div>
+      <div class="p-body"><div class="rows" id="mRows"></div></div>
+    </section>
+    <section class="panel" aria-labelledby="msTitle">
+      <div class="panel-h"><span id="msTitle">Milestones</span><span class="h-meta">life events on the time axis</span></div>
+      <div class="p-body"><ul class="ms-list" id="msList"></ul></div>
+    </section>
+    <section class="panel refs" aria-labelledby="refTitle">
+      <div class="panel-h"><span id="refTitle">Reference rates</span><span class="h-meta">month to date</span></div>
+      <div class="p-body"><div class="ref" id="refRows"></div></div>
+    </section>
+  </div>
+
+  <footer class="ticker" aria-label="Reference rates, month to date">
+    <span class="lbl">Reference · MTD</span>
+    <div class="track" id="tick"></div>
+  </footer>
+
+<!--@mnav-->
+</div>
+
+<script>
+/*@base.js*/
+
+/* ═══ Overview ═════════════════════════════════════════════════════════════ */
+Object.assign(state, { range: 60, mode: "stack", proj: true, flags: true, table: false, more: false, sources: false, pinned: null });
+const HORIZON = { 12: 6, 36: 12, 60: 24 };                       // projected months per history range
+const PATH = { base: project(24, "base"), low: project(24, "low"), high: project(24, "high") };
+const FI_AT = fiMonth(project(360, "base"));
+const idx = (n) => (n / LATEST.net * 100).toFixed(1);           // privacy: latest net worth = 100
+const STATE_LABEL = { open: "Open · to date", closed: "Closed", backfill: "Backfilled", unknown: "Unknown in part", incomplete: "Incomplete", plan: "Projected" };
+
+function setDelta(host, abs, rel, sub) {
+  const v = host.querySelector(".v"); v.replaceChildren(); v.className = "v " + dir(abs);
+  el("span", "arr", arrow(abs), v); el("span", "amt", krSigned(abs) + (state.privacy ? "" : NB + "kr"), v);
+  host.querySelector(".s").textContent = pctSigned(rel, Math.abs(rel) < 0.1 ? 2 : 1) + (sub ? " " + sub : "");
+}
+
+function renderFigures() {
+  const L = LATEST, t = L.total;
+  $("#heroValue").textContent = state.privacy ? "•" + GS + "•••" + GS + "•••" : group(L.net);
+  $("#heroMeta").textContent = state.privacy ? "· privacy mode, chart indexed to 100" : "· SEK, month-end";
+  setDelta($("#hdMonth"), L.net - PREV.net, L.net / PREV.net - 1, "month to date");
+  setDelta($("#hdYear"), L.net - YEAR_AGO.net, L.net / YEAR_AGO.net - 1, "vs Nov 2025");
+  setDelta($("#hdAll"), L.net - FIRST.net, L.net / FIRST.net - 1, "· ×" + (L.net / FIRST.net).toFixed(1));
+
+  const liquid = CLASSES.filter(c => c.liquid).reduce((s, c) => s + L.v[c.key], 0);
+  $("#kLiquid").textContent = kr(liquid); $("#kIlliquid").textContent = kr(t - liquid);
+  $("#kLiquidShare").textContent = share(liquid / t) + " of assets";
+
+  const d = L.net - PREV.net, wrap = $("#kMonthWrap");
+  wrap.className = "v " + dir(d); wrap.querySelector(".arr").textContent = arrow(d);
+  $("#kMonth").textContent = krSigned(d);
+  const added = L.contribution + AMORT;                              // new money plus loan principal paid
+  $("#kContrib").textContent = krSigned(added); $("#kMarket").textContent = krSigned(d - added);
+
+  $("#kSaved").textContent = kr(Math.round(T12.saved / 100) * 100);
+  $("#kRate").textContent = pct(T12.rate);
+  $("#kRunway").textContent = (L.v.cash / T12.spend).toFixed(1);
+  $("#kSpend").textContent = kr(Math.round(T12.spend / 100) * 100);
+
+  $("#kFi").textContent = Math.round(L.net / FI_TARGET * 100) + NB + "%";
+  $("#kFiEta").textContent = FI_AT ? "Baseline plan reaches it " + monthName(FI_AT) : "Not reached within 30 years";
+}
+
+function renderLegend() {
+  const host = $("#legend"); host.replaceChildren();
+  const add = (cls, text) => { const s = el("span", "", null, host); el("i", "sw " + cls, null, s); s.append(text); };
+  if (state.mode === "stack") for (const c of CLASSES) add(c.key, c.name);
+  else { add("total", "Assets, closed months"); add("ink", "Open month, to date"); }
+  el("span", "sep", null, host);
+  add("liab", "Liabilities"); add("tick", "Net worth");
+}
+
+function renderHealth() {
+  const sums = { ok: 0, stale: 0, action: 0, manual: 0 }, t = LATEST.total;
+  for (const s of SOURCES) sums[s.st] += s.val(LATEST.v);
+  $("#hFresh").textContent = Math.round((sums.ok + sums.manual) / t * 100) + NB + "%";
+  const bar = $("#hBar"); bar.replaceChildren();
+  for (const k of ["ok", "manual", "stale", "action"]) { const i = el("i", "bg-" + k, null, bar); i.style.flex = (sums[k] / t).toFixed(4) + " 1 0"; }
+  const need = SOURCES.filter(s => s.btn), fine = SOURCES.filter(s => !s.btn);
+  $("#healthMeta").textContent = need.length + " of " + SOURCES.length + " sources";
+  const row = (s, list, full) => {
+    const li = el("li", s.st === "action" ? "is-action" : s.st === "stale" ? "is-stale" : full ? "" : "is-ok", null, list);
+    li.append(icon(s.st, "st-" + s.st));
+    const mid = el("div", "", null, li); el("div", "n", s.name, mid); el("div", "sub", full ? s.why : s.sub, mid);
+    const r = el("div", "r", null, li);
+    if (full && !state.wall) el("button", "act", s.btn, r); else el("div", "lab", s.lab, r);
+    el("div", "age", s.age + " ago", r);
+  };
+  const list = $("#hList"); list.replaceChildren(); for (const s of need) row(s, list, true);
+  $("#okLine").textContent = fine.length + " sources are fresh";
+  const ok = $("#okList"); ok.replaceChildren(); for (const s of fine) row(s, ok, false);
+  ok.hidden = !state.sources || state.wall; $("#btnSources").setAttribute("aria-expanded", !ok.hidden);
+}
+
+function renderAllocation() {
+  const t = LATEST.total, bar = $("#aBar"), rows = $("#aRows");
+  bar.replaceChildren(); rows.replaceChildren();
+  for (const c of CLASSES) {
+    const v = LATEST.v[c.key], f = v / t;
+    const b = el("i", "sw " + c.key, null, bar); b.style.flex = f.toFixed(4) + " 1 0"; b.style.borderRadius = "0.5rem";
+    el("i", "sw " + c.key, null, rows);
+    const a = el("a", "n", c.name, rows); a.href = c.href;
+    el("span", "num amt", kr(v), rows); el("span", "num dim", share(f), rows);
+  }
+  el("span", "rule", null, rows);
+  el("i", "sw liab", null, rows); el("span", "n", "Student loan", rows); el("span", "num amt", kr(-LATEST.loan), rows); el("span", "num dim", "", rows);
+  el("i", "sw tick", null, rows); el("span", "n strong", "Net worth", rows); el("span", "num amt strong", kr(LATEST.net), rows); el("span", "num dim", "", rows);
+}
+
+function renderMore() {
+  $("#lower").hidden = !state.more || state.wall; $("#btnMore").setAttribute("aria-expanded", state.more);
+  const rows = $("#mRows"); rows.replaceChildren();
+  const all = [];
+  for (const c of CLASSES) for (const [name, now, then] of ACCOUNTS[c.key]) {
+    const a = LATEST.v[c.key] * now, b = PREV.v[c.key] * then; all.push({ name, key: c.key, d: a - b, r: a / b - 1 });
+  }
+  all.sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
+  for (const h of ["", "", "kr", "Change"]) el("span", "hd", h, rows);
+  for (const a of all.slice(0, 5)) {
+    el("i", "sw " + a.key, null, rows); el("span", "n", a.name, rows);
+    el("span", "num amt", krSigned(Math.round(a.d / 100) * 100), rows);
+    const d = el("span", "num dim " + dir(a.d), null, rows); el("span", "arr", arrow(a.d), d); d.append(" " + Math.abs(a.r * 100).toFixed(1) + NB + "%");
+  }
+  const ms = $("#msList"); ms.replaceChildren();
+  for (const f of [...MILESTONES].reverse()) {
+    const li = el("li", f.planned ? "planned" : "", null, ms); li.append(icon("flag"));
+    const y = 2021 + Math.floor((f.i + 11) / 12), m = (f.i + 11) % 12;
+    el("span", "when", MON[m] + " " + y + (f.planned ? " · plan" : ""), li);
+    const b = el("div", "", null, li); el("div", "n", f.label, b); el("div", "sub", state.privacy ? f.note.replace(/\d[\d ]*\d kr/g, MASK + " kr") : f.note, b);
+  }
+  const ref = $("#refRows"); ref.replaceChildren();
+  const tick = $("#tick"); tick.replaceChildren();
+  for (const [name, val, chg] of REFERENCE) {
+    el("span", "", name, ref); el("b", "", val, ref);
+    const d = el("span", "d " + dir(chg), null, ref); el("span", "arr", arrow(chg), d); d.append(" " + Math.abs(chg).toFixed(1) + NB + "%");
+  }
+  for (const pass of [0, 1]) for (const [name, val, chg] of REFERENCE) {
+    const it = el("span", "it", null, tick); it.append(name + " "); el("b", "", val, it);
+    const d = el("span", "d " + dir(chg), null, it); el("span", "arr", arrow(chg), d); d.append(" " + Math.abs(chg).toFixed(1) + NB + "%");
+  }
+}
+
+/* ═══ Hero chart ═══════════════════════════════════════════════════════════ */
+function series() {
+  const hist = DATA.slice(DATA.length - state.range), nf = state.proj ? HORIZON[state.range] : 0;
+  return { hist, fut: PATH.base.slice(0, nf), lo: PATH.low.slice(0, nf), hi: PATH.high.slice(0, nf) };
+}
+
+function renderChart(animate) {
+  const { hist, fut, lo, hi } = series(), all = hist.concat(fut), nh = hist.length;
+  const sc = scaleFor(LATEST.net), narrow = $("#plot").clientWidth < 520;
+  const val = (n) => state.privacy ? idx(n) : compact(n);
+  const data = all.map(d => ({
+    src: d, proj: !!d.proj, open: d.state === "open", cap: !!d.gap, rev: d.revised,
+    up: state.mode === "stack" ? CLASSES.map(c => [c.key, d.v[c.key]]) : [["total", d.total]],
+    down: [["liab", d.loan]], tick: d.net, track: d.proj ? null : d.state, major: String(d.y), minor: MON[d.m],
+  }));
+  // provenance key lists only the states visible in this range
+  const seen = new Set(hist.map(d => d.state)), pl = $("#provLegend"); pl.replaceChildren();
+  const key = (cls, style, text) => { const s = el("span", "", null, pl); const i = el("i", cls, null, s); if (style) i.style.background = style; s.append(text); };
+  if (seen.has("backfill")) key("", "var(--prov-backfill)", "Backfilled from import");
+  if (seen.has("closed")) key("", "var(--prov-closed)", "Closed");
+  key("", "var(--prov-open)", "Open");
+  if (seen.has("unknown")) key("unknown", "", "Unknown in part");
+  if (seen.has("incomplete")) key("", "var(--warn)", "Incomplete: price or FX missing");
+  if (hist.some(d => d.gap)) key("hatch", "", "Part of the month is missing");
+  if (hist.some(d => d.revised)) key("dot", "", "Revised since last visit");
+
+  const cfg = {
+    data, scale: sc.k, tick: sc.tick, animate, maxBar: 1.5, padRight: fut.length && !narrow ? 6.3 : 0.5,
+    pinned: state.pinned == null ? null : all.findIndex(d => d.i === state.pinned),
+    notes: [{ i: nh - 1, anchor: "end", parts: [[narrow ? "" : "Nov, open  ", false], [val(LATEST.net), true]] }],
+    flags: state.flags ? MILESTONES.map(f => ({ index: all.findIndex(d => d.i === f.i), label: f.label, planned: f.planned })).filter(f => f.index >= 0) : [],
+    tip: fillTip,
+  };
+  let lowI = 0; hist.forEach((d, i) => { if (d.net < hist[lowI].net) lowI = i; });
+  if (lowI >= 3 && lowI <= nh - 8) cfg.notes.push({ i: lowI, leader: true, parts: [["Low  ", false], [val(hist[lowI].net), true], ["  " + monthName(hist[lowI]), false]] });
+  if (fut.length) {
+    const pad = (a) => all.map((d, i) => i === nh - 1 ? LATEST.net : i >= nh ? a[i - nh].net : null);
+    cfg.band = { lo: pad(lo), hi: pad(hi) };
+    cfg.divider = { index: nh, label: "Today" };
+    const e = fut.length - 1;
+    if (!narrow) cfg.endLabels = [
+      { value: hi[e].net, parts: [["Upside ", false], [val(hi[e].net), true]] },
+      { value: fut[e].net, parts: [["Baseline ", false], [val(fut[e].net), true]] },
+      { value: lo[e].net, parts: [["Downside ", false], [val(lo[e].net), true]] }];
+  }
+  columnChart($("#plot"), cfg);
+}
+
+function fillTip(dd, i, tip) {
+  const d = dd.src, prev = d.proj ? (d.t > 1 ? PATH.base[d.t - 2] : LATEST) : DATA[d.i - 1];
+  const tagIcon = d.state === "incomplete" ? ["warn", "st-stale"] : null;
+  tipHead(tip, monthName(d, true), STATE_LABEL[d.state], tagIcon);
+  const dl = tipTotal(tip, state.privacy ? "Index " + idx(d.net) : group(d.net) + NB + "kr");
+  if (d.proj) dl.textContent = state.privacy ? "" : "range " + compact(PATH.low[d.t - 1].net) + " – " + compact(PATH.high[d.t - 1].net);
+  else if (prev && (d.gap || prev.gap)) dl.textContent = "not compared";              // never compare against a holed month
+  else if (prev) { dl.className = "d " + dir(d.net - prev.net); el("span", "arr", arrow(d.net - prev.net), dl);
+    dl.append(" " + (state.privacy ? "" : krSigned(d.net - prev.net) + "  ") + pctSigned(d.net / prev.net - 1)); }
+  for (const c of [...CLASSES].reverse()) {                        // same top-to-bottom order as the stack
+    const hole = d.gap && d.gap.key === c.key;
+    tipRow(tip, `var(--s-${c.key})`, c.name, hole && d.state === "unknown" ? "unknown" : (state.privacy ? "•••" : group(d.v[c.key])) + (hole ? " +?" : ""), share(d.v[c.key] / d.total));
+  }
+  tipRow(tip, "var(--liab)", "Student loan", state.privacy ? "•••" : MINUS + group(d.loan), "");
+  const f = el("div", "tip-foot col", null, tip);
+  const line = (a, b) => { const r = el("div", "", null, f); r.style.display = "flex"; r.style.justifyContent = "space-between"; r.style.gap = "1rem"; el("span", "", a, r); el("span", "", b, r); };
+  if (d.proj) { line("Saved from income", krSigned(d.saved)); line("Growth on balances", krSigned(Math.round(d.growth / 100) * 100)); }
+  else if (prev) line("New money in", krSigned(d.contribution + AMORT));
+  if (d.gap) { const w = el("div", "warn", null, f); w.append(icon(d.state === "incomplete" ? "warn" : "info", d.state === "incomplete" ? "st-stale" : "")); el("span", "", d.gap.who + " left out: " + d.gap.why + ".", w); }
+  if (d.revised) { const w = el("div", "warn", null, f); w.append(icon("info")); el("span", "", "Revised since your last visit: a late statement replaced a carried value.", w); }
+  for (const ms of MILESTONES) if (ms.i === d.i && state.flags) { const w = el("div", "ms", null, f); w.append(icon("flag")); el("span", "", ms.label + (ms.planned ? " (planned)" : ""), w); }
+}
+
+function renderTable() {
+  const { hist, fut } = series(), rows = [];
+  for (const d of hist.concat(fut).reverse()) rows.push([monthName(d), state.privacy ? idx(d.net) : group(d.net),
+    ...CLASSES.map(c => state.privacy ? share(d.v[c.key] / d.total) : group(d.v[c.key])), state.privacy ? "•••" : MINUS + group(d.loan), STATE_LABEL[d.state]]);
+  dataTable($("#tableWrap"), ["Month", state.privacy ? "Index" : "Net worth", ...CLASSES.map(c => c.name), "Liabilities", "Status"], rows);
+}
+
+/* ═══ State & wiring ═══════════════════════════════════════════════════════ */
+function renderAll(animate) {
+  $("#btnWall").setAttribute("aria-pressed", state.wall); $("#btnTable").setAttribute("aria-pressed", state.table);
+  $("#btnProj").setAttribute("aria-pressed", state.proj); $("#btnFlags").setAttribute("aria-pressed", state.flags); $("#btnTotal").setAttribute("aria-pressed", state.mode === "total");
+  document.querySelectorAll("#segRange button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.range === state.range));
+  $("#plot").hidden = state.table; $("#tableWrap").hidden = !state.table;
+  renderFigures(); renderLegend(); renderHealth(); renderAllocation(); renderMore();
+  if (state.table) renderTable(); else renderChart(animate);
+}
+const apply = initShell("overview", {
+  render: renderAll, charts: () => { if (!state.table) renderChart(false); },
+  onFlag: (k, v) => {
+    if (k === "wall") state.wall = true; else if (k === "total") state.mode = "total"; else if (k === "table") state.table = true;
+    else if (k === "noproj") state.proj = false; else if (k === "noflags") state.flags = false; else if (k === "more") state.more = true; else if (k === "sources") state.sources = true;
+    else if (k === "range" && [12, 36, 60].includes(+v)) state.range = +v;
+    else if (k === "focus") { const [y, m] = (v || "").split("-").map(Number); state.pinned = (y - 2021) * 12 + m - 12; }
+  },
+});
+const flip = (key, animate) => { state[key] = !state[key]; state.pinned = null; apply(!!animate); };
+$("#btnWall").hidden = false;
+$("#btnWall").addEventListener("click", () => flip("wall"));
+$("#btnTable").addEventListener("click", () => flip("table"));
+$("#btnProj").addEventListener("click", () => flip("proj"));
+$("#btnFlags").addEventListener("click", () => flip("flags"));
+$("#btnMore").addEventListener("click", () => flip("more"));
+$("#btnSources").addEventListener("click", () => flip("sources"));
+$("#btnTotal").addEventListener("click", () => { state.mode = state.mode === "total" ? "stack" : "total"; state.pinned = null; apply(true); });
+$("#segRange").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; state.range = +b.dataset.range; state.pinned = null; apply(true); });
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key.toLowerCase() === "w" || (e.key === "Escape" && state.wall)) flip("wall");
+});
+</script>
+</body>
+</html>

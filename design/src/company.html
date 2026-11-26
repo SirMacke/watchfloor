@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-mode="desk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchfloor — Company detail (design mockup, synthetic data)</title>
+<!--@generated-->
+<!--
+  Private company detail: equity bridge, balance sheet and profit and loss by month, and how the
+  company's book equity enters net worth. The company, its books and its account names are invented.
+  Flags: #privacy, #light, #bridge=life (bridge since founding).
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*@base.css*/
+
+.top { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.bridge { position: relative; flex: 1 1 15rem; min-height: 15rem; margin: 0.25rem 0.375rem 0; }
+.bridge svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.bridge text { font-family: var(--sans); font-size: 0.75rem; fill: var(--ink-2); }
+.bridge .val { fill: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.bridge .op { fill: var(--ink-3); font-family: var(--mono); font-size: 0.875rem; }
+.bridge .b-level { fill: var(--s-company); } .bridge .b-in { fill: var(--col-total); } .bridge .b-out { fill: var(--liab); }
+.bridge .b-zero { fill: none; stroke: var(--ink-3); stroke-width: 1; }
+.bridge .conn { stroke: var(--axis); stroke-width: 1; }
+.bridge .axis { stroke: var(--axis); stroke-width: 1; }
+.formula { padding: 0.25rem 0.875rem 0.75rem; color: var(--ink-3); font-size: 0.75rem; }
+.formula b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.chain { display: grid; gap: 0.125rem; }
+.chain .step { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: baseline; padding: 0.25rem 0; }
+.chain .opr { font-family: var(--mono); color: var(--ink-3); text-align: center; }
+.chain .n { color: var(--ink-2); } .chain .v { font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+.chain .step.res { border-top: 1px solid var(--line-strong); margin-top: 0.125rem; padding-top: 0.4rem; }
+.chain .step.res .n { color: var(--ink); font-weight: 600; } .chain .step.res .v { font-size: 1.125rem; font-weight: 600; }
+.into { margin-top: 0.625rem; display: grid; gap: 0.625rem; }
+.into .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.75rem; font-size: 0.75rem; }
+.into .row .n { color: var(--ink-2); } .into .row .v { font-variant-numeric: tabular-nums; color: var(--ink); }
+.into .meter { grid-column: 1 / -1; margin-top: 0.25rem; }
+.into .meter i.c { background: var(--s-company); }
+.subh { font-size: 0.6875rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); margin: 0.875rem 0 0.375rem; padding-top: 0.625rem; border-top: 1px solid var(--line); }
+
+/* statements: months across, sections down */
+.sheet-wrap { overflow-x: auto; padding: 0.375rem 0 0.25rem; }
+table.sheet { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+table.sheet th, table.sheet td { padding: 0.28rem 0.5rem; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+table.sheet th:first-child, table.sheet td:first-child { text-align: left; padding-left: 0.875rem; position: sticky; left: 0; background: var(--panel); min-width: 13.5rem; font-variant-numeric: normal; }
+table.sheet th:last-child, table.sheet td:last-child { padding-right: 0.875rem; }
+table.sheet thead th { font-family: var(--mono); font-size: 0.6875rem; font-weight: 400; color: var(--ink-3); border-bottom: 1px solid var(--line); }
+table.sheet thead th.now { color: var(--ink); }
+table.sheet tr.sec td { padding-top: 0.75rem; font-size: 0.6875rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
+table.sheet tr.grp td { color: var(--ink); border-top: 1px solid var(--line); }
+table.sheet tr.grp td:first-child { font-weight: 500; }
+table.sheet tr.acc td { color: var(--ink-3); } table.sheet tr.acc td:first-child { padding-left: 2.25rem; color: var(--ink-2); }
+table.sheet tr.acc .no { font-family: var(--mono); font-size: 0.6875rem; color: var(--ink-3); margin-right: 0.5rem; }
+table.sheet tr.item td:first-child { padding-left: 2.25rem; color: var(--ink-2); }
+table.sheet tr.tot td { color: var(--ink); font-weight: 600; border-top: 1px solid var(--line-strong); }
+table.sheet tr.tot.end td { border-bottom: 1px solid var(--line-strong); }
+table.sheet td.now, table.sheet th.now { background: color-mix(in srgb, var(--raised) 60%, transparent); }
+table.sheet td.neg { color: var(--ink-2); }
+table.sheet td.sel { box-shadow: inset 0 0 0 1px var(--ink-2); border-radius: 2px; color: var(--ink); cursor: pointer; }
+table.sheet .chev { width: 0.75rem; height: 0.75rem; color: var(--ink-3); margin-right: 0.35rem; vertical-align: -0.1em; }
+table.sheet .chev.open { transform: rotate(90deg); }
+table.sheet tr.grp:hover td, table.sheet tr.acc:hover td { background: var(--raised); }
+.hint { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.25rem 0.875rem 0.75rem; }
+.hint .ico { width: 0.8125rem; height: 0.8125rem; color: var(--ink-3); position: relative; top: 0.1rem; }
+.drill { margin: 0 0.875rem 0.75rem; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--raised); padding: 0.5rem 0.75rem; display: grid; grid-template-columns: auto 1fr auto; gap: 0.2rem 1rem; font-size: 0.75rem; max-width: 36rem; }
+.drill .h { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 1rem; color: var(--ink-2); padding-bottom: 0.3rem; border-bottom: 1px solid var(--line-strong); margin-bottom: 0.2rem; }
+.drill .h b { color: var(--ink); font-weight: 500; }
+.drill .d { color: var(--ink-3); font-family: var(--mono); font-size: 0.6875rem; } .drill .t { color: var(--ink-2); } .drill .a { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.pl .plot { height: 14rem; flex: none; }
+@media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .figs { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+  .figs > .fig { border-left: 0; border-top: 1px solid var(--line); } .figs > .fig:nth-child(even) { border-left: 1px solid var(--line); }
+  .figs > .fig:nth-child(-n+2) { border-top: 0; } .figs > .fig:last-child { grid-column: 1 / -1; }
+  .fig .v { font-size: 1.25rem; } .bridge { height: 13rem; } .bridge text { font-size: 0.625rem; }
+  table.sheet th:first-child, table.sheet td:first-child { min-width: 10rem; }
+}
+</style>
+</head>
+<body>
+
+<!--@icons-->
+
+<div class="app">
+
+<!--@topbar-->
+
+  <div class="page-h">
+    <div>
+      <div class="crumbs"><a href="#">Accounts</a><span>/</span><a href="#">Private companies</a></div>
+      <h1><i class="sw company"></i>Demo Konsult AB</h1>
+      <div class="sub">Limited company · you own 100 % · counted at book equity in Private companies · founded September 2024</div>
+    </div>
+    <div class="ctl">
+      <span class="chip"><svg class="ico st-ok"><use href="#i-ok"/></svg>Books closed to October</span>
+      <span class="chip"><svg class="ico"><use href="#i-stale"/></svg>November preliminary · postings to 25 Nov</span>
+      <div class="seg" role="group" aria-label="Financial year"><button aria-pressed="false">2025</button><button aria-pressed="true">2026</button></div>
+    </div>
+  </div>
+
+  <main class="page">
+    <section class="panel" aria-label="Key figures"><div class="figs" id="figs"></div></section>
+
+    <div class="top">
+      <section class="panel" aria-labelledby="brTitle">
+        <div class="panel-h">
+          <span id="brTitle">Equity bridge</span>
+          <div class="ctl"><div class="seg" id="segBridge" role="group" aria-label="Period">
+            <button data-b="year" aria-pressed="true">2026 to date</button><button data-b="life" aria-pressed="false">Since founding</button>
+          </div></div>
+        </div>
+        <div class="bridge" id="bridge" role="img" aria-label="Equity bridge: opening equity plus shareholder contributions plus result minus dividends equals closing equity."><svg></svg></div>
+        <div class="formula" id="formula"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="nwTitle">
+        <div class="panel-h"><span id="nwTitle">How it enters net worth</span><span class="h-meta">equity mode</span></div>
+        <div class="p-body">
+          <div class="chain" id="chain"></div>
+          <div class="into" id="into"></div>
+          <div class="subh">Other views · never added to net worth</div>
+          <dl class="kv" id="views"></dl>
+          <p class="p-note" style="margin:0.625rem 0 0">The company's cash and debts are already inside its equity, so nothing is counted twice. Negative equity counts as zero unless a personal guarantee is recorded.</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="bsTitle">
+      <div class="panel-h"><span id="bsTitle">Balance sheet · month-end</span><span class="h-meta">kr · from the general ledger (SIE4 import)</span></div>
+      <div class="sheet-wrap"><table class="sheet" id="bs"></table></div>
+      <div class="drill" id="drill"></div>
+      <div class="hint p-note"><svg class="ico"><use href="#i-info"/></svg><span>Every line opens into its ledger accounts, and every amount into the postings behind it. <b>Cash and bank</b> is open as an example, and the outlined October cell shows its postings above.</span></div>
+    </section>
+
+    <section class="panel pl" aria-labelledby="plTitle">
+      <div class="panel-h"><span id="plTitle">Profit and loss · by month</span><span class="h-meta">kr · 2026</span></div>
+      <div class="legend"><span><i class="sw company"></i>Revenue</span><span><i class="sw out"></i>Costs</span><span><i class="sw tick"></i>Result</span></div>
+      <div class="plot" id="plot" tabindex="0" role="application" aria-label="Monthly revenue above the baseline, costs below it, result as a marker. Use left and right arrow keys to step through months.">
+        <svg aria-hidden="true"></svg><div class="tip" role="status"></div>
+      </div>
+      <div class="sheet-wrap"><table class="sheet" id="pl"></table></div>
+    </section>
+  </main>
+
+<!--@mnav-->
+</div>
+
+<script>
+/*@base.js*/
+
+/* ═══ Company detail: Demo Konsult AB (invented books, FY 2026) ════════════
+   Index 0 is the opening balance on 1 January; 1–11 are January–November month-ends.
+   Everything below the inputs is derived, so the statements reconcile by construction. */
+const LAB = ["Opening", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+const REV   = [36100, 38400, 41900, 45200, 60800, 58100, 66300, 23700, 57400, 71900, 78300, 68000];   // [0] = Dec 2025, only for receivables
+const COST  = [0, 47300, 46100, 48400, 48900, 47200, 51800, 30600, 45300, 47900, 49200, 46300];
+const LIAB  = [41200, 44300, 42800, 46100, 51700, 49600, 54900, 38200, 48700, 55800, 57900, 53600];
+const FIXED = [30000, 28000, 26000, 60000, 58000, 56000, 54000, 52000, 50000, 48000, 46000, 44000]; // equipment bought in March
+const SAVE  = [0, 0, 0, 0, 0, 0, 50000, 50000, 50000, 50000, 100000, 100000];
+const SHARE_CAPITAL = 25000, ACC_LOSS = -67000;                    // FY 2024 −46 000, FY 2025 −21 000
+const CONTRIB = LAB.map((_, m) => m >= 3 ? 170000 : 100000);      // 100 000 in Nov 2024, 70 000 in Mar 2026
+const r100 = (x) => Math.round(x / 100) * 100;
+const B = LAB.map((_, m) => {
+  const result = m === 0 ? 0 : REV[m] - COST[m];
+  const personnel = r100(COST[m] * 0.62), depr = m === 0 ? 0 : 2000, external = COST[m] - personnel - depr;
+  return { m, rev: REV[m], cost: COST[m], result, personnel, depr, external };
+});
+B.forEach((b, m) => {
+  b.ytd = m === 0 ? 0 : B[m - 1].ytd + b.result;
+  b.equity = SHARE_CAPITAL + CONTRIB[m] + ACC_LOSS + b.ytd;
+  b.liab = LIAB[m]; b.ap = r100(b.liab * 0.35); b.tax = r100(b.liab * 0.38); b.accr = b.liab - b.ap - b.tax;
+  b.assets = b.equity + b.liab; b.fixed = FIXED[m]; b.ar = r100(REV[m] * 0.7); b.orec = 6200;
+  b.cash = b.assets - b.fixed - b.ar - b.orec; b.save = SAVE[m]; b.bank = b.cash - b.save;
+});
+const NOWB = B[11], OPEN = B[0];
+if (NOWB.equity !== KONSULT_EQUITY) console.error("company books do not match the Overview", NOWB.equity);
+const bstate = { bridge: "year" };
+const m$ = (n) => state.privacy ? "•••" : (n < 0 ? MINUS : "") + group(n);
+
+function renderFigures() {
+  const host = $("#figs"); host.replaceChildren();
+  const fig = (l, v, unit, s) => { const f = el("div", "fig", null, host); el("div", "l", l, f); const vv = el("div", "v", null, f); el("span", unit === "kr" ? "amt" : "", v, vv); if (unit) el("small", "", unit, vv); el("div", "s", s, f); };
+  const rev = B.slice(1).reduce((s, b) => s + b.rev, 0);
+  fig("Book equity", kr(NOWB.equity), "kr", "Nov preliminary · Oct closed " + (state.privacy ? "" : group(B[10].equity)));
+  fig("Result 2026 to date", krSigned(NOWB.ytd), "kr", pct(NOWB.ytd / rev, 1) + " of revenue " + (state.privacy ? "" : group(rev)));
+  fig("Cash and bank", kr(NOWB.cash), "kr", (NOWB.cash / (COST.slice(-3).reduce((s, c) => s + c, 0) / 3)).toFixed(1) + " months of costs");
+  fig("Equity ratio", pct(NOWB.equity / NOWB.assets), "", "Equity over total assets " + (state.privacy ? "" : group(NOWB.assets)));
+  fig("Owner money in", kr(SHARE_CAPITAL + CONTRIB[11]), "kr", "Share capital + contributions · no dividends yet");
+}
+
+/* Equity bridge as a waterfall: levels in the company colour, flows neutral, every term labelled. */
+function renderBridge() {
+  const host = $("#bridge"), svg = host.querySelector("svg"), W = host.clientWidth, H = host.clientHeight;
+  if (!W) return;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren();
+  const steps = bstate.bridge === "year"
+    ? [["Opening equity", "1 Jan 2026", OPEN.equity, "level"], ["Shareholder", "contributions", 70000, "in"], ["Result", "Jan–Nov", NOWB.ytd, "in"], ["Dividends", "none paid", 0, "out"], ["Closing equity", "Nov, preliminary", NOWB.equity, "level"]]
+    : [["Share capital", "Sep 2024", SHARE_CAPITAL, "in"], ["Shareholder", "contributions", 170000, "in"], ["Losses", "2024–2025", ACC_LOSS, "out"], ["Result", "2026 to date", NOWB.ytd, "in"], ["Dividends", "none paid", 0, "out"], ["Closing equity", "Nov, preliminary", NOWB.equity, "level"]];
+  const n = steps.length, mt = 1.6 * rem, mb = 2.6 * rem, ml = 0.5 * rem, ph = H - mt - mb, slot = (W - 2 * ml) / n, bw = Math.min(4.5 * rem, slot * 0.5);
+  let run = 0, peak = 0; const geo = steps.map(([a, b, v, kind]) => { const from = kind === "level" ? 0 : run, to = kind === "level" ? v : run + v; run = to; peak = Math.max(peak, from, to); return { a, b, v, kind, from, to }; });
+  const Y = (v) => mt + ph - v / (peak * 1.02) * ph;
+  sv("line", { class: "axis", x1: ml, x2: W - ml, y1: Math.round(Y(0)) + 0.5, y2: Math.round(Y(0)) + 0.5 }, svg);
+  geo.forEach((g, i) => {
+    const x = ml + slot * i + (slot - bw) / 2, y1 = Y(Math.max(g.from, g.to)), y2 = Y(Math.min(g.from, g.to)), h = Math.max(y2 - y1, 0);
+    if (i > 0) sv("line", { class: "conn", x1: x - (slot - bw), x2: x, y1: Math.round(Y(g.from)) + 0.5, y2: Math.round(Y(g.from)) + 0.5 }, svg);
+    if (g.v === 0) sv("rect", { class: "b-zero", x: x + 0.5, y: Y(g.from) - 1.5, width: bw - 1, height: 3, rx: 1.5 }, svg);
+    else sv("rect", { class: "b-" + (g.kind === "level" ? "level" : g.v < 0 ? "out" : "in"), x, y: y1, width: bw, height: h, rx: Math.min(4, h / 2) }, svg);
+    const sign = g.kind === "level" || g.v === 0 ? "" : g.v < 0 ? MINUS : "+";
+    sv("text", { class: "val", x: x + bw / 2, y: y1 - 0.45 * rem, "text-anchor": "middle" }, svg).textContent = state.privacy ? "•••" : g.v === 0 ? "0" : sign + group(g.v);
+    sv("text", { x: x + bw / 2, y: H - mb + 1.15 * rem, "text-anchor": "middle" }, svg).textContent = g.a;
+    sv("text", { x: x + bw / 2, y: H - mb + 2.2 * rem, "text-anchor": "middle", style: "fill:var(--ink-3)" }, svg).textContent = g.b;
+    if (i < n - 1 && slot > 5.5 * rem) sv("text", { class: "op", x: ml + slot * (i + 1), y: H - mb + 1.15 * rem, "text-anchor": "middle" }, svg).textContent = i === n - 2 ? "=" : steps[i + 1][3] === "out" ? MINUS : "+";
+  });
+  const f = $("#formula"); f.replaceChildren();
+  if (state.privacy) { f.textContent = "Opening equity + shareholder contributions + result − dividends = closing equity"; return; }
+  geo.forEach((g, i) => { if (i) f.append(i === n - 1 ? "  =  " : g.kind === "out" ? "  −  " : "  +  "); el("b", "", group(g.v), f); });
+  f.append(bstate.bridge === "year" ? "   · the bridge closes with no unexplained difference" : "   · losses are shown as the term they are, not netted into the result");
+}
+
+function renderNetWorth() {
+  const c = $("#chain"); c.replaceChildren();
+  const step = (op, n, v, cls) => { const s = el("div", "step" + (cls ? " " + cls : ""), null, c); el("span", "opr", op, s); el("span", "n", n, s); el("span", "v amt", v, s); };
+  step("", "Book equity, November preliminary", krU(NOWB.equity)); step("×", "Your ownership", "100 %"); step("=", "Counted in net worth", krU(NOWB.equity), "res");
+  const into = $("#into"); into.replaceChildren();
+  const row = (n, v, f) => { const r = el("div", "row", null, into); el("span", "n", n, r); el("span", "v", v, r); const m = el("div", "meter", null, r); el("i", "c", null, m).style.width = (f * 100).toFixed(1) + "%"; };
+  const cls = LATEST.v.company;
+  row("of Private companies " + (state.privacy ? "" : group(cls) + " kr") + " · the rest is Exempel Holding AB", share(NOWB.equity / cls), NOWB.equity / cls);
+  row("of net worth " + (state.privacy ? "" : group(LATEST.net) + " kr"), share(NOWB.equity / LATEST.net), NOWB.equity / LATEST.net);
+  const v = $("#views"); v.replaceChildren();
+  const kv = (k, val) => { el("dt", "", k, v); el("dd", "amt", val, v); };
+  kv("If paid out as dividend, after 20 % tax (estimate)", krU(NOWB.equity * 0.8)); kv("Loans between you and the company", "none"); kv("Personal guarantees", "none");
+}
+
+function sheet(id, head, rows) {
+  const t = $(id); t.replaceChildren();
+  const hr = el("tr", "", null, el("thead", "", null, t)); el("th", "", head[0], hr);
+  head.slice(1).forEach((h, j) => el("th", h.now ? "now" : "", h.t, hr));
+  const tb = el("tbody", "", null, t);
+  for (const r of rows) {
+    const tr = el("tr", r.cls, null, tb), first = el("td", "", null, tr);
+    if (r.chev) { const ch = icon("chev", "chev" + (r.chev === "open" ? " open" : "")); first.append(ch); }
+    if (r.no) el("span", "no", r.no, first);
+    first.append(r.label);
+    if (!r.vals) { first.colSpan = head.length; continue; }
+    r.vals.forEach((v, j) => { const td = el("td", (head[j + 1].now ? "now " : "") + (v < 0 ? "neg " : "") + (r.sel === j ? "sel" : ""), v == null ? "" : m$(v), tr); });
+  }
+}
+
+function renderBalance() {
+  const head = ["", ...LAB.map((l, m) => ({ t: m === 0 ? "1 Jan" : m === 11 ? "Nov*" : l, now: m === 11 }))];
+  const col = (f) => B.map(f);
+  sheet("#bs", head, [
+    { cls: "sec", label: "Assets" },
+    { cls: "grp", chev: "closed", label: "Fixed assets", vals: col(b => b.fixed) },
+    { cls: "grp", chev: "closed", label: "Receivables", vals: col(b => b.ar + b.orec) },
+    { cls: "grp", chev: "open", label: "Cash and bank", vals: col(b => b.cash) },
+    { cls: "acc", no: "1930", label: "Business account", vals: col(b => b.bank), sel: 10 },
+    { cls: "acc", no: "1940", label: "Savings account", vals: col(b => b.save) },
+    { cls: "tot", label: "Total assets", vals: col(b => b.assets) },
+    { cls: "sec", label: "Equity" },
+    { cls: "item", label: "Share capital", vals: col(() => SHARE_CAPITAL) },
+    { cls: "item", label: "Shareholder contributions", vals: CONTRIB },
+    { cls: "item", label: "Accumulated losses", vals: col(() => ACC_LOSS) },
+    { cls: "item", label: "Result for the year", vals: col(b => b.ytd) },
+    { cls: "tot", label: "Total equity", vals: col(b => b.equity) },
+    { cls: "sec", label: "Liabilities" },
+    { cls: "grp", chev: "closed", label: "Accounts payable", vals: col(b => b.ap) },
+    { cls: "grp", chev: "closed", label: "Tax and social fees", vals: col(b => b.tax) },
+    { cls: "grp", chev: "closed", label: "Accrued costs", vals: col(b => b.accr) },
+    { cls: "tot", label: "Total liabilities", vals: col(b => b.liab) },
+    { cls: "tot end", label: "Equity and liabilities", vals: col(b => b.equity + b.liab) },
+  ]);
+  // drill example: postings behind 1930 in October
+  const d = $("#drill"); d.replaceChildren();
+  const h = el("div", "h", null, d); const hb = el("span", "", null, h); hb.append("1930 Business account · "); el("b", "", "October 2026", hb); el("span", "", "4 of 23 postings", h);
+  const net = B[10].bank - B[9].bank, P = [["02 Oct", "Customer payment, invoice 2026-031", 38500], ["14 Oct", "Transfer to 1940 Savings account", -50000], ["24 Oct", "Salaries", -21400], ["27 Oct", "Customer payment, invoice 2026-034", 41200]];
+  for (const [date, text, amt] of P) { el("span", "d", date, d); el("span", "t", text, d); el("span", "a", state.privacy ? "•••" : (amt < 0 ? MINUS : "+") + group(amt), d); }
+  el("span", "d", "", d); el("span", "t", "Net change in October", d); el("span", "a", state.privacy ? "•••" : (net < 0 ? MINUS : "+") + group(net), d);
+}
+
+function renderPL(animate) {
+  const months = B.slice(1), sc = scaleFor(Math.max(...months.map(b => b.rev)));
+  columnChart($("#plot"), {
+    data: months.map(b => ({ src: b, up: [["company", b.rev]], down: [["out", b.cost]], tick: b.result, part: b.m === 11, track: b.m === 11 ? "open" : "closed", minor: LAB[b.m], major: "2026" })),
+    scale: sc.k, tick: state.privacy ? sc.tick : (v) => compact(Math.abs(v)), animate, maxBar: 2.25, minor: true, padTop: 1.2,
+    notes: [{ i: 10, parts: [["Nov, preliminary", false]] }],
+    tip: (dd, i, tip) => {
+      const b = dd.src;
+      tipHead(tip, MONTH[b.m - 1] + " 2026", b.m === 11 ? "Preliminary" : "Closed");
+      const dl = tipTotal(tip, "Result " + (state.privacy ? "•••" : krSigned(b.result) + NB + "kr")); dl.textContent = pct(b.result / b.rev, 1) + " margin";
+      tipRow(tip, "var(--s-company)", "Revenue", m$(b.rev)); tipRow(tip, "var(--liab)", "Personnel", m$(-b.personnel)); tipRow(tip, "var(--liab)", "Other external costs", m$(-b.external)); tipRow(tip, "var(--liab)", "Depreciation", m$(-b.depr));
+      tipRow(tip, "var(--ink)", "Result", state.privacy ? "•••" : krSigned(b.result), null, "sum"); tipRow(tip, "", "Result, year to date", state.privacy ? "•••" : krSigned(b.ytd));
+    },
+  });
+}
+function renderPLTable() {
+  const months = B.slice(1), sumOf = (f) => months.reduce((s, b) => s + f(b), 0);
+  const head = ["", ...months.map(b => ({ t: b.m === 11 ? "Nov*" : LAB[b.m], now: b.m === 11 })), { t: "To date" }];
+  const row = (f) => [...months.map(f), sumOf(f)];
+  const ext = (share) => row(b => -r100(b.external * share));
+  sheet("#pl", head, [
+    { cls: "grp", chev: "closed", label: "Revenue", vals: row(b => b.rev) },
+    { cls: "grp", chev: "closed", label: "Personnel", vals: row(b => -b.personnel) },
+    { cls: "grp", chev: "open", label: "Other external costs", vals: row(b => -b.external) },
+    { cls: "acc", no: "5010", label: "Premises rent", vals: ext(0.45) },
+    { cls: "acc", no: "5420", label: "Software and licences", vals: ext(0.25) },
+    { cls: "acc", no: "6530", label: "Accounting services", vals: ext(0.20) },
+    { cls: "acc", no: "6570", label: "Bank charges", vals: row(b => -(b.external - r100(b.external * 0.45) - r100(b.external * 0.25) - r100(b.external * 0.20))) },
+    { cls: "grp", chev: "closed", label: "Depreciation", vals: row(b => -b.depr) },
+    { cls: "tot", label: "Result", vals: row(b => b.result) },
+    { cls: "item", label: "Result, year to date", vals: [...months.map(b => b.ytd), null] },
+  ]);
+}
+
+function renderAll(animate) {
+  document.querySelectorAll("#segBridge button").forEach(b => b.setAttribute("aria-pressed", b.dataset.b === bstate.bridge));
+  renderFigures(); renderBridge(); renderNetWorth(); renderBalance(); renderPL(animate); renderPLTable();
+}
+const apply = initShell("accounts", { render: renderAll, charts: () => { renderBridge(); renderPL(false); }, onFlag: (k, v) => { if (k === "bridge" && v === "life") bstate.bridge = "life"; } });
+$("#segBridge").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; bstate.bridge = b.dataset.b; apply(false); });
+new ResizeObserver(() => renderBridge()).observe($("#bridge"));
+</script>
+</body>
+</html>

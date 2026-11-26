@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-mode="desk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchfloor — Planning (design mockup, synthetic data)</title>
+<!--@generated-->
+<!--
+  Planning: the Overview's column component by year, extended to 2040. Assumptions on the left,
+  baseline against one scenario, the independence date. Deterministic; the range is a set of named
+  cases, not a probability. Flags: #privacy, #light, #nominal, #table.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*@base.css*/
+
+.layout { display: grid; gap: 0.75rem; grid-template-columns: 22rem minmax(0, 1fr); align-items: start; }
+.main { display: grid; gap: 0.75rem; min-width: 0; }
+.proj .plot { height: 25rem; flex: none; }
+.proj .tablewrap { height: 25rem; flex: none; }
+.grp { padding: 0.625rem 0.875rem 0.75rem; border-top: 1px solid var(--line); }
+.grp:first-of-type { border-top: 0; padding-top: 0.25rem; }
+.grp h3 { margin: 0 0 0.5rem; font-size: 0.6875rem; font-weight: 400; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); display: flex; justify-content: space-between; gap: 0.5rem; }
+.grp h3 em { font-style: normal; letter-spacing: 0; text-transform: none; }
+.as { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 0.75rem; align-items: center; font-size: 0.75rem; }
+.as .n { color: var(--ink-2); min-width: 0; } .as .n small { display: block; color: var(--ink-3); font-size: 0.6875rem; line-height: 1.3; }
+.as .n i.sw { margin-right: 0.4rem; }
+.field { font-variant-numeric: tabular-nums; color: var(--ink); background: var(--plane); border: 1px solid var(--line-strong); border-radius: 0.25rem; padding: 0.15rem 0.45rem; min-width: 4.75rem; text-align: right; white-space: nowrap; }
+.field.chg { border-color: var(--ink-2); box-shadow: inset 2px 0 0 var(--ink); }
+.field.ro { background: none; border-color: transparent; color: var(--ink-2); }
+.src { font-size: 0.5625rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: 0.2rem; padding: 0 0.25rem; margin-left: 0.35rem; vertical-align: 0.1em; white-space: nowrap; }
+.pin { padding: 0.625rem 0.875rem 0.75rem; border-top: 1px solid var(--line); }
+.cmp td.b { color: var(--ink); font-weight: 500; }
+@media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .layout .assume { order: 2; } }
+@media (min-width: 761px) and (max-width: 1100px) {
+  .figs { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+  .figs > .fig:nth-child(n+4) { border-top: 1px solid var(--line); } .figs > .fig:nth-child(4) { border-left: 0; }
+}
+@media (max-width: 760px) {
+  .figs { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+  .figs > .fig { border-left: 0; border-top: 1px solid var(--line); } .figs > .fig:nth-child(even) { border-left: 1px solid var(--line); }
+  .figs > .fig:nth-child(-n+2) { border-top: 0; } .figs > .fig:last-child { grid-column: 1 / -1; }
+  .fig .v { font-size: 1.25rem; } .proj .plot, .proj .tablewrap { height: 19rem; } .scroll-x { overflow-x: auto; }
+}
+</style>
+</head>
+<body>
+
+<!--@icons-->
+
+<div class="app">
+
+<!--@topbar-->
+
+  <div class="page-h">
+    <div>
+      <h1>Planning</h1>
+      <div class="sub">Where the baseline plan takes net worth, and what one change does to it.</div>
+    </div>
+    <div class="ctl">
+      <span class="chip">Scenario: 80 % work from 2028</span>
+      <div class="seg" id="segReal" role="group" aria-label="Price basis">
+        <button data-real="1" aria-pressed="true">Today's money</button><button data-real="0" aria-pressed="false">Nominal</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="page">
+    <section class="panel" aria-label="Key figures"><div class="figs" id="figs"></div></section>
+
+    <div class="layout">
+      <section class="panel assume" aria-labelledby="asTitle">
+        <div class="panel-h"><span id="asTitle">Assumptions</span><span class="h-meta">version 3 · all editable</span></div>
+        <div id="assume"></div>
+        <div class="pin p-note">Run pinned to the <b>October 2026 close</b> plus November to date, the flow window <b id="winLab"></b> and assumptions v3, so the same run always gives the same numbers.</div>
+      </section>
+
+      <div class="main">
+        <section class="panel proj" aria-labelledby="prTitle">
+          <div class="panel-h">
+            <span><span id="prTitle">Net worth · year-end</span> <span class="h-meta" id="prMeta"></span></span>
+            <div class="ctl"><button class="tbtn icon" id="btnTable" aria-pressed="false" title="Table view"><svg class="ico"><use href="#i-table"/></svg><span class="sr">Table view</span></button></div>
+          </div>
+          <div class="legend" id="legend"></div>
+          <div class="plot" id="plot" tabindex="0" role="application" aria-label="Column chart of year-end net worth, history to 2026 and the baseline plan to 2040, with a scenario line and a scenario range. Use left and right arrow keys to step through years.">
+            <svg aria-hidden="true"></svg><div class="tip" role="status"></div>
+          </div>
+          <div class="tablewrap" id="tableWrap" hidden></div>
+          <div class="chart-foot"><span id="footNote"></span><span>The range spans named cases. It is not a probability.</span></div>
+        </section>
+
+        <section class="panel" aria-labelledby="cmpTitle">
+          <div class="panel-h"><span id="cmpTitle">Baseline against scenario</span><span class="h-meta" id="cmpMeta"></span></div>
+          <div class="scroll-x" style="padding:0.375rem 0 0.25rem"><table class="data cmp" id="cmp"></table></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+<!--@mnav-->
+</div>
+
+<script>
+/*@base.js*/
+
+/* ═══ Planning ═════════════════════════════════════════════════════════════ */
+Object.assign(state, { real: true, table: false });
+const END = 2040, NM = (END - 2026) * 12 + 1;                      // months from Nov 2026 to Dec 2040
+const RUN = {}; for (const k of ["base", "low", "high", "part"]) RUN[k] = project(360, k);
+const FI = {}; for (const k in RUN) FI[k] = fiMonth(RUN[k]);
+const defl = (d) => state.real ? Math.pow(1 + ASSUME.inflation, d.t / 12) : 1;
+const yearEnds = (k) => RUN[k].slice(0, NM).filter(d => d.m === 11);
+const when = (d) => d ? monthName(d) : "after 2056";
+const span = (months) => Math.floor(months / 12) + " y " + (months % 12) + " mo";
+
+function renderFigures() {
+  const host = $("#figs"); host.replaceChildren();
+  const fig = (l, v, unit, s) => { const f = el("div", "fig", null, host); el("div", "l", l, f); const vv = el("div", "v", null, f); el("span", unit === "kr" ? "amt" : "", v, vv); if (unit) el("small", "", unit, vv); el("div", "s", s, f); };
+  fig("Independence · baseline", when(FI.base), "", "in " + span(FI.base.t) + " · target met in today's money");
+  fig("With 80 % work from 2028", when(FI.part), "", span(FI.part.t - FI.base.t) + " later than the baseline");
+  fig("Target", kr(FI_TARGET), "kr", ASSUME.fiMultiple + " × a year of spending at " + (state.privacy ? MASK : group(ASSUME.fiSpend)) + " kr a month");
+  fig("Progress", Math.round(LATEST.net / FI_TARGET * 100) + NB + "%", "", "Net worth today " + krU(LATEST.net));
+  fig("Range of the date", when(FI.high) + " – " + when(FI.low), "", "Upside and downside cases");
+}
+
+function renderAssumptions() {
+  const host = $("#assume"); host.replaceChildren(); $("#winLab").textContent = T12.from + " – " + T12.to;
+  const grp = (title, meta) => { const g = el("div", "grp", null, host), h = el("h3", "", title, g); if (meta) el("em", "", meta, h); return el("div", "as", null, g); };
+  const row = (g, name, sub, value, src, cls, sw) => {
+    const n = el("div", "n", null, g); if (sw) el("i", "sw " + sw, null, n); n.append(name); if (src) el("span", "src", src, n); if (sub) el("small", "", sub, n);
+    el("div", "field" + (cls ? " " + cls : ""), value, g);
+  };
+  const r = (x) => Math.round(x / 100) * 100, p = (x, dp = 1) => num(x * 100, dp) + NB + "%";
+  let g = grp("Cash flow", "kr a month");
+  row(g, "Take-home income", "12-month average " + kr(r(T12.income)) + ", bonus and refund left out", kr(ASSUME.income), "from cash flow");
+  row(g, "Spending", "12-month average " + kr(r(T12.spend)) + ", plan keeps a margin", kr(ASSUME.spend), "yours");
+  row(g, "Loan principal", "Student loan, repaid " + monthName(RUN.base.find(d => d.loan <= 0)), kr(AMORT), "schedule");
+  row(g, "Surplus goes to", "Brokerage 60 % · crypto 14 % · cash 26 %", kr(ASSUME.income - ASSUME.spend - AMORT), null, "ro");
+  g = grp("Returns", "nominal, a year");
+  row(g, "Cash & savings", "Current account rates", p(ASSUME.ret.cash), "contract", "", "cash");
+  row(g, "Brokerage", "Global equities, published pension-forecast preset", p(ASSUME.ret.broker), "preset", "", "broker");
+  row(g, "Private companies", "Book profit kept, " + (state.privacy ? MASK : group(ASSUME.dividend)) + " paid out each April", "+" + kr(ASSUME.retained) + " / mo", "from books", "", "company");
+  row(g, "P2P lending", "Winding down by 1 500 a month", p(ASSUME.ret.p2p), "contract", "", "p2p");
+  row(g, "Physical assets", "Depreciation by the register's rule", MINUS + p(ASSUME.physDep) + " / mo", "register", "", "physical");
+  row(g, "Crypto", "Flat carry: no forecast, your figure", p(ASSUME.ret.crypto), "yours", "", "crypto");
+  g = grp("Prices and target");
+  row(g, "Inflation", "Central-bank target, used to show today's money", p(ASSUME.inflation), "preset");
+  row(g, "Independence target", "25 × yearly spending (4 % rule)", kr(FI_TARGET), null, "ro");
+  g = grp("Planned events", "milestones");
+  row(g, "Motorcycle · May 2027", "95 000 enters Physical assets", MINUS + kr(110000), "milestone");
+  g = grp("Scenario", "changes against the baseline");
+  row(g, "Take-home income from Jan 2028", "80 % work: " + CASES.part.what, kr(ASSUME.income * 0.8), null, "chg");
+  g = grp("Scenario range", "named cases");
+  row(g, "Downside", CASES.low.what, when(FI.low), null, "ro"); row(g, "Upside", CASES.high.what, when(FI.high), null, "ro");
+}
+
+function renderLegend() {
+  const host = $("#legend"); host.replaceChildren();
+  const add = (cls, text) => { const s = el("span", "", null, host); el("i", "sw " + cls, null, s); s.append(text); };
+  for (const c of CLASSES) add(c.key, c.name);
+  el("span", "sep", null, host); add("liab", "Liabilities"); add("tick", "Net worth, baseline"); add("line", "Scenario"); add("bandk", "Range");
+}
+
+function build() {
+  const hist = [0, 12, 24, 36, 48].map(i => DATA[i]).concat([LATEST]), base = yearEnds("base"), low = yearEnds("low"), high = yearEnds("high"), part = yearEnds("part");
+  const rows = hist.map(d => ({ y: d.y, v: d.v, total: d.total, loan: d.loan, net: d.net, open: d.state === "open" }))
+    .concat(base.map((d, j) => { const f = defl(d), v = {}; for (const k in d.v) v[k] = d.v[k] / f;
+      return { y: d.y, v, total: d.total / f, loan: d.loan / f, net: d.net / f, proj: true, lo: low[j].net / f, hi: high[j].net / f, sc: part[j].net / f, t: d.t }; }));
+  return { rows, nh: hist.length };
+}
+
+function renderChart(animate) {
+  const { rows, nh } = build(), sc = scaleFor(LATEST.net), last = rows[rows.length - 1];
+  const val = (n) => state.privacy ? (n / LATEST.net * 100).toFixed(0) : compact(n);
+  const target = (y) => state.real ? FI_TARGET : FI_TARGET * Math.pow(1 + ASSUME.inflation, y - 2026);
+  const yi = (y) => rows.findIndex(r => r.y === y), narrow = $("#plot").clientWidth < 560;
+  $("#prMeta").textContent = "· " + (state.real ? "today's money" : "nominal") + ", history to 2026, baseline plan to " + END;
+  $("#footNote").textContent = state.real ? "Future years are deflated once by " + num(ASSUME.inflation * 100, 0) + " % a year. History is shown as recorded." : "Nominal kronor: the target grows with inflation and is drawn at its " + END + " level.";
+  const flags = [{ index: yi(2025), label: "Motorcycle licence" }, { index: yi(2027), label: "Motorcycle", planned: true },
+    { index: yi(RUN.base.find(d => d.loan <= 0).y), label: "Loan repaid", planned: true }, { index: yi(FI.base.y), label: "Independence", planned: true }].filter(f => f.index >= 0);
+  columnChart($("#plot"), {
+    data: rows.map(r => ({ src: r, proj: r.proj, open: r.open, up: CLASSES.map(c => [c.key, r.v[c.key]]), down: [["liab", r.loan]], tick: r.net, minor: r.open ? "Now" : narrow ? "'" + String(r.y).slice(2) : String(r.y) })),
+    band: { lo: rows.map((r, i) => i === nh - 1 ? r.net : r.proj ? r.lo : null), hi: rows.map((r, i) => i === nh - 1 ? r.net : r.proj ? r.hi : null) },
+    lines: [{ values: rows.map((r, i) => i === nh - 1 ? r.net : r.proj ? r.sc : null) }],
+    hlines: [{ value: target(END), parts: [["Independence target  ", false], [val(target(END)), true]] }],
+    divider: { index: nh, label: "Today" }, flags,
+    scale: sc.k, tick: sc.tick, animate, maxBar: 2.25, minor: true, padRight: narrow ? 0.5 : 7.2,
+    endLabels: narrow ? null : [{ value: last.hi, parts: [["Upside ", false], [val(last.hi), true]] }, { value: last.net, parts: [["Baseline ", false], [val(last.net), true]] },
+      { value: last.sc, parts: [["Scenario ", false], [val(last.sc), true]] }, { value: last.lo, parts: [["Downside ", false], [val(last.lo), true]] }],
+    tip: (dd, i, tip) => {
+      const r = dd.src, m = (n) => state.privacy ? "•••" : group(Math.round(n / 100) * 100);
+      tipHead(tip, (r.open ? "November " : "December ") + r.y, r.proj ? "Projected" : r.open ? "Open · to date" : "Year-end");
+      const dl = tipTotal(tip, state.privacy ? "Index " + val(r.net) : m(r.net) + NB + "kr"); dl.textContent = pct(r.net / target(r.y)) + " of target";
+      for (const c of [...CLASSES].reverse()) tipRow(tip, `var(--s-${c.key})`, c.name, m(r.v[c.key]), share(r.v[c.key] / r.total));
+      if (r.loan > 0) tipRow(tip, "var(--liab)", "Student loan", MINUS + m(r.loan), "");
+      if (r.proj) { tipRow(tip, "var(--ink)", "Scenario, 80 % work", m(r.sc), "", "sum"); tipRow(tip, "", "Range", state.privacy ? "•••" : compact(r.lo) + " – " + compact(r.hi), ""); }
+    },
+  });
+}
+
+function renderCompare() {
+  const t = $("#cmp"); t.replaceChildren(); $("#cmpMeta").textContent = state.real ? "net worth in today's money" : "net worth, nominal";
+  const hr = el("tr", "", null, el("thead", "", null, t)); ["", "Baseline", "Scenario", "Difference", "Downside", "Upside"].forEach(h => el("th", "", h, hr));
+  const tb = el("tbody", "", null, t), at = (k, y) => { const d = RUN[k].find(x => x.y === y && x.m === 11); return d.net / defl(d); }, m = (n) => state.privacy ? "•••" : group(Math.round(n / 1000) * 1000);
+  for (const y of [2030, 2035, 2040]) {
+    const tr = el("tr", "", null, tb); el("td", "", "End of " + y, tr); el("td", "b", m(at("base", y)), tr); el("td", "", m(at("part", y)), tr);
+    el("td", "", state.privacy ? pctSigned(at("part", y) / at("base", y) - 1) : MINUS + group(Math.round((at("base", y) - at("part", y)) / 1000) * 1000), tr); el("td", "", m(at("low", y)), tr); el("td", "", m(at("high", y)), tr);
+  }
+  const tr = el("tr", "", null, tb); el("td", "", "Independence reached", tr); el("td", "b", when(FI.base), tr); el("td", "", when(FI.part), tr);
+  el("td", "", "+" + span(FI.part.t - FI.base.t), tr); el("td", "", when(FI.low), tr); el("td", "", when(FI.high), tr);
+  const sp = el("tr", "", null, tb); el("td", "", "Saved a month from 2028", sp); el("td", "b", kr(ASSUME.income - ASSUME.spend), sp); el("td", "", kr(ASSUME.income * 0.8 - ASSUME.spend), sp);
+  el("td", "", krSigned(-ASSUME.income * 0.2), sp); el("td", "", kr(ASSUME.income - ASSUME.spend * 1.1), sp); el("td", "", kr(ASSUME.income - ASSUME.spend), sp);
+}
+
+function renderTable() {
+  const { rows } = build(), m = (n) => state.privacy ? "•••" : group(Math.round(n / 100) * 100);
+  dataTable($("#tableWrap"), ["Year-end", "Net worth", ...CLASSES.map(c => c.name), "Liabilities", "Scenario", "Downside", "Upside"],
+    rows.slice().reverse().map(r => [String(r.y) + (r.proj ? " · plan" : r.open ? " · now" : ""), m(r.net), ...CLASSES.map(c => m(r.v[c.key])), r.loan > 0 ? MINUS + m(r.loan) : "0", r.proj ? m(r.sc) : "", r.proj ? m(r.lo) : "", r.proj ? m(r.hi) : ""]));
+}
+
+function renderAll(animate) {
+  document.querySelectorAll("#segReal button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.real === "1") === state.real));
+  $("#btnTable").setAttribute("aria-pressed", state.table); $("#plot").hidden = state.table; $("#tableWrap").hidden = !state.table;
+  renderFigures(); renderAssumptions(); renderLegend(); renderCompare();
+  if (state.table) renderTable(); else renderChart(animate);
+}
+const apply = initShell("planning", { render: renderAll, charts: () => { if (!state.table) renderChart(false); },
+  onFlag: (k) => { if (k === "nominal") state.real = false; else if (k === "table") state.table = true; } });
+$("#segReal").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; state.real = b.dataset.real === "1"; apply(true); });
+$("#btnTable").addEventListener("click", () => { state.table = !state.table; apply(false); });
+</script>
+</body>
+</html>

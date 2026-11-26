@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-mode="desk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchfloor — Cash flow (design mockup, synthetic data)</title>
+<!--@generated-->
+<!--
+  Cash-flow layer: take-home income against spending per month, savings rate, a small fixed
+  category breakdown and the trailing-12-month averages that feed the projection. Wealth first:
+  this is not a budget. Flags: #privacy, #light, #range=12|24|36, #div (count own-company dividends), #table.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*@base.css*/
+
+.layout { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr) 21rem; align-items: stretch; }
+.side { display: grid; gap: 0.75rem; min-width: 0; align-content: start; }
+.flows .plot { flex: 1.9 1 17rem; min-height: 17rem; }
+.flows .plot.rate { flex: 1 1 9rem; min-height: 9rem; }
+.flows .tablewrap { flex: 1 1 28rem; height: auto; min-height: 28rem; }
+.sub-h { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.875rem 0; margin-top: 0.5rem; border-top: 1px solid var(--line); font-size: 0.6875rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
+.sub-h .h-meta { letter-spacing: 0; text-transform: none; }
+.cats { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) auto 2.5rem; gap: 0.5rem 0.625rem; align-items: center; font-size: 0.75rem; }
+.cats .n { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cats .trk { height: 0.5rem; display: flex; }
+.cats .trk i { display: block; height: 100%; border-radius: 0 0.25rem 0.25rem 0; background: var(--col-total); min-width: 2px; }
+.cats .trk i.un { background: none; box-shadow: inset 0 0 0 1px var(--ink-3); min-width: 0.5rem; border-radius: 0 0.2rem 0.2rem 0; }
+.cats .v { font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
+.cats .p { font-variant-numeric: tabular-nums; text-align: right; color: var(--ink-3); }
+.went { display: grid; grid-template-columns: 0.625rem minmax(0, 1fr) auto; gap: 0.4rem 0.625rem; align-items: center; font-size: 0.75rem; }
+.went .v { font-variant-numeric: tabular-nums; text-align: right; }
+.went .n { color: var(--ink-2); }
+.went .rule { grid-column: 1 / -1; height: 1px; background: var(--line); }
+.went .strong { color: var(--ink); font-weight: 600; }
+.feed { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.35rem 0.75rem; font-size: 0.75rem; align-items: baseline; }
+.feed .hd { font-size: 0.625rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); text-align: right; }
+.feed .n { color: var(--ink-2); } .feed .v { font-variant-numeric: tabular-nums; text-align: right; color: var(--ink-2); } .feed .u { font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); font-weight: 500; }
+.feed .rule { grid-column: 1 / -1; height: 1px; background: var(--line); }
+.feed small { display: block; color: var(--ink-3); font-size: 0.6875rem; }
+@media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { grid-template-columns: 1fr 1fr; align-items: start; } .side > :last-child { grid-column: 1 / -1; } }
+@media (max-width: 760px) {
+  .side { grid-template-columns: minmax(0, 1fr); }
+  .figs { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+  .figs > .fig { border-left: 0; border-top: 1px solid var(--line); } .figs > .fig:nth-child(even) { border-left: 1px solid var(--line); }
+  .figs > .fig:nth-child(-n+2) { border-top: 0; } .figs > .fig:last-child { grid-column: 1 / -1; }
+  .fig .v { font-size: 1.25rem; } .flows .plot { flex: none; height: 14rem; min-height: 0; } .flows .plot.rate { flex: none; height: 8rem; min-height: 0; }
+}
+</style>
+</head>
+<body>
+
+<!--@icons-->
+
+<div class="app">
+
+<!--@topbar-->
+
+  <div class="page-h">
+    <div>
+      <h1>Cash flow</h1>
+      <div class="sub">Take-home income against spending. Transfers between your own accounts are matched and left out.</div>
+    </div>
+    <div class="ctl">
+      <button class="tbtn sw-btn" id="btnDiv" aria-pressed="false" title="Dividends from your own companies move value you already own; off by default"><span class="dot"></span>Count own-company dividends</button>
+      <div class="seg" id="segRange" role="group" aria-label="Months shown">
+        <button data-range="12" aria-pressed="false">12 mo</button><button data-range="24" aria-pressed="true">24 mo</button><button data-range="36" aria-pressed="false">36 mo</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="page">
+    <section class="panel" aria-label="Key figures"><div class="figs" id="figs"></div></section>
+
+    <div class="layout">
+      <section class="panel flows" aria-labelledby="flTitle">
+        <div class="panel-h">
+          <span id="flTitle">Income and spending · by month</span>
+          <div class="ctl"><button class="tbtn icon" id="btnTable" aria-pressed="false" title="Table view"><svg class="ico"><use href="#i-table"/></svg><span class="sr">Table view</span></button></div>
+        </div>
+        <div class="legend" id="legend"></div>
+        <div class="plot" id="plot" tabindex="0" role="application" aria-label="Monthly income above the baseline, spending below it, the amount saved as a marker. Use left and right arrow keys to step through months.">
+          <svg aria-hidden="true"></svg><div class="tip" role="status"></div>
+        </div>
+        <div class="sub-h" id="rateH"><span>Savings rate</span><span class="h-meta">saved ÷ take-home income · own axis, same months</span></div>
+        <div class="legend" id="rateLegend"><span><i class="sw neutral"></i>Month</span><span><i class="sw line"></i>12-month rolling</span></div>
+        <div class="plot rate" id="ratePlot" tabindex="0" role="application" aria-label="Savings rate per month with a 12-month rolling line.">
+          <svg aria-hidden="true"></svg><div class="tip" role="status"></div>
+        </div>
+        <div class="tablewrap" id="tableWrap" hidden></div>
+        <div class="chart-foot"><div class="prov-legend">
+          <span><i style="background:var(--prov-closed)"></i>All accounts covered</span>
+          <span><i style="background:var(--warn)"></i>Coverage incomplete: rate withheld</span>
+          <span><i style="background:var(--prov-open)"></i>Open month, to date</span>
+        </div><span>Net worth can be reliable in a month where spending is not.</span></div>
+      </section>
+
+      <aside class="side">
+        <section class="panel" aria-labelledby="catTitle">
+          <div class="panel-h"><span id="catTitle">Where it went</span><span class="h-meta">kr a month, 12-mo average</span></div>
+          <div class="p-body">
+            <div class="cats" id="cats"></div>
+            <p class="p-note" style="margin:0.75rem 0 0">Seven fixed categories, set by rules you confirm once. No envelopes, limits or rollovers: this page explains the saving, it does not police the spending.</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="wentTitle">
+          <div class="panel-h"><span id="wentTitle">Where the saving landed</span><span class="h-meta">last 12 months</span></div>
+          <div class="p-body">
+            <div class="went" id="went"></div>
+            <p class="p-note" style="margin:0.75rem 0 0"><svg class="ico" style="width:0.75rem;height:0.75rem;vertical-align:-0.1em"><use href="#i-link"/></svg> <b>58 transfers</b> between your own accounts were matched and left out of income and spending. Card purchases count at the shop, the card payment does not. <a class="link" href="#">2 unmatched</a> are waiting in Data.</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="feedTitle">
+          <div class="panel-h"><span id="feedTitle">Feeds the projection</span><span class="h-meta" id="feedMeta"></span></div>
+          <div class="p-body">
+            <div class="feed" id="feed"></div>
+            <p class="p-note" style="margin:0.75rem 0 0.625rem">The plan starts from these averages and lets you override each one. Annual bills stay in because the window is a full year.</p>
+            <div><a class="act" href="mockup-planning.html">Open Planning</a></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+<!--@mnav-->
+</div>
+
+<script>
+/*@base.js*/
+
+/* ═══ Cash flow ════════════════════════════════════════════════════════════ */
+Object.assign(state, { range: 24, div: false, table: false });
+const COVER_FROM = 19, HOLE = 38;                    // transactions exist from Jul 2023; card feed missing in Feb 2025
+const incomeOf = (d) => d.flow.income + (state.div ? d.flow.dividend : 0);
+const savedOf = (d) => incomeOf(d) - d.flow.spend;
+const rateOf = (d) => savedOf(d) / incomeOf(d);
+const kindOf = (d) => d.state === "open" ? "open" : d.i === HOLE ? "incomplete" : "closed";
+const win12 = () => DATA.slice(47, 59);
+function rolling(i) {                                // 12 complete months ending at i
+  if (i - 11 < COVER_FROM || i >= 59) return null;
+  const w = DATA.slice(i - 11, i + 1), inc = w.reduce((s, d) => s + incomeOf(d), 0), sp = w.reduce((s, d) => s + d.flow.spend, 0);
+  return (inc - sp) / inc;
+}
+const CATS = [["Housing", 0.40], ["Groceries", 0.19], ["Leisure", 0.16], ["Transport", 0.09], ["Other", 0.09], ["Health", 0.04], ["Unclassified", 0.03]];
+
+function renderFigures() {
+  const w = win12(), avg = (f) => w.reduce((s, d) => s + f(d), 0) / 12, r = (x) => Math.round(x / 100) * 100;
+  const inc = avg(incomeOf), sp = avg(d => d.flow.spend), prev = DATA.slice(35, 47), prevRate = 1 - prev.reduce((s, d) => s + d.flow.spend, 0) / prev.reduce((s, d) => s + incomeOf(d), 0);
+  const host = $("#figs"); host.replaceChildren();
+  const fig = (l, v, unit, s) => { const f = el("div", "fig", null, host); el("div", "l", l, f); const vv = el("div", "v", null, f); el("span", unit === "kr" ? "amt" : "", v, vv); if (unit) el("small", "", unit, vv); const ss = el("div", "s", null, f); if (typeof s === "string") ss.textContent = s; else ss.append(s); return f; };
+  fig("Saved per month", kr(r(inc - sp)), "kr", "12-month average, " + T12.from + " – " + T12.to);
+  const d = document.createElement("span"); delta(d, (inc - sp) / inc - prevRate, Math.abs(((inc - sp) / inc - prevRate) * 100).toFixed(1) + " points on the year before");
+  fig("Savings rate", pct((inc - sp) / inc), "", d);
+  fig("Take-home income", kr(r(inc)), "kr", state.div ? "Salary, refunds, bonus and dividends" : "Salary, tax refund and bonus, after tax");
+  fig("Spending", kr(r(sp)), "kr", "Everything that left for good, incl. loan interest");
+  fig("Coverage", "23 of 24", "months", "Card feed missing in Feb 2025");
+}
+
+function renderLegend() {
+  const host = $("#legend"); host.replaceChildren();
+  const add = (cls, text) => { const s = el("span", "", null, host); el("i", "sw " + cls, null, s); s.append(text); };
+  add("neutral", "Take-home income"); if (state.div) add("company", "Dividends from own companies"); add("out", "Spending"); add("tick", "Saved");
+}
+
+function series() { return DATA.slice(DATA.length - state.range); }
+function renderCharts(animate) {
+  const hist = series(), sc = scaleFor(T12.income), PADR = 0.75;
+  const lab = (d, i) => ({ major: String(d.y), minor: MON[d.m] });
+  columnChart($("#plot"), {
+    data: hist.map((d, i) => Object.assign({ src: d, up: [["neutral", d.flow.income], ["company", state.div ? d.flow.dividend : 0]], down: [["out", d.i === HOLE ? d.flow.spend * 0.55 : d.flow.spend]],
+      tick: d.i === HOLE ? null : savedOf(d), part: d.state === "open", cap: false, track: kindOf(d) }, lab(d, i))),
+    scale: sc.k, tick: state.privacy ? sc.tick : (v) => compact(Math.abs(v)), animate, maxBar: 1.75, padRight: PADR, padTop: 1.0,
+    notes: [{ i: hist.length - 1, anchor: "end", parts: [["Nov, to date", false]] }],
+    tip: (dd, i, tip) => {
+      const d = dd.src, f = d.flow, hole = d.i === HOLE, m = (n) => state.privacy ? "•••" : group(n);
+      tipHead(tip, monthName(d, true), d.state === "open" ? "Open · to date" : hole ? "Coverage incomplete" : "Covered", hole ? ["warn", "st-stale"] : null);
+      const dl = tipTotal(tip, hole ? "Saved: not known" : "Saved " + (state.privacy ? "•••" : krSigned(savedOf(d)) + NB + "kr")); dl.textContent = hole ? "" : pct(rateOf(d)) + " of income";
+      tipRow(tip, "var(--col-total)", "Salary, after tax", m(f.salary)); if (f.other) tipRow(tip, "var(--col-total)", d.m === 5 ? "Tax refund" : "Bonus, after tax", m(f.other));
+      if (f.dividend) tipRow(tip, state.div ? "var(--s-company)" : "", "Dividend, own company" + (state.div ? "" : " (not counted)"), m(f.dividend));
+      tipRow(tip, "var(--liab)", hole ? "Spending seen so far" : "Spending", MINUS + m(hole ? f.spend * 0.55 : f.spend));
+      if (!hole) { tipRow(tip, "var(--ink)", "Saved", state.privacy ? "•••" : krSigned(savedOf(d)), null, "sum"); tipRow(tip, "", "of which loan principal", m(f.amort)); tipRow(tip, "", "free to invest or keep", m(savedOf(d) - f.amort)); }
+      else { const w = el("div", "tip-foot", null, tip); const x = el("div", "warn", null, w); x.append(icon("warn", "st-stale")); el("span", "", "No card transactions for this month. Net worth is unaffected; the savings rate is withheld.", x); }
+    },
+  });
+  columnChart($("#ratePlot"), {
+    data: hist.map((d, i) => Object.assign({ src: d, up: [["neutral", d.i === HOLE ? 0 : Math.max(0, rateOf(d))]], part: d.state === "open", cap: false }, lab(d, i), { major: "", minor: "" })),
+    lines: [{ values: hist.map(d => rolling(d.i)) }],
+    tick: (v) => Math.round(v * 100) + " %", ticks: 3, animate, maxBar: 1.75, padRight: PADR, padTop: 0.75,
+    tip: (dd, i, tip) => {
+      const d = dd.src, roll = rolling(d.i);
+      tipHead(tip, monthName(d, true), d.i === HOLE ? "Withheld" : d.state === "open" ? "To date" : "");
+      tipRow(tip, "var(--col-total)", "This month", d.i === HOLE ? "not known" : pct(rateOf(d), 1)); tipRow(tip, "var(--ink)", "12-month rolling", roll == null ? "–" : pct(roll, 1));
+    },
+  });
+}
+
+function renderSide() {
+  const w = win12(), r = (x) => Math.round(x / 100) * 100, sp = w.reduce((s, d) => s + d.flow.spend, 0) / 12;
+  const c = $("#cats"); c.replaceChildren();
+  for (const [name, f] of CATS) {
+    el("span", "n", name, c); const t = el("span", "trk", null, c); el("i", name === "Unclassified" ? "un" : "", null, t).style.width = (f / 0.40 * 100).toFixed(0) + "%";
+    el("span", "v amt", kr(r(sp * f)), c); el("span", "p", share(f), c);
+  }
+  const saved = w.reduce((s, d) => s + d.flow.income - d.flow.spend, 0), toBroker = 2 * 10000 + 10 * 11000, toCrypto = 30000, principal = 12 * AMORT;
+  const g = $("#went"); g.replaceChildren();
+  const row = (cls, n, v, strong) => { el("i", "sw " + cls, null, g); el("span", "n" + (strong ? " strong" : ""), n, g); el("span", "v amt" + (strong ? " strong" : ""), v, g); };
+  row("broker", "Brokerage, monthly fund purchases", krSigned(toBroker)); row("crypto", "Crypto, recurring buy", krSigned(toCrypto));
+  row("liab", "Student loan principal", krSigned(principal)); row("cash", "Stayed in cash and savings", krSigned(saved - toBroker - toCrypto - principal));
+  el("span", "rule", null, g); row("tick", "Saved from income", krSigned(saved), true);
+
+  $("#feedMeta").textContent = T12.from + " – " + T12.to;
+  const f = $("#feed"); f.replaceChildren();
+  el("span", "", "", f); el("span", "hd", "12-mo avg", f); el("span", "hd", "Plan uses", f);
+  const line = (n, sub, a, b) => { const nn = el("span", "n", n, f); el("small", "", sub, nn); el("span", "v amt", a, f); el("span", "u amt", b, f); };
+  line("Income", "bonus and refund left out of the plan", kr(r(T12.income)), kr(ASSUME.income));
+  line("Spending", "your own figure, with margin", kr(r(T12.spend)), kr(ASSUME.spend));
+  el("span", "rule", null, f);
+  line("Saved a month", "before loan principal " + (state.privacy ? "" : group(AMORT)), kr(r(T12.saved)), kr(ASSUME.income - ASSUME.spend));
+}
+
+function renderTable() {
+  dataTable($("#tableWrap"), ["Month", "Saved", "Income", "Dividends, own company", "Spending", "Savings rate", "12-mo rolling", "Coverage"],
+    series().reverse().map(d => { const hole = d.i === HOLE, roll = rolling(d.i);
+      return [monthName(d), hole ? "–" : krSigned(savedOf(d)), kr(d.flow.income), d.flow.dividend ? kr(d.flow.dividend) : "", hole ? "partial" : kr(d.flow.spend), hole ? "withheld" : pct(rateOf(d), 1), roll == null ? "–" : pct(roll, 1), { open: "To date", incomplete: "Incomplete", closed: "Covered" }[kindOf(d)]]; }));
+}
+
+function renderAll(animate) {
+  document.querySelectorAll("#segRange button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.range === state.range));
+  $("#btnDiv").setAttribute("aria-pressed", state.div); $("#btnTable").setAttribute("aria-pressed", state.table);
+  for (const id of ["#plot", "#ratePlot", "#rateH", "#rateLegend"]) $(id).hidden = state.table; $("#tableWrap").hidden = !state.table;
+  renderFigures(); renderLegend(); renderSide();
+  if (state.table) renderTable(); else renderCharts(animate);
+}
+const apply = initShell("cashflow", { render: renderAll, charts: () => { if (!state.table) renderCharts(false); },
+  onFlag: (k, v) => { if (k === "div") state.div = true; else if (k === "table") state.table = true; else if (k === "range" && [12, 24, 36].includes(+v)) state.range = +v; } });
+$("#segRange").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; state.range = +b.dataset.range; apply(true); });
+$("#btnDiv").addEventListener("click", () => { state.div = !state.div; apply(true); });
+$("#btnTable").addEventListener("click", () => { state.table = !state.table; apply(false); });
+</script>
+</body>
+</html>

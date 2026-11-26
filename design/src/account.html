@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-mode="desk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchfloor — Account detail: broker ISK (design mockup, synthetic data)</title>
+<!--@generated-->
+<!--
+  Account detail for a broker investment savings account (ISK). Reached from Accounts, from an
+  allocation row or from a tooltip on the Overview. Flags: #privacy, #light, #range=12|36|60, #table.
+  The tax parameters in the estimate panel are placeholders, not verified figures.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*@base.css*/
+
+.layout { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; }
+.main, .side { display: grid; gap: 0.75rem; min-width: 0; }
+.val-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; padding: 0.125rem 0.875rem 0; flex-wrap: wrap; }
+.val-row .figs3 { display: flex; gap: 1.75rem; padding-bottom: 0.3rem; }
+.val-row .figs3 .fig .v { font-size: 1.125rem; }
+.value .plot { height: 17rem; flex: none; }
+.value .tablewrap { height: 17rem; flex: none; }
+.pad0 { padding: 0.5rem 0 0.25rem; }
+table.data.flush th, table.data.flush td { padding: 0.4rem 0.875rem; }
+table.data.flush th { position: static; background: none; font-size: 0.625rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--line); }
+table.data.flush td small { color: var(--ink-3); font-size: 0.6875rem; margin-left: 0.4rem; font-family: var(--sans); }
+table.data.flush tfoot td { border-top: 1px solid var(--line-strong); border-bottom: 0; color: var(--ink); font-weight: 600; }
+.bar-cell { display: inline-flex; align-items: center; gap: 0.5rem; justify-content: flex-end; }
+.bar-cell i { display: inline-block; height: 0.25rem; border-radius: 0.25rem; background: var(--s-broker); min-width: 2px; }
+.bar-cell .trk { width: 4.5rem; display: flex; justify-content: flex-start; background: var(--line); border-radius: 0.25rem; }
+.tx-type { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--ink-2); }
+.tx-type .ico { width: 0.75rem; height: 0.75rem; color: var(--ink-3); }
+.est { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.5rem; margin-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+.est .v { font-size: 1.5rem; font-weight: 500; letter-spacing: -0.015em; white-space: nowrap; }
+.est .v small { font-size: 0.8125rem; color: var(--ink-3); font-weight: 400; margin-left: 0.2rem; }
+.est .s { font-size: 0.6875rem; color: var(--ink-3); text-align: right; }
+.inp { display: inline-block; font-size: 0.5625rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: 0.2rem; padding: 0 0.25rem; margin-left: 0.35rem; vertical-align: 0.1em; }
+.status-line { display: flex; align-items: center; gap: 0.5rem; padding-bottom: 0.5rem; margin-bottom: 0.5rem; border-bottom: 1px solid var(--line); font-weight: 500; }
+@media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { grid-template-columns: 1fr 1fr; align-items: start; } }
+@media (max-width: 760px) {
+  .side { grid-template-columns: minmax(0, 1fr); }
+  .val-row .figs3 { gap: 0.5rem 1.25rem; flex-wrap: wrap; } .fig.big .v { font-size: 2rem; }
+  .scroll-x { overflow-x: auto; } .value .plot, .value .tablewrap { height: 14rem; }
+  table.data.flush .opt { display: none; }
+}
+</style>
+</head>
+<body>
+
+<!--@icons-->
+
+<div class="app">
+
+<!--@topbar-->
+
+  <div class="page-h">
+    <div>
+      <div class="crumbs"><a href="#">Accounts</a><span>/</span><a href="#">Brokerage</a><span>/</span><span>Demo Broker</span></div>
+      <h1><i class="sw broker"></i>Demo Broker · ISK</h1>
+      <div class="sub">Investment savings account · SEK · held by you, 100 % · counted in Brokerage</div>
+    </div>
+    <div class="ctl">
+      <span class="chip"><svg class="ico st-ok"><use href="#i-ok"/></svg>Fresh · synced 12 min ago</span>
+      <span class="chip"><svg class="ico"><use href="#i-lock"/></svg>Read-only access</span>
+      <div class="seg" role="group" aria-label="Accounts at this broker"><button aria-pressed="true">ISK</button><button aria-pressed="false">KF</button></div>
+    </div>
+  </div>
+
+  <main class="page">
+    <div class="layout">
+      <div class="main">
+
+        <section class="panel value" aria-labelledby="valTitle">
+          <div class="panel-h">
+            <span id="valTitle">Value · month-end</span>
+            <div class="ctl">
+              <div class="seg" id="segRange" role="group" aria-label="History">
+                <button data-range="12" aria-pressed="false">1Y</button><button data-range="36" aria-pressed="false">3Y</button><button data-range="60" aria-pressed="true">5Y</button>
+              </div>
+              <button class="tbtn icon" id="btnTable" aria-pressed="false" title="Table view"><svg class="ico"><use href="#i-table"/></svg><span class="sr">Table view</span></button>
+            </div>
+          </div>
+          <div class="val-row">
+            <div class="fig big"><div class="v"><span class="amt" id="vNow"></span><small>kr</small></div></div>
+            <div class="figs3">
+              <div class="fig"><div class="l">vs Oct close</div><div class="v" id="vMonth"></div></div>
+              <div class="fig"><div class="l">12 months</div><div class="v" id="vYear"></div></div>
+              <div class="fig"><div class="l">Return on deposits</div><div class="v" id="vRet"></div></div>
+            </div>
+          </div>
+          <div class="legend"><span><i class="sw broker"></i>Value</span><span><i class="sw line"></i>Money put in, cumulative</span></div>
+          <div class="plot" id="plot" tabindex="0" role="application" aria-label="Column chart of the account's month-end value with cumulative deposits as a line. Use left and right arrow keys to step through months.">
+            <svg aria-hidden="true"></svg><div class="tip" role="status"></div>
+          </div>
+          <div class="tablewrap" id="tableWrap" hidden></div>
+          <div class="chart-foot"><div class="prov-legend">
+            <span><i style="background:var(--prov-backfill)"></i>Backfilled from CSV export</span><span><i style="background:var(--prov-closed)"></i>Closed</span><span><i style="background:var(--prov-open)"></i>Open</span>
+          </div><span>The gap between columns and line is the return.</span></div>
+        </section>
+
+        <section class="panel" aria-labelledby="holdTitle">
+          <div class="panel-h"><span id="holdTitle">Holdings</span><span class="h-meta">9 positions · complete snapshot · prices 26 Nov 14:20</span></div>
+          <div class="pad0 scroll-x">
+            <table class="data flush" id="holdings"></table>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="txTitle">
+          <div class="panel-h"><span id="txTitle">Recent transactions</span><span class="h-meta"><a class="link" href="#">All transactions</a></span></div>
+          <div class="pad0 scroll-x">
+            <table class="data flush" id="tx"></table>
+          </div>
+          <div class="p-body" style="padding-top:0.25rem"><p class="p-note" style="margin:0"><svg class="ico" style="width:0.75rem;height:0.75rem;vertical-align:-0.1em"><use href="#i-link"/></svg> A deposit from your own bank account is matched to its other leg and counts as a transfer, so it never shows up as income or spending in <a class="link" href="mockup-cashflow.html">Cash flow</a>.</p></div>
+        </section>
+      </div>
+
+      <aside class="side">
+        <section class="panel" aria-labelledby="ytdTitle">
+          <div class="panel-h"><span id="ytdTitle">2026 so far</span><span class="h-meta">1 Jan → today</span></div>
+          <div class="p-body"><dl class="kv" id="ytd"></dl></div>
+        </section>
+
+        <section class="panel" aria-labelledby="srcTitle">
+          <div class="panel-h"><span id="srcTitle">Source and freshness</span></div>
+          <div class="p-body">
+            <div class="status-line"><svg class="ico st-ok"><use href="#i-ok"/></svg>Within its freshness limit</div>
+            <dl class="kv">
+              <dt>Connector</dt><dd>Demo Broker API</dd>
+              <dt>Access</dt><dd>Read-only, enforced by the provider</dd>
+              <dt>Last sync</dt><dd>26 Nov 14:20 · 12 min ago</dd>
+              <dt>Freshness limit</dt><dd>7 days, listed holdings</dd>
+              <dt>Consent expires</dt><dd>14 Feb 2027 · 80 days</dd>
+              <div class="rule"></div>
+              <dt>Valuation</dt><dd>Positions + cash, not a typed total</dd>
+              <dt>Latest snapshot</dt><dd>Complete set, 9 positions</dd>
+              <dt>History</dt><dd>41 months synced · 19 backfilled</dd>
+              <dt>Earliest evidence</dt><dd>Dec 2021 year-end statement</dd>
+            </dl>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="taxTitle">
+          <div class="panel-h"><span id="taxTitle">ISK tax estimate · 2026</span><span class="h-meta">standard-income method</span></div>
+          <div class="p-body">
+            <div class="est"><div class="v"><span class="amt" id="taxV"></span><small>kr</small></div><div class="s" id="taxS"></div></div>
+            <dl class="kv" id="tax"></dl>
+            <p class="p-note" style="margin:0.625rem 0 0">Estimate, not advice. The rate and the tax-free amount are yearly inputs with a source and a date; this mockup uses placeholders. An input that is missing is shown as missing and the estimate is withheld, never guessed.</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+<!--@mnav-->
+</div>
+
+<script>
+/*@base.js*/
+
+/* ═══ Account detail: Demo Broker · ISK ════════════════════════════════════ */
+Object.assign(state, { range: 60, table: false });
+const NOW = LATEST.isk, valueNow = NOW.value;
+// Holdings: [name, kind, share of account, price, currency, return since purchase]. Names are invented.
+const HOLD = [
+  ["Global Index Fund A", "Fund", 0.34, 312.48, "SEK", 0.482],
+  ["Nordic Index Fund", "Fund", 0.17, 188.92, "SEK", 0.315],
+  ["Demo Industri AB", "Share", 0.12, 246.50, "SEK", 0.660],
+  ["Nordtech AB", "Share", 0.10, 298.00, "SEK", -0.083],
+  ["Emerging Markets Fund", "Fund", 0.08, 141.07, "SEK", 0.124],
+  ["Exempel Fastigheter AB", "Share", 0.07, 87.35, "SEK", 0.217],
+  ["Demo Health Corp", "Share · USD", 0.06, 64.20, "USD", 0.359],
+  ["Short Bond Fund", "Fund", 0.04, 104.66, "SEK", 0.031],
+];
+const USDSEK = 9.482;
+const TX = [
+  ["25 Nov", "Deposit", "link", "From Demo Bank · Savings", 6600],
+  ["25 Nov", "Buy", null, "Global Index Fund A · 14.08 units", -4400],
+  ["25 Nov", "Buy", null, "Nordic Index Fund · 11.65 units", -2200],
+  ["18 Nov", "Dividend", null, "Demo Industri AB · 3.75 kr a share", 3150],
+  ["12 Nov", "Sell", null, "Nordtech AB · 40 shares at 298.00", 11920],
+  ["12 Nov", "Buy", null, "Demo Health Corp · 19 shares at 64.20 USD", -11566],
+  ["12 Nov", "Fee", null, "Currency exchange, 0.25 %", -29],
+  ["27 Oct", "Deposit", "link", "From Demo Bank · Savings", 6600],
+];
+
+function fillDelta(host, abs, rel) {
+  host.replaceChildren(); host.className = "v " + dir(abs);
+  el("span", "arr", arrow(abs), host); host.append(" " + (state.privacy ? "" : krSigned(abs) + NB + "kr · ") + pctSigned(rel));
+}
+
+function renderStatic() {
+  $("#vNow").textContent = kr(valueNow);
+  fillDelta($("#vMonth"), valueNow - PREV.isk.value, valueNow / PREV.isk.value - 1);
+  fillDelta($("#vYear"), valueNow - YEAR_AGO.isk.value, valueNow / YEAR_AGO.isk.value - 1);
+  fillDelta($("#vRet"), valueNow - NOW.cumDep, valueNow / NOW.cumDep - 1);
+
+  // holdings: values derive from the account value so the table always sums to it
+  const t = $("#holdings"); t.replaceChildren();
+  const hr = el("tr", "", null, el("thead", "", null, t));
+  [["Holding", ""], ["Units", "opt"], ["Price", "opt"], ["Value, kr", ""], ["Share", ""], ["Return", ""]].forEach(([h, c]) => el("th", c, h, hr));
+  const tb = el("tbody", "", null, t); let used = 0, gain = 0;
+  const row = (name, kind, units, price, value, f, ret) => {
+    const tr = el("tr", "", null, tb);
+    const n = el("td", "", name, tr); el("small", "", kind, n);
+    el("td", "opt", units, tr); el("td", "opt", price, tr); el("td", "t amt", kr(value), tr);
+    const sc = el("td", "", null, tr), bc = el("span", "bar-cell", null, sc), trk = el("span", "trk", null, bc);
+    el("i", "", null, trk).style.width = (f / 0.34 * 100).toFixed(0) + "%"; bc.append(share(f));
+    const rc = el("td", "", null, tr);
+    if (ret == null) rc.textContent = "–"; else { const g = value - value / (1 + ret); gain += g; delta(rc, ret, (state.privacy ? "" : krSigned(Math.round(g / 100) * 100) + " · ") + pctSigned(ret).replace(/^[+−]/, "")); }
+  };
+  for (const [name, kind, f, price, cur, ret] of HOLD) {
+    const value = Math.round(valueNow * f / 100) * 100; used += value;
+    const units = value / (price * (cur === "USD" ? USDSEK : 1));
+    row(name, kind, state.privacy ? "•••" : num(units, kind.startsWith("Fund") ? 2 : 0), num(price, 2) + (cur === "USD" ? " USD" : ""), value, f, ret);
+  }
+  row("Cash", "uninvested", "", "", valueNow - used, (valueNow - used) / valueNow, null);
+  const fr = el("tr", "", null, el("tfoot", "", null, t));
+  el("td", "", "Account value", fr); el("td", "opt", "", fr); el("td", "opt", "", fr); el("td", "amt", kr(valueNow), fr); el("td", "", "100 %", fr);
+  const tot = el("td", "", null, fr); delta(tot, gain, state.privacy ? "unrealised" : krSigned(Math.round(gain / 100) * 100) + " unrealised");
+
+  const x = $("#tx"); x.replaceChildren();
+  const xh = el("tr", "", null, el("thead", "", null, x)); ["Date", "Type", "Detail", "Amount, kr"].forEach((h, j) => el("th", j === 1 || j === 2 ? "l" : "", h, xh));
+  const xb = el("tbody", "", null, x);
+  for (const [date, type, ic, detail, amt] of TX) {
+    const tr = el("tr", "", null, xb); el("td", "", date, tr);
+    const ty = el("td", "l", null, tr), s = el("span", "tx-type", type, ty); if (ic) s.append(icon(ic));
+    el("td", "l dim", state.privacy ? detail.replace(/ · .*$/, "") : detail, tr);   // quantities would give the amount away el("td", "t amt", krSigned(amt), tr);
+  }
+
+  // this year: opening + money in + return = now
+  const open = DATA[48].isk.value, dep = DATA.slice(49).reduce((s, d) => s + d.isk.deposit, 0), ret = valueNow - open - dep;
+  const y = $("#ytd"); y.replaceChildren();
+  const kv = (host, k, v, cls) => { el("dt", cls || "", k, host); const d = el("dd", (cls || "") + " amt", v, host); return d; };
+  kv(y, "Value on 1 January", kr(open)); kv(y, "Money put in", krSigned(dep)); kv(y, "Return", krSigned(ret));
+  kv(y, "  of which dividends", krSigned(18400)).previousSibling.style.paddingLeft = "0.75rem"; kv(y, "  of which fees", krSigned(-310)).previousSibling.style.paddingLeft = "0.75rem";
+  el("div", "rule", null, y); kv(y, "Value now", kr(valueNow), "strong");
+  kv(y, "Return on average capital", pctSigned(ret / (open + dep / 2))).classList.remove("amt");
+
+  // ISK standard-income estimate; RATE and ALLOWANCE are placeholder inputs
+  const RATE = 0.0355, ALLOWANCE = 300000, q = [48, 51, 54, 57].map(i => DATA[i].isk.value);
+  const base = (q.reduce((s, v) => s + v, 0) + dep) / 4, taxable = Math.max(0, base - ALLOWANCE), income = taxable * RATE, tax = Math.round(income * 0.30 / 10) * 10;
+  $("#taxV").textContent = kr(tax); $("#taxS").textContent = pct(tax / valueNow, 2) + " of the account value";
+  const tx = $("#tax"); tx.replaceChildren();
+  ["1 Jan", "1 Apr", "1 Jul", "1 Oct"].forEach((lab, j) => kv(tx, "Value on " + lab, kr(q[j])));
+  kv(tx, "Deposits in 2026", krSigned(dep)); el("div", "rule", null, tx);
+  kv(tx, "Capital base (sum ÷ 4)", kr(base));
+  const a = kv(tx, "Tax-free amount", kr(-ALLOWANCE)); a.previousSibling.append(Object.assign(document.createElement("span"), { className: "inp", textContent: "input" }));
+  const r = kv(tx, "Standard rate", num(RATE * 100, 2) + NB + "%"); r.classList.remove("amt"); r.previousSibling.append(Object.assign(document.createElement("span"), { className: "inp", textContent: "input" }));
+  kv(tx, "Standard income", kr(income)); kv(tx, "Tax at 30 %", kr(tax), "strong");
+  el("div", "rule", null, tx);
+  const sh = el("dt", "", "Tax-free amount is per person", tx); sh.style.gridColumn = "1 / -1"; sh.style.whiteSpace = "normal"; sh.textContent = "The tax-free amount is per person and shared with Demo Broker · KF. It is applied here first (a setting).";
+}
+
+function series() { return DATA.slice(DATA.length - state.range); }
+function renderChart(animate) {
+  const hist = series(), sc = scaleFor(valueNow), n = hist.length;
+  const val = (v) => state.privacy ? (v / valueNow * 100).toFixed(0) : compact(v);
+  columnChart($("#plot"), {
+    data: hist.map(d => ({ src: d, up: [["broker", d.isk.value]], open: d.state === "open", track: d.state === "open" ? "open" : d.i <= 18 ? "backfill" : "closed", major: String(d.y), minor: MON[d.m] })),
+    lines: [{ values: hist.map(d => d.isk.cumDep) }],
+    scale: sc.k, tick: sc.tick, animate, maxBar: 1.5, padRight: 6.4,
+    endLabels: [{ value: valueNow, parts: [["Value ", false], [val(valueNow), true]] }, { value: NOW.cumDep, parts: [["Put in ", false], [val(NOW.cumDep), true]] }],
+    tip: (dd, i, tip) => {
+      const d = dd.src, prev = DATA[d.i - 1];
+      tipHead(tip, monthName(d, true), d.state === "open" ? "Open · to date" : d.i <= 18 ? "Backfilled" : "Closed");
+      const dl = tipTotal(tip, state.privacy ? "Index " + val(d.isk.value) : group(d.isk.value) + NB + "kr");
+      if (prev) { dl.className = "d " + dir(d.isk.value - prev.isk.value); el("span", "arr", arrow(d.isk.value - prev.isk.value), dl); dl.append(" " + pctSigned(d.isk.value / prev.isk.value - 1)); }
+      if (prev) { tipRow(tip, "", "Money put in this month", krSigned(d.isk.deposit)); tipRow(tip, "", "Market movement", krSigned(d.isk.value - prev.isk.value - d.isk.deposit)); }
+      tipRow(tip, "var(--ink)", "Put in to date", kr(d.isk.cumDep), null, "sum"); tipRow(tip, "", "Return to date", krSigned(d.isk.value - d.isk.cumDep));
+    },
+  });
+}
+function renderTable() {
+  dataTable($("#tableWrap"), ["Month", state.privacy ? "Index" : "Value", "Put in this month", "Put in to date", "Return to date", "Status"],
+    series().reverse().map(d => [monthName(d), state.privacy ? (d.isk.value / valueNow * 100).toFixed(1) : group(d.isk.value), krSigned(d.isk.deposit), kr(d.isk.cumDep), krSigned(d.isk.value - d.isk.cumDep), d.state === "open" ? "Open" : d.i <= 18 ? "Backfilled" : "Closed"]));
+}
+function renderAll(animate) {
+  document.querySelectorAll("#segRange button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.range === state.range));
+  $("#btnTable").setAttribute("aria-pressed", state.table); $("#plot").hidden = state.table; $("#tableWrap").hidden = !state.table;
+  renderStatic(); if (state.table) renderTable(); else renderChart(animate);
+}
+const apply = initShell("accounts", { render: renderAll, charts: () => { if (!state.table) renderChart(false); },
+  onFlag: (k, v) => { if (k === "table") state.table = true; else if (k === "range" && [12, 36, 60].includes(+v)) state.range = +v; } });
+$("#segRange").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; state.range = +b.dataset.range; apply(true); });
+$("#btnTable").addEventListener("click", () => { state.table = !state.table; apply(false); });
+</script>
+</body>
+</html>
