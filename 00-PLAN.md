@@ -1,9 +1,11 @@
 # Watchfloor plan
 
-**Status:** DRAFT v2, 2026-11-26, awaiting owner review. v2 incorporates the
-adversarial review in `research/2026-11-26-plan-review.md` (5 blockers, 7 major,
-1 minor; all addressed, see §14). Nothing is built until the owner approves this
-plan and the open decisions in `STATUS.md`.
+**Status:** DRAFT v3, 2026-11-26. v2 was approved (D-0004) and incorporated the
+adversarial review in `research/2026-11-26-plan-review.md` (§14). v3 adds the
+owner's scope additions: a cash-flow layer, projections, drill-down pages, full
+company statements and life milestones (§15), from
+`research/2026-11-26-cashflow-projections.md` and
+`research/2026-11-26-company-books.md`. Open decisions are in `STATUS.md`.
 
 Sources: `research/2026-11-26-*.md` and `design/concept.md`. Instance-specific
 details (the owner's accounts, backfill sources, deployment, acceptance data)
@@ -51,8 +53,9 @@ and is published as open source that anyone can self-host.
 | **v1 (M4–M6)** | Read-only connectors that pass the provider-enforced gate, PSD2 via Enable Banking, crypto exchanges and wallets, re-auth inbox, planning MVP (runway, goals, deterministic FIRE, scenarios, ISK/KF estimate), wall mode, public release |
 | **Later** | Monte Carlo and historical backtests, flow-aware TWR/XIRR, look-through allocation, concentration drilldowns, actuals-vs-plan tracking, tax-aware drawdown, K10 extraction planning, opt-in browser collectors, household multi-person, notifications, connector SDK for third parties, second production auth mode |
 
-Out of scope: budgeting/categorising every transaction (Actual, Firefly do it),
-trading, tax filing.
+Out of scope: envelope budgeting, category limits and rollovers (Actual, Firefly
+do it), trading, tax filing. In scope since v3: a light cash-flow layer (income,
+spending by a few categories, savings rate) that feeds projections (§15).
 
 ## 4. Architecture
 
@@ -328,7 +331,7 @@ wait until the built-in connectors have stabilised the contract.
 
 ## 14. Review resolution
 
-| Review item | Resolved in |
+| Review item (v2) | Resolved in |
 |---|---|
 | 1 Balance scope and sold holdings | §5.1 pockets, valuation mode; §5.2 atomic complete sets |
 | 2 Reproducible locked close | §5.2 cutoff and selection; §5.3 revisions |
@@ -343,3 +346,95 @@ wait until the built-in connectors have stabilised the contract.
 | 11 Planning input contracts | M5 |
 | 12 Restore evidence as well as rows | §8 restore manifest |
 | 13 Decision gate | `STATUS.md` open decisions |
+
+## 15. v3 additions
+
+### 15.1 Cash-flow layer
+
+Wealth-first: cash flow exists to explain the balance sheet and feed
+projections, not to budget.
+
+- **Data:** `movement` gains a flow type (income, spending, transfer, investment
+  reallocation, debt principal, interest, fee, tax, dividend, refund), an
+  optional category from a small fixed set (housing, groceries, transport,
+  health, leisure, other, unclassified), splits, and classification provenance
+  (manual > confirmed transfer link > ordered rule). New `rule` (ordered
+  payer/payee/description matchers; a manual correction can become a rule) and
+  `coverage_interval` (which account-months have complete movements).
+- **Transfers:** own-account legs matched by ownership, opposite amounts,
+  currency, dates and references; different booking months, FX and fees
+  allowed; ambiguous matches queued for review. Card purchases count at the
+  merchant; a card repayment settles debt; refunds offset their original
+  category.
+- **Outputs:** monthly take-home income, consumption, savings amount and
+  savings rate = (disposable income − consumption) / disposable income,
+  suppressed when income ≤ 0 or coverage is inadequate; debt principal shown
+  separately. Missing feeds show as incomplete coverage, never as low spending.
+- **Income sources:** salary detected from bank deposits (confirm the payer
+  once); Skatteverket income summaries, annual returns and pension forecasts
+  (PDF only for individuals) as reconciliation anchors and dated plan inputs;
+  own-company salary and dividends matched to company books so each payment
+  counts once.
+
+### 15.2 Company books
+
+- **Statements:** monthly balance sheet and P&L derived from the same ledger
+  data (SIE4 opening balances + dated postings), grouped into BAS sections with
+  account-level drill-down; equity bridge showing opening equity, shareholder
+  contributions (aktieägartillskott), result, dividends and closing equity;
+  conditional contributions flagged from supporting records; year-end
+  balances tied out against adopted annual accounts; uncovered or
+  unreconciled months flagged.
+- **Sources:** M3 imports SIE4 files from any Swedish bookkeeping system. M4
+  adds scheduled pulls: Accounted (gnubok) via its REST API or SIE4 download
+  with a dedicated read-only key over a private network; Spiris (Visma
+  eEkonomi) and Bokio via their read-only SIE endpoints; Björn Lundén via its
+  SIE endpoints. Fortnox's SIE scope also grants writes, so Fortnox stays on
+  file export under principle 6. Non-Swedish users import a monthly trial
+  balance CSV mapped to a standard chart.
+
+### 15.3 Drill-down pages
+
+Overview → asset class → account → holdings/positions → movements; company →
+statement section → account; physical asset → events and evidence. Every page
+uses the same month-end engine and close revisions, so numbers agree across
+levels.
+
+### 15.4 Projections
+
+- Start from the last complete close. Baseline income and spending from the
+  last 12 complete months (median salary, observed recurring bonuses, average
+  spending including annual bills; one-offs flagged and excluded only with
+  confirmation; coverage and exclusions shown).
+- Grow spending with inflation (default 2%, Riksbank target) and pay with a
+  chosen growth rate (default flat real; optional career curve from SCB salary
+  statistics, labelled as an assumption). Apply returns per underlying asset
+  (default preset: Pensions Agency standard, 6.5% global equities, 2.5% long
+  bonds, nominal, vintage shown; contractual rates for cash, loans and P2P;
+  depreciation for physical assets; labelled flat carry for private equity and
+  crypto). Allocate surplus by editable shares; allocations change composition
+  only.
+- Chart: future columns in lighter steps of the same hues after a "today"
+  divider, with a **scenario range** between named downside and upside paths
+  (no probabilities until a calibrated model exists). Real/nominal toggle. Each
+  run pins its close, flow window, exclusions and assumption versions.
+
+### 15.5 Life milestones and investments in yourself
+
+Dated milestones (e.g. a motorcycle licence, founding a company, first sale)
+shown as flags on the chart's time axis. Linked payments appear in an optional
+"investments in yourself" list at cost; they stay in spending and add zero to
+net worth. A scenario may attach a dated effect (pay increase, avoided cost)
+compared against zero benefit.
+
+### 15.6 Milestone changes
+
+| Milestone | Added in v3 |
+|---|---|
+| M0 | Synthetic cases for flows, transfers, company ledgers, milestones |
+| M1 | `movement` flow type, category, splits, classification provenance; CSV re-import preserves corrections; a cross-month transfer nets to zero |
+| M2 | Ordered rules, coverage intervals, monthly income/spending/savings-rate view and Overview card (moved forward from "Later") |
+| M3 | Monthly company statements from SIE4, equity bridge, BAS sections; payroll and dividends linked to personal movements |
+| M4 | PSD2 transactions through the same import and matching; scheduled company-book pulls from read-only sources; overlapping CSV and PSD2 data yields one payment |
+| M5 | Versioned assumptions, allocations, forecast columns with scenario range, milestones and the investments-in-yourself list; checks: real/nominal reconcile, a licence cost counted once |
+| Later | Historical trials, Monte Carlo, actuals vs plan, calibrated percentile bands |
