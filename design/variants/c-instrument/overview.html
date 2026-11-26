@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overview · Watchfloor Instrument</title><style>*{box-sizing:border-box}html{color-scheme:dark;scroll-behavior:smooth}body{--ink:#f1f1ec;--muted:#a3a39e;--quiet:#888883;--accent:#d7e5ad;--ground:#090909;--mono:"IBM Plex Mono",Consolas,monospace;--sans:Inter,"Segoe UI Variable Display","Segoe UI",Arial,sans-serif;background:var(--ground);color:var(--ink);font:15px/1.4 var(--sans);margin:0;position:relative;isolation:isolate;min-height:100vh}body:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Crect x='5' y='5' width='2.1' height='2.1' rx='.55' fill='%23ffffff' fill-opacity='.25'/%3E%3C/svg%3E");mask-image:radial-gradient(ellipse 60% 40% at 54% 48%,black 0%,#000b 36%,#0003 68%,transparent 100%)}a,button{color:inherit;font:inherit}a{text-decoration:none}button{background:none;border:0;cursor:pointer;padding:0}a:hover,button:hover{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:4px}button,a{-webkit-tap-highlight-color:transparent}.shell{width:calc(100% - clamp(48px,10vw,160px));max-width:1440px;margin:auto}.mast{height:74px;border-bottom:1px solid #222}.mast .shell{height:100%;display:flex;align-items:center;gap:72px}.brand{font-size:22px;letter-spacing:-1.3px;font-weight:640;display:flex;align-items:center;gap:10px;line-height:1}.brandmark{display:grid;grid-template-columns:repeat(5,3.8px);grid-template-rows:repeat(5,3.8px);gap:1.8px;transform:skew(-6deg)}.brandmark i{border-radius:1px}.brandmark .on{background:currentColor}.nav{display:flex;gap:30px;align-items:center}.nav a,.nav button{color:var(--muted);font-size:14px}.nav .active{color:var(--ink);display:inline-flex;align-items:center;gap:8px}.nav .active:before,.status:before{content:"";width:5px;height:5px;background:var(--accent);border-radius:50%}.nav :is(a,button):hover{color:var(--accent)}.status-wrap{margin-left:auto;position:relative}.status{border:1px solid #383a31;background:#171913;color:#d7dec4;border-radius:22px;padding:7px 13px;display:flex;align-items:center;gap:8px;font-size:12px;white-space:nowrap}.popover{position:absolute;z-index:6;top:100%;right:0;margin-top:10px;background:#151515;border:1px solid #3a3a36;border-radius:12px;padding:16px 18px;min-width:240px;box-shadow:0 12px 42px #0009}.popover div+div{margin-top:12px}.popover b,.popover small{display:block}.popover b{font-weight:550}.popover small{color:var(--muted);margin-top:3px}.mono,.eyebrow,.meta{font-family:var(--mono);font-weight:400}.eyebrow{font-size:11px;letter-spacing:1.65px;text-transform:uppercase;color:#b1b1aa}.meta{font-size:12px;color:var(--muted)}.hero{padding:46px 0 37px;position:relative}.heading-line,.chart-head,.section-head,.alloc-head{display:flex;justify-content:space-between;align-items:center;gap:16px}.hero h1{font-size:clamp(66px,7.3vw,114px);font-weight:430;line-height:1.05;letter-spacing:-.072em;margin:8px 0 10px;white-space:nowrap;font-variant-numeric:lining-nums tabular-nums}.currency{font-size:.31em;color:#a5a59f;letter-spacing:-.045em;margin-left:.35em;font-weight:390}.change{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--muted)}.change strong{font-weight:500;color:#dcddd6}.chart-head{margin:0 0 11px}.chart-head h2,.section-head h2,.alloc-head h2{font-weight:500;font-size:20px;letter-spacing:-.65px;margin:0}.tools{display:flex;align-items:center;gap:10px}.pills,.pill{display:inline-flex;align-items:center;background:#121212;border:1px solid #30302d;border-radius:24px;padding:3px;gap:2px}.pills button,.pill{font-size:12px;color:var(--muted);line-height:1.2}.pills button{min-width:37px;border-radius:18px;padding:6px 10px}.pills button[aria-pressed=true]{background:#dfe1d5;color:#161711}.pill{padding:8px 12px;gap:8px}.pill[aria-pressed=true]{color:#d6d6cd}.switch{width:19px;height:11px;background:#454540;border-radius:10px;padding:2px;display:inline-flex;align-items:center}.switch:after{content:"";width:7px;height:7px;border-radius:5px;background:#111}.pill[aria-pressed=true] .switch{justify-content:end;background:var(--accent)}.plot{width:100%;height:clamp(255px,32vh,350px);position:relative}.plot svg,.waterfall svg{height:100%;width:100%;display:block;overflow:visible}.plot text,.waterfall text{font:12px var(--mono);fill:#a6a6a0}.plot .today{fill:var(--ink);font-size:12px}.plot .band-label{font:11px var(--mono);fill:#aaa}.tooltip{position:fixed;z-index:8;pointer-events:none;background:#141413;box-shadow:0 10px 35px #0009;border:1px solid #40403b;border-radius:12px;padding:13px 15px;min-width:214px;max-width:calc(100vw - 20px);font-size:12px}.tooltip header{color:var(--muted);font-family:var(--mono);font-size:11px}.tooltip strong{display:block;font-size:21px;margin:4px 0 10px;font-weight:500}.tooltip p{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:4px 0}.tooltip p span:first-child{color:var(--muted)}.tooltip footer{margin:8px 0 0;border-top:1px solid #353531;padding-top:7px;color:#d5d5cd}.alloc{margin-top:25px}.alloc-head{gap:22px}.alloc-head h2{font-size:15px;letter-spacing:-.25px}.allocation-bar{height:5px;display:flex;gap:3px;flex:1}.allocation-bar i{border-radius:2px}.legend{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:15px;color:#c5c5bd;font-size:13px}.legend-item{display:inline-flex;align-items:center;gap:7px}.chip{width:7px;height:7px;border-radius:2px;flex:none}.legend .share{font:11px var(--mono);color:#92928c}.figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:49px 0 48px;gap:20px}.figures .eyebrow{color:var(--muted)}.figure-value{font-weight:420;font-variant-numeric:tabular-nums;font-size:clamp(31px,3.25vw,49px);letter-spacing:-.065em;line-height:1.2;margin-top:6px}.figure-value small{color:var(--muted);font-size:.45em;letter-spacing:-.02em;margin-left:.3em}.summary{border-top:1px solid #222;display:flex;justify-content:space-between;align-items:center;padding:15px 0 19px;color:var(--quiet);font:11px var(--mono)}.summary a{color:#c9c9c3}.summary a:hover{color:var(--accent)}.detail{position:fixed;inset:0;padding:24px;width:min(415px,calc(100% - 32px));max-height:80vh;border:1px solid #41413c;border-radius:16px;background:#151514;color:var(--ink)}.detail::backdrop{background:#0008}.detail header{display:flex;align-items:center;justify-content:space-between}.detail h2{font-size:21px;font-weight:500;margin:0}.detail .close{border-radius:20px;background:#262623;padding:4px 12px}.detail dl{display:grid;grid-template-columns:1fr auto;gap:14px 12px;margin:22px 0 0}.detail dt{color:var(--muted)}.detail dd{margin:0;font-variant-numeric:tabular-nums}[hidden]{display:none!important}
+@media(max-width:740px){.shell{width:calc(100% - 38px)}.mast{height:auto}.mast .shell{height:auto;min-height:81px;gap:0;display:grid;grid-template-columns:1fr auto;padding:13px 0 10px;row-gap:12px}.brand{font-size:20px}.brandmark{transform:scale(.82) skew(-6deg);transform-origin:left center;margin-right:-2px}.nav{grid-row:2;grid-column:1/-1;justify-content:space-between;gap:10px}.nav a,.nav button{font-size:13px}.nav .active{gap:5px}.status-wrap{grid-row:1;grid-column:2}.status{font-size:11px;padding:5px 10px}.hero{padding:33px 0 28px}.hero h1{font-size:clamp(47px,12.9vw,75px);letter-spacing:-.065em;margin:10px 0}.hero .meta{font-size:10px}.eyebrow{font-size:10px;letter-spacing:1.25px}.change{font-size:12px;gap:8px}.chart-head{flex-wrap:wrap;gap:12px}.chart-head h2,.section-head h2{font-size:18px}.chart-head .tools{gap:5px}.pills button{min-width:25px;padding:5px 6px}.pills button,.pill{font-size:11px}.pill{padding:7px 8px;gap:5px}.plot{height:244px}.plot text{font-size:10px}.plot .today{font-size:11px}.alloc{margin-top:21px}.alloc-head{gap:14px}.legend{display:grid;grid-template-columns:repeat(3,max-content);justify-content:space-between;gap:10px 2px;margin-top:13px}.legend-item{font-size:11px;gap:5px}.legend .share{display:none}.figures{gap:8px;margin:34px 0}.figure-value{font-size:clamp(22px,6.5vw,34px);letter-spacing:-.06em;margin-top:7px}.figures .eyebrow{font-size:9px;letter-spacing:.6px}.figure-value small{font-size:11px;margin-left:2px}.summary{font-size:10px}.tooltip{font-size:11px}.chart-head:has(.tools){row-gap:9px}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(min-width:741px) and (max-height:950px){.mast{height:66px}.hero{padding:35px 0 30px}.figures{margin:32px 0 25px}.alloc{margin-top:18px}.company .heading-line{padding-top:31px}.equity{margin:24px 0 29px}.sheets{margin:18px 0 20px}.sheets th,.sheets td{padding-top:7px;padding-bottom:7px}}.hero h1,.equity .big{word-spacing:.075em}.hero h1{letter-spacing:-.06em}.mobile-unit{display:none}@media(max-width:740px){.figures button:nth-child(-n+2) .figure-value small{display:none}.figures .eyebrow{color:#b5b5af}.mobile-unit{display:inline;text-transform:lowercase;letter-spacing:0;color:#97978f}.figure-value{letter-spacing:-.05em}.plot text{font-size:11px}.plot .today{font-size:11px}}
+</style></head><body>
+<header class="mast"><div class="shell"><a class="brand" href="overview.html" aria-label="Watchfloor overview"><span class="brandmark" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i></span>Watchfloor</a><nav class="nav" aria-label="Main navigation"><a href="overview.html" class="active" aria-current="page">Overview</a><a href="#allocation">Allocation</a><a href="company.html" >Company</a><button id="forecast-nav">Forecast</button></nav><div class="status-wrap"><button class="status" aria-expanded="false" aria-controls="attention">2 actions</button><div id="attention" class="popover" hidden><div><b>Demo Bank</b><small>Reconnect · session expired 17 Nov</small></div><div><b>Demo P2P</b><small>Import statement · last file 23 Nov</small></div></div></div></div></header>
+<main class="shell"><section class="hero"><div class="heading-line"><span class="eyebrow">Net worth</span><time class="meta" datetime="2026-11-26">26 NOV 2026</time></div><h1>5 317 400<span class="currency">kr</span></h1><div class="change"><strong>↗ &nbsp;+27.8%</strong><span>past 12 months</span></div></section><section aria-labelledby="wealth-title"><div class="chart-head"><h2 id="wealth-title">Wealth history</h2><div class="tools"><div class="pills" aria-label="History range" role="group"><button data-years="1">1Y</button><button data-years="3">3Y</button><button data-years="5">5Y</button></div><button id="projection" class="pill" aria-pressed="true"><span class="switch" aria-hidden="true"></span>Projection</button></div></div><div class="plot" tabindex="0" aria-label="Monthly wealth. Use arrow keys to explore."><svg role="img" aria-label="Monthly assets stacked by class with liabilities below zero, net worth ticks, milestone diamonds and projected net worth scenarios."></svg></div><aside class="tooltip" role="status" hidden></aside></section><section class="alloc" id="allocation" aria-labelledby="allocation-title"><div class="alloc-head"><h2 id="allocation-title">Allocation</h2><div class="allocation-bar"></div></div><div class="legend"></div></section><section class="figures" aria-label="Key figures"></section><footer class="summary"><span>Synthetic data · SEK</span><a href="company.html">Company detail ↗</a></footer></main><dialog class="detail"><header><h2></h2><button class="close">Close</button></header><dl></dl></dialog>
+<script>
+const $ = s => document.querySelector(s);
+const number = n => new Intl.NumberFormat("en-US").format(Math.round(n)).replace(/,/g," ").replace("-","−");
+const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const ns = "http://www.w3.org/2000/svg";
+function mark(parent, type, attrs, label) {
+  const el = document.createElementNS(ns,type);
+  for(const [key,value] of Object.entries(attrs)) el.setAttribute(key,value);
+  if(label != null) el.textContent=label;
+  parent.append(el);
+  return el;
+}
+function topBar(svg, x, y, w, h, color) {
+  const r=Math.min(4,w/2,h);
+  return mark(svg,"path",{d:`M ${x} ${y+h} V ${y+r} Q ${x} ${y} ${x+r} ${y} H ${x+w-r} Q ${x+w} ${y} ${x+w} ${y+r} V ${y+h} Z`,fill:color});
+}
+const statusButton=$(".status"), notice=$("#attention");
+function statusOpen(open){notice.hidden=!open; statusButton.setAttribute("aria-expanded",String(open))}
+statusButton.onclick=()=>statusOpen(notice.hidden);
+document.addEventListener("click",e=>{if(!e.target.closest(".status-wrap")) statusOpen(false)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!notice.hidden){statusOpen(false);statusButton.focus()}});
+const historyData=[
+  {"i":0,"y":2021,"m":11,"v":{"cash":268000,"broker":512000,"company":186000,"p2p":96000,"physical":58000,"crypto":655000},"loan":310000,"net":1465000,"state":"backfill","gap":null},
+  {"i":1,"y":2022,"m":0,"v":{"cash":275600,"broker":488300,"company":199600,"p2p":96600,"physical":56700,"crypto":546100},"loan":307400,"net":1355500,"state":"backfill","gap":null},
+  {"i":2,"y":2022,"m":1,"v":{"cash":268600,"broker":484900,"company":205500,"p2p":97300,"physical":55500,"crypto":581600},"loan":304800,"net":1388600,"state":"backfill","gap":null},
+  {"i":3,"y":2022,"m":2,"v":{"cash":277900,"broker":507700,"company":214900,"p2p":0,"physical":54300,"crypto":643500},"loan":302200,"net":1396100,"state":"unknown","gap":{"key":"p2p","who":"Demo P2P","why":"no statement found for this month"}},
+  {"i":4,"y":2022,"m":3,"v":{"cash":341000,"broker":493300,"company":158600,"p2p":0,"physical":53100,"crypto":546500},"loan":299600,"net":1292900,"state":"unknown","gap":{"key":"p2p","who":"Demo P2P","why":"no statement found for this month"}},
+  {"i":5,"y":2022,"m":4,"v":{"cash":349900,"broker":494900,"company":173800,"p2p":99200,"physical":51900,"crypto":415700},"loan":297000,"net":1288400,"state":"backfill","gap":null},
+  {"i":6,"y":2022,"m":5,"v":{"cash":367400,"broker":468900,"company":185700,"p2p":99800,"physical":50800,"crypto":270700},"loan":294400,"net":1148900,"state":"backfill","gap":null},
+  {"i":7,"y":2022,"m":6,"v":{"cash":377200,"broker":509400,"company":192200,"p2p":100500,"physical":49600,"crypto":313800},"loan":291800,"net":1250900,"state":"backfill","gap":null},
+  {"i":8,"y":2022,"m":7,"v":{"cash":384600,"broker":499400,"company":207200,"p2p":101100,"physical":48500,"crypto":282200},"loan":289200,"net":1233800,"state":"backfill","gap":null},
+  {"i":9,"y":2022,"m":8,"v":{"cash":383200,"broker":466200,"company":218100,"p2p":101800,"physical":47500,"crypto":277800},"loan":286600,"net":1208000,"state":"backfill","gap":null},
+  {"i":10,"y":2022,"m":9,"v":{"cash":386100,"broker":496600,"company":226000,"p2p":102400,"physical":46400,"crypto":294200},"loan":284000,"net":1267700,"state":"backfill","gap":null},
+  {"i":11,"y":2022,"m":10,"v":{"cash":388100,"broker":533100,"company":239500,"p2p":103100,"physical":45400,"crypto":240700},"loan":281400,"net":1268500,"state":"backfill","gap":null},
+  {"i":12,"y":2022,"m":11,"v":{"cash":402500,"broker":522100,"company":247900,"p2p":103800,"physical":44400,"crypto":236100},"loan":278800,"net":1278000,"state":"backfill","gap":null},
+  {"i":13,"y":2023,"m":0,"v":{"cash":414000,"broker":560500,"company":263600,"p2p":104400,"physical":43400,"crypto":331600},"loan":276200,"net":1441300,"state":"backfill","gap":null},
+  {"i":14,"y":2023,"m":1,"v":{"cash":417200,"broker":562300,"company":278900,"p2p":105100,"physical":42500,"crypto":341300},"loan":273600,"net":1473700,"state":"backfill","gap":null},
+  {"i":15,"y":2023,"m":2,"v":{"cash":427700,"broker":582800,"company":298300,"p2p":105800,"physical":41500,"crypto":416400},"loan":271000,"net":1601500,"state":"backfill","gap":null},
+  {"i":16,"y":2023,"m":3,"v":{"cash":495300,"broker":597200,"company":237500,"p2p":106500,"physical":40600,"crypto":433500},"loan":268400,"net":1642200,"state":"backfill","gap":null},
+  {"i":17,"y":2023,"m":4,"v":{"cash":507200,"broker":605200,"company":251700,"p2p":107200,"physical":39700,"crypto":406600},"loan":265800,"net":1651800,"state":"backfill","gap":null},
+  {"i":18,"y":2023,"m":5,"v":{"cash":372700,"broker":789200,"company":266500,"p2p":107900,"physical":38900,"crypto":453500},"loan":263200,"net":1765500,"state":"backfill","gap":null},
+  {"i":19,"y":2023,"m":6,"v":{"cash":372100,"broker":813500,"company":274700,"p2p":99100,"physical":38000,"crypto":441100},"loan":260600,"net":1777900,"state":"closed","gap":null},
+  {"i":20,"y":2023,"m":7,"v":{"cash":300000,"broker":805000,"company":283900,"p2p":99700,"physical":123200,"crypto":391300},"loan":258000,"net":1745100,"state":"closed","gap":null},
+  {"i":21,"y":2023,"m":8,"v":{"cash":295000,"broker":779800,"company":292200,"p2p":100400,"physical":120500,"crypto":408800},"loan":255400,"net":1741300,"state":"closed","gap":null},
+  {"i":22,"y":2023,"m":9,"v":{"cash":298000,"broker":771100,"company":303300,"p2p":101000,"physical":117800,"crypto":524900},"loan":252800,"net":1863300,"state":"closed","gap":null},
+  {"i":23,"y":2023,"m":10,"v":{"cash":302100,"broker":838400,"company":311800,"p2p":101700,"physical":115200,"crypto":580700},"loan":250200,"net":1999700,"state":"closed","gap":null},
+  {"i":24,"y":2023,"m":11,"v":{"cash":317300,"broker":880600,"company":328200,"p2p":102300,"physical":112700,"crypto":659600},"loan":247600,"net":2153100,"state":"closed","gap":null},
+  {"i":25,"y":2024,"m":0,"v":{"cash":328700,"broker":898200,"company":345600,"p2p":103000,"physical":110200,"crypto":662100},"loan":245000,"net":2202800,"state":"closed","gap":null},
+  {"i":26,"y":2024,"m":1,"v":{"cash":211800,"broker":942100,"company":372000,"p2p":103700,"physical":231800,"crypto":941700},"loan":242400,"net":2560700,"state":"closed","gap":null},
+  {"i":27,"y":2024,"m":2,"v":{"cash":433100,"broker":977500,"company":385700,"p2p":104300,"physical":226700,"crypto":878900},"loan":239800,"net":2766400,"state":"closed","gap":null},
+  {"i":28,"y":2024,"m":3,"v":{"cash":377000,"broker":1109900,"company":302700,"p2p":105000,"physical":221700,"crypto":757600},"loan":237200,"net":2636700,"state":"closed","gap":null},
+  {"i":29,"y":2024,"m":4,"v":{"cash":381000,"broker":1160400,"company":325100,"p2p":105700,"physical":216800,"crypto":847000},"loan":234600,"net":2801400,"state":"closed","gap":null},
+  {"i":30,"y":2024,"m":5,"v":{"cash":392000,"broker":1190300,"company":343400,"p2p":106400,"physical":212000,"crypto":787200},"loan":232000,"net":2799300,"state":"closed","gap":null},
+  {"i":31,"y":2024,"m":6,"v":{"cash":390400,"broker":1209800,"company":361100,"p2p":107100,"physical":207400,"crypto":814700},"loan":229400,"net":2861100,"state":"closed","gap":null},
+  {"i":32,"y":2024,"m":7,"v":{"cash":394300,"broker":1240000,"company":375300,"p2p":107800,"physical":202800,"crypto":742000},"loan":226800,"net":2835400,"state":"closed","gap":null},
+  {"i":33,"y":2024,"m":8,"v":{"cash":375600,"broker":1270400,"company":428300,"p2p":108500,"physical":198400,"crypto":801100},"loan":224200,"net":2958100,"state":"closed","gap":null},
+  {"i":34,"y":2024,"m":9,"v":{"cash":376300,"broker":1257900,"company":439800,"p2p":109200,"physical":194000,"crypto":891900},"loan":221600,"net":3047500,"state":"closed","gap":null},
+  {"i":35,"y":2024,"m":10,"v":{"cash":381500,"broker":1310200,"company":467800,"p2p":109900,"physical":189700,"crypto":1223400},"loan":219000,"net":3463500,"state":"closed","gap":null},
+  {"i":36,"y":2024,"m":11,"v":{"cash":394700,"broker":1308300,"company":485500,"p2p":110600,"physical":185600,"crypto":1194200},"loan":216400,"net":3462500,"state":"closed","gap":null},
+  {"i":37,"y":2025,"m":0,"v":{"cash":500400,"broker":1512300,"company":506900,"p2p":109800,"physical":181500,"crypto":1043700},"loan":213800,"net":3640800,"state":"closed","gap":null},
+  {"i":38,"y":2025,"m":1,"v":{"cash":513000,"broker":1510000,"company":538300,"p2p":109000,"physical":177500,"crypto":862900},"loan":211200,"net":3499500,"state":"closed","gap":null},
+  {"i":39,"y":2025,"m":2,"v":{"cash":519900,"broker":1445800,"company":565700,"p2p":108300,"physical":173600,"crypto":845000},"loan":208600,"net":3449700,"state":"closed","gap":null},
+  {"i":40,"y":2025,"m":3,"v":{"cash":467600,"broker":1531000,"company":472300,"p2p":107500,"physical":169800,"crypto":965300},"loan":206000,"net":3507500,"state":"closed","gap":null},
+  {"i":41,"y":2025,"m":4,"v":{"cash":474200,"broker":1638400,"company":500000,"p2p":106700,"physical":166000,"crypto":1070500},"loan":203400,"net":3752400,"state":"closed","gap":null},
+  {"i":42,"y":2025,"m":5,"v":{"cash":484600,"broker":1704400,"company":525400,"p2p":105800,"physical":162400,"crypto":1103900},"loan":200800,"net":3885700,"state":"closed","gap":null},
+  {"i":43,"y":2025,"m":6,"v":{"cash":582400,"broker":1906700,"company":539100,"p2p":105000,"physical":158800,"crypto":955300},"loan":198200,"net":4049100,"state":"closed","gap":null},
+  {"i":44,"y":2025,"m":7,"v":{"cash":441900,"broker":2097400,"company":565500,"p2p":104200,"physical":155300,"crypto":895700},"loan":195600,"net":4064400,"state":"closed","gap":null},
+  {"i":45,"y":2025,"m":8,"v":{"cash":451800,"broker":2174000,"company":586300,"p2p":103400,"physical":151900,"crypto":939700},"loan":193000,"net":4214100,"state":"closed","gap":null},
+  {"i":46,"y":2025,"m":9,"v":{"cash":461200,"broker":2234200,"company":609000,"p2p":102600,"physical":148500,"crypto":913100},"loan":190400,"net":4278200,"state":"closed","gap":null},
+  {"i":47,"y":2025,"m":10,"v":{"cash":478100,"broker":2244200,"company":627200,"p2p":101700,"physical":145300,"crypto":753000},"loan":187800,"net":4161700,"state":"closed","gap":null},
+  {"i":48,"y":2025,"m":11,"v":{"cash":392800,"broker":2437900,"company":654700,"p2p":100900,"physical":104100,"crypto":730400},"loan":185200,"net":4235600,"state":"closed","gap":null},
+  {"i":49,"y":2026,"m":0,"v":{"cash":402400,"broker":2485000,"company":689000,"p2p":100100,"physical":101800,"crypto":699300},"loan":182600,"net":4295000,"state":"closed","gap":null},
+  {"i":50,"y":2026,"m":1,"v":{"cash":416200,"broker":2477900,"company":710900,"p2p":99200,"physical":99600,"crypto":642800},"loan":180000,"net":4266600,"state":"closed","gap":null},
+  {"i":51,"y":2026,"m":2,"v":{"cash":430000,"broker":2416000,"company":729000,"p2p":98300,"physical":97400,"crypto":679200},"loan":177400,"net":4272500,"state":"closed","gap":null},
+  {"i":52,"y":2026,"m":3,"v":{"cash":402300,"broker":2631900,"company":612300,"p2p":97500,"physical":95200,"crypto":758100},"loan":174800,"net":4422500,"state":"closed","gap":null},
+  {"i":53,"y":2026,"m":4,"v":{"cash":410100,"broker":2720900,"company":633400,"p2p":96600,"physical":93100,"crypto":833000},"loan":172200,"net":4614900,"state":"closed","gap":null},
+  {"i":54,"y":2026,"m":5,"v":{"cash":426100,"broker":2771100,"company":660100,"p2p":95700,"physical":91100,"crypto":805600},"loan":169600,"net":4680100,"state":"closed","gap":null},
+  {"i":55,"y":2026,"m":6,"v":{"cash":437100,"broker":2356300,"company":690800,"p2p":94900,"physical":89100,"crypto":876600},"loan":167000,"net":4377800,"state":"incomplete","gap":{"key":"broker","who":"Social trading · USD","why":"no USD/SEK rate at month-end"}},
+  {"i":56,"y":2026,"m":7,"v":{"cash":454800,"broker":2832600,"company":714700,"p2p":94000,"physical":87100,"crypto":952200},"loan":164400,"net":4971000,"state":"closed","gap":null},
+  {"i":57,"y":2026,"m":8,"v":{"cash":467300,"broker":2903000,"company":751100,"p2p":93100,"physical":85200,"crypto":915900},"loan":161800,"net":5053800,"state":"closed","gap":null},
+  {"i":58,"y":2026,"m":9,"v":{"cash":474300,"broker":2894100,"company":779500,"p2p":92200,"physical":83300,"crypto":996200},"loan":159200,"net":5160400,"state":"closed","gap":null},
+  {"i":59,"y":2026,"m":10,"v":{"cash":485100,"broker":2965000,"company":817800,"p2p":91300,"physical":81500,"crypto":1033300},"loan":156600,"net":5317400,"state":"open","gap":null}
+];
+const future=[
+  {"i":60,"y":2026,"m":11,"t":1,"v":{"cash":491900,"broker":2991000,"company":834800,"p2p":90300,"physical":79700,"crypto":1042400},"total":5530100,"loan":154000,"net":5376100,"proj":true,"saved":20000,"growth":38700,"state":"plan","low":5347300,"high":5386200},
+  {"i":61,"y":2027,"m":0,"t":2,"v":{"cash":498800,"broker":3017200,"company":851800,"p2p":89300,"physical":78000,"crypto":1051500},"total":5586600,"loan":151400,"net":5435200,"proj":true,"saved":20000,"growth":39026.387593048625,"state":"plan","low":5377300,"high":5455600},
+  {"i":62,"y":2027,"m":1,"t":3,"v":{"cash":505600,"broker":3043500,"company":868800,"p2p":88300,"physical":76200,"crypto":1060700},"total":5643100,"loan":148800,"net":5494300,"proj":true,"saved":20000,"growth":39112.15132781491,"state":"plan","low":5407600,"high":5525100},
+  {"i":63,"y":2027,"m":2,"t":4,"v":{"cash":512500,"broker":3070000,"company":885800,"p2p":87300,"physical":74600,"crypto":1070000},"total":5700200,"loan":146200,"net":5554000,"proj":true,"saved":20000,"growth":39557.074835990556,"state":"plan","low":5437900,"high":5595400},
+  {"i":64,"y":2027,"m":3,"t":5,"v":{"cash":639300,"broker":3096600,"company":752800,"p2p":86300,"physical":72900,"crypto":1079300},"total":5727200,"loan":143600,"net":5583600,"proj":true,"saved":20000,"growth":9660.916591461748,"state":"plan","low":5438600,"high":5635800},
+  {"i":65,"y":2027,"m":4,"t":6,"v":{"cash":536400,"broker":3123300,"company":769800,"p2p":85300,"physical":166300,"crypto":1088700},"total":5769800,"loan":141000,"net":5628800,"proj":true,"saved":20000,"growth":25123.410295755602,"state":"plan","low":5454500,"high":5692100},
+  {"i":66,"y":2027,"m":5,"t":7,"v":{"cash":543300,"broker":3150200,"company":786800,"p2p":84300,"physical":162700,"crypto":1098100},"total":5825400,"loan":138400,"net":5687000,"proj":true,"saved":20000,"growth":38146.07549782563,"state":"plan","low":5483400,"high":5761500},
+  {"i":67,"y":2027,"m":6,"t":8,"v":{"cash":550300,"broker":3177200,"company":803800,"p2p":83300,"physical":159100,"crypto":1107600},"total":5881300,"loan":135800,"net":5745500,"proj":true,"saved":20000,"growth":38498.13384621777,"state":"plan","low":5512500,"high":5831500},
+  {"i":68,"y":2027,"m":7,"t":9,"v":{"cash":557200,"broker":3204400,"company":820800,"p2p":82200,"physical":155600,"crypto":1117200},"total":5937400,"loan":133200,"net":5804200,"proj":true,"saved":20000,"growth":38761.89251015708,"state":"plan","low":5541700,"high":5901700},
+  {"i":69,"y":2027,"m":8,"t":10,"v":{"cash":564100,"broker":3231700,"company":837800,"p2p":81200,"physical":152200,"crypto":1126800},"total":5993800,"loan":130600,"net":5863200,"proj":true,"saved":20000,"growth":39038.00128448941,"state":"plan","low":5571300,"high":5972500},
+  {"i":70,"y":2027,"m":9,"t":11,"v":{"cash":571100,"broker":3259100,"company":854800,"p2p":80200,"physical":148800,"crypto":1136500},"total":6050500,"loan":128000,"net":5922500,"proj":true,"saved":20000,"growth":39327.06472692266,"state":"plan","low":5601000,"high":6044000},
+  {"i":71,"y":2027,"m":10,"t":12,"v":{"cash":578000,"broker":3286700,"company":871800,"p2p":79100,"physical":145500,"crypto":1146300},"total":6107400,"loan":125400,"net":5982000,"proj":true,"saved":20000,"growth":39529.64297937509,"state":"plan","low":5630700,"high":6115600},
+  {"i":72,"y":2027,"m":11,"t":13,"v":{"cash":585000,"broker":3314400,"company":888800,"p2p":78100,"physical":142300,"crypto":1156100},"total":6164700,"loan":122800,"net":6041900,"proj":true,"saved":20000,"growth":39846.25257025845,"state":"plan","low":5661000,"high":6188000},
+  {"i":73,"y":2028,"m":0,"t":14,"v":{"cash":592000,"broker":3342300,"company":905800,"p2p":77000,"physical":139200,"crypto":1165900},"total":6222200,"loan":120200,"net":6102000,"proj":true,"saved":20000,"growth":40077.36719810963,"state":"plan","low":5691300,"high":6260800},
+  {"i":74,"y":2028,"m":1,"t":15,"v":{"cash":599000,"broker":3370300,"company":922800,"p2p":75900,"physical":136100,"crypto":1175900},"total":6280000,"loan":117600,"net":6162400,"proj":true,"saved":20000,"growth":40323.41849698033,"state":"plan","low":5721700,"high":6334000},
+  {"i":75,"y":2028,"m":2,"t":16,"v":{"cash":606000,"broker":3398500,"company":939800,"p2p":74900,"physical":133100,"crypto":1185900},"total":6338200,"loan":115000,"net":6223200,"proj":true,"saved":20000,"growth":40684.79678396694,"state":"plan","low":5752400,"high":6408000},
+  {"i":76,"y":2028,"m":3,"t":17,"v":{"cash":733100,"broker":3426800,"company":806800,"p2p":73800,"physical":130200,"crypto":1195900},"total":6366600,"loan":112400,"net":6254200,"proj":true,"saved":20000,"growth":10961.851789298467,"state":"plan","low":5753300,"high":6452400},
+  {"i":77,"y":2028,"m":4,"t":18,"v":{"cash":740300,"broker":3455300,"company":823800,"p2p":72700,"physical":127400,"crypto":1206100},"total":6425600,"loan":109800,"net":6315800,"proj":true,"saved":20000,"growth":41554.8933693124,"state":"plan","low":5784600,"high":6527400},
+  {"i":78,"y":2028,"m":5,"t":19,"v":{"cash":747500,"broker":3483900,"company":840800,"p2p":71600,"physical":124500,"crypto":1216300},"total":6484600,"loan":107200,"net":6377400,"proj":true,"saved":20000,"growth":41666.002446508035,"state":"plan","low":5815900,"high":6602700},
+  {"i":79,"y":2028,"m":6,"t":20,"v":{"cash":754800,"broker":3512700,"company":857800,"p2p":70500,"physical":121800,"crypto":1226500},"total":6544100,"loan":104600,"net":6439500,"proj":true,"saved":20000,"growth":41993.27363166213,"state":"plan","low":5847600,"high":6678900},
+  {"i":80,"y":2028,"m":7,"t":21,"v":{"cash":762100,"broker":3541600,"company":874800,"p2p":69400,"physical":119100,"crypto":1236900},"total":6603900,"loan":102000,"net":6501900,"proj":true,"saved":20000,"growth":42336.90073144063,"state":"plan","low":5879400,"high":6755500},
+  {"i":81,"y":2028,"m":8,"t":22,"v":{"cash":769400,"broker":3570700,"company":891800,"p2p":68300,"physical":116500,"crypto":1247300},"total":6664000,"loan":99400,"net":6564600,"proj":true,"saved":20000,"growth":42697.04036612064,"state":"plan","low":5911500,"high":6832600},
+  {"i":82,"y":2028,"m":9,"t":23,"v":{"cash":776600,"broker":3599900,"company":908800,"p2p":67200,"physical":113900,"crypto":1257700},"total":6724100,"loan":96800,"net":6627300,"proj":true,"saved":20000,"growth":42773.812602545135,"state":"plan","low":5943600,"high":6910200},
+  {"i":83,"y":2028,"m":10,"t":24,"v":{"cash":784000,"broker":3629300,"company":925800,"p2p":66100,"physical":111400,"crypto":1268200},"total":6784800,"loan":94200,"net":6690600,"proj":true,"saved":20000,"growth":43167.301572082564,"state":"plan","low":5976000,"high":6988400}
+];
+const fixture={"events":[{"i":20,"label":"First mining rigs","note":"86 000 kr of hardware entered the asset register"},{"i":33,"label":"Founded company","note":"Demo Konsult AB · 25 000 kr share capital"},{"i":42,"label":"Motorcycle licence","note":"Investment in yourself · cost 23 800 kr, counted as spending, adds 0 to net worth"},{"i":48,"label":"First rig sold","note":"Sold for 41 000 kr · book value 38 000 kr"},{"i":65,"label":"Motorcycle","note":"Planned purchase · 110 000 kr from cash, 95 000 kr enters Physical assets","planned":true}],"flow":{"income":51083.333333333336,"spend":25058.333333333332,"dividend":9200,"saved":26025.000000000004,"rate":0.5094616639477978,"from":"Nov 2025","to":"Oct 2026"},"target":9000000};
+function overview(){
+const classes=[
+  ["cash","Cash & savings","#199e70"],["broker","Brokerage","#3987e5"],
+  ["company","Private companies","#c98500"],["p2p","P2P lending","#d55181"],
+  ["physical","Physical assets","#9085e9"],["crypto","Crypto","#d95926"]
+];
+const current=historyData.at(-1), total=current.net+current.loan;
+const flow=fixture.flow, eventAt=new Map(fixture.events.map(e=>[e.i,e]));
+const formatMoney=n=>number(n)+" kr";
+const dialog=$("dialog");dialog.querySelector(".close").onclick=()=>dialog.close();
+function showDetail(title,rows){
+  dialog.querySelector("h2").textContent=title;
+  dialog.querySelector("dl").innerHTML=rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("");
+  if(!dialog.open)dialog.showModal();
+}
+let years=matchMedia("(max-width:740px)").matches?1:5,projecting=true;
+const horizon=()=>({1:6,3:12,5:24})[years];
+function forecast(){const last=future[horizon()-1];showDetail("Forecast",[
+  ["Horizon",months[last.m]+" "+last.y],["Downside",formatMoney(last.low)],["Baseline",formatMoney(last.net)],["Upside",formatMoney(last.high)]
+])}
+$("#forecast-nav").onclick=forecast;
+if(location.hash==="#forecast")forecast();
+const alloc=$(".allocation-bar"), legend=$(".legend");
+for(const [key,label,color] of classes){
+  const share=current.v[key]/total*100;
+  const segment=document.createElement("i");segment.style.cssText=`flex:${current.v[key]};background:${color}`;
+  alloc.append(segment);
+  const item=document.createElement("button");item.className="legend-item";
+  item.innerHTML=`<i class="chip" style="background:${color}"></i>${label}<span class="share">${share.toFixed(1)}%</span>`;
+  item.onclick=()=>showDetail(label,[["Market value",formatMoney(current.v[key])],["Share of assets",share.toFixed(1)+"%"],...(key==="company"?[["Demo Konsult AB",'<a href="company.html">229 000 kr ↗</a>']]:[])]);
+  legend.append(item);
+}
+const liquid=current.v.cash+current.v.broker+current.v.crypto;
+const figs=[
+  ["Liquid",(liquid/1e6).toFixed(2)+"M","kr",[["Liquid assets",formatMoney(liquid)],["Share of assets",(liquid/total*100).toFixed(1)+"%"]]],
+  ["Savings",(flow.saved/1000).toFixed(1)+"k","kr",[["Monthly average",formatMoney(flow.saved)],["Period",flow.from+" – "+flow.to],["Savings rate",(flow.rate*100).toFixed(1)+"%"]]],
+  ["Runway",(current.v.cash/flow.spend).toFixed(1),"mo",[["Cash & savings",formatMoney(current.v.cash)],["Monthly spending",formatMoney(flow.spend)]]],
+  ["Independence",(current.net/fixture.target*100).toFixed(1),"%",[["Net worth",formatMoney(current.net)],["Target",formatMoney(fixture.target)]]]
+];
+for(const [label,value,unit,rows] of figs){const button=document.createElement("button");button.style.textAlign="left";button.innerHTML=`<span class="eyebrow">${label}${unit==="kr"?'<span class="mobile-unit"> · kr</span>':""}</span><div class="figure-value">${value}<small>${unit}</small></div>`;button.onclick=()=>showDetail(label,rows);$(".figures").append(button)}
+const plot=$(".plot"), svg=plot.querySelector("svg"), tip=$(".tooltip");
+let shown=[], selected=null, layout;
+function hideTip(){tip.hidden=true;selected=null;svg.querySelector(".cursor")?.setAttribute("visibility","hidden")}
+function inspect(i,clientY){
+  const d=shown[i];if(!d)return;
+  selected=i;const {x,slot,w}=layout, cursor=svg.querySelector(".cursor");
+  cursor.setAttribute("x",x(i)-slot/2);cursor.setAttribute("visibility","visible");
+  const tag=d.proj?"Projection":({incomplete:"Incomplete",unknown:"Partial",open:"Open",backfill:"Backfilled",closed:"Closed"})[d.state];
+  const row=(k,v)=>`<p><span>${k}</span><span>${v}</span></p>`;
+  const event=eventAt.get(d.i);
+  tip.innerHTML=`<header>${months[d.m]} ${d.y} · ${tag}</header><strong>${formatMoney(d.net)}</strong>`
+  +classes.map(([key,label])=>row(label,d.gap?.key===key&&d.v[key]===0?"Unknown":number(d.v[key]))).join("")
+  +row("Student loan","−"+number(d.loan))
+  +(d.proj?`<footer>${row("Downside",number(d.low))}${row("Upside",number(d.high))}${row("Saved",number(d.saved))}${row("Growth",number(d.growth))}</footer>`:"")
+  +(event?`<footer>◇ ${event.label}</footer>`:"")+(d.gap?`<footer>${d.gap.who} · ${d.gap.why}</footer>`:"");
+  tip.hidden=false;const box=plot.getBoundingClientRect(),anchor=box.left+x(i);
+  const left=anchor>innerWidth/2?anchor-tip.offsetWidth-15:anchor+15;
+  tip.style.left=Math.max(8,Math.min(left,innerWidth-tip.offsetWidth-8))+"px";
+  tip.style.top=Math.max(8,Math.min((clientY??box.top+40)-36,innerHeight-tip.offsetHeight-8))+"px";
+}
+function render(){
+  hideTip();document.querySelectorAll("[data-years]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.years===years)));
+  $("#projection").setAttribute("aria-pressed",String(projecting));
+  const past=historyData.slice(-years*12);shown=past.concat(projecting?future.slice(0,horizon()):[]);
+  const w=plot.clientWidth,h=plot.clientHeight,small=w<650,l=small?23:40,r=small?4:10,base=h-40,top=25;
+  const highest=Math.max(...shown.map(d=>Math.max(d.net+d.loan,d.high||0))),scaleMax=Math.ceil(highest/500000)*500000;
+  const y=v=>base-v/scaleMax*(base-top),slot=(w-l-r)/shown.length,bw=Math.min(24,slot*.72),x=i=>l+(i+.5)*slot;
+  layout={x,slot,w};svg.setAttribute("viewBox",`0 0 ${w} ${h}`);svg.replaceChildren();
+  const line=(x1,y1,x2,y2,stroke,extra={})=>mark(svg,"line",{x1,y1,x2,y2,stroke,"stroke-width":1,...extra});
+  const label=(px,py,s,cls,anchor="start")=>mark(svg,"text",{x:px,y:py,class:cls||"","text-anchor":anchor},s);
+  for(let v=0;v<=scaleMax;v+=2e6){line(l,y(v)+.5,w-r,y(v)+.5,v?"#30302e":"#575751");label(l-7,y(v)+4,v?(v/1e6)+"M":"0","","end")}
+  mark(svg,"rect",{class:"cursor",y:top-12,width:slot,height:base-top+23,fill:"#ffffff","fill-opacity":.075,visibility:"hidden"});
+  const defs=mark(svg,"defs",{}),hatch=mark(defs,"pattern",{id:"missing",width:4,height:4,patternUnits:"userSpaceOnUse"});mark(hatch,"path",{d:"M-1,1 L1,-1 M0,4 L4,0 M3,5 L5,3",stroke:"#d3d3ca","stroke-width":1});
+  shown.forEach((d,i)=>{
+    const cx=x(i),left=cx-bw/2,assets=d.net+d.loan,parts=classes.filter(([key])=>d.v[key]>0);
+    const available=base-y(assets)-(parts.length-1)*2;
+    let bottom=base;
+    parts.forEach(([key,,color],j)=>{
+      const height=available*d.v[key]/assets,yt=bottom-height,fill=d.proj?`color-mix(in srgb,${color} 41%,#141414)`:color;
+      if(j===parts.length-1)topBar(svg,left,yt,bw,height,fill);else mark(svg,"rect",{x:left,y:yt,width:bw,height,fill});
+      bottom=yt-2;
+    });
+    if(d.gap)mark(svg,"rect",{x:left,y:y(assets)-4,width:bw,height:4,fill:"url(#missing)"});
+    mark(svg,"rect",{x:left,y:base+1.5,width:bw,height:Math.max(1,y(-d.loan)-base-1.5),rx:1,fill:d.proj?"#343432":"#52524e"});
+    line(left,y(d.net),left+bw,y(d.net),d.proj?"#b5b5aa":"#e2e0d8",{"stroke-width":1.15});
+    if(eventAt.has(d.i)){const my=y(assets)-14;line(cx,my+4,cx,my+10,"#95958e");mark(svg,"rect",{x:cx-2.5,y:my-2.5,width:5,height:5,rx:.65,transform:`rotate(45 ${cx} ${my})`,fill:d.proj?"#111":"#c0c0b8",stroke:"#c0c0b8"})}
+  });
+  if(projecting){
+    const idx=past.length-1,seq=shown.slice(idx),points=k=>seq.map((d,j)=>[x(idx+j),y(d[k]??d.net)]);
+    const hi=points("high"),lo=points("low");
+    mark(svg,"polygon",{points:hi.concat(lo.slice().reverse()).map(p=>p.join(",")).join(" "),fill:"#dddeda","fill-opacity":.105});
+    for(const p of [hi,lo])mark(svg,"polyline",{points:p.map(p=>p.join(",")).join(" "),stroke:"#a7a79f","stroke-width":.85,fill:"none"});
+    const tx=x(idx)+slot/2;line(tx,19,tx,base+10,"#96968c");label(tx+5,14,"Today","today");
+  }
+  let prev=-100;
+  shown.forEach((d,i)=>{
+    const short=years===1,eligible=short?(i===0||d.m%3===0):d.m===0;
+    if(!eligible)return;
+    const text=short?(d.m===0?"Jan ’"+String(d.y).slice(2):months[d.m]+(i===0?" ’"+String(d.y).slice(2):"")):String(d.y);
+    const lx=Math.max(l+11,Math.min(w-r-14,x(i)));
+    if(lx-prev>(small?39:55)){label(lx,h-4,text,"","middle");prev=lx}
+  });
+  shown.forEach((d,i)=>{const hit=mark(svg,"rect",{x:x(i)-slot/2,y:0,width:slot,height:h,fill:"transparent","data-month":`${d.y}-${String(d.m+1).padStart(2,"0")}`});hit.onpointermove=e=>{if(e.pointerType!=="touch")inspect(i,e.clientY)};hit.onclick=e=>inspect(i,e.clientY)});
+}
+plot.onpointerleave=e=>{if(e.pointerType!=="touch")hideTip()};
+plot.onkeydown=e=>{if(e.key==="Escape"){hideTip();return}if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;e.preventDefault();const i=selected??shown.indexOf(current);inspect(e.key==="Home"?0:e.key==="End"?shown.length-1:Math.max(0,Math.min(shown.length-1,i+(e.key==="ArrowLeft"?-1:1))))};plot.onblur=hideTip;
+document.addEventListener("pointerdown",e=>{if(!plot.contains(e.target))hideTip()});
+for(const btn of document.querySelectorAll("[data-years]"))btn.onclick=()=>{years=+btn.dataset.years;render()};
+$("#projection").onclick=()=>{projecting=!projecting;render()};
+new ResizeObserver(render).observe(plot);render();
+}
+overview();
+</script></body></html>
