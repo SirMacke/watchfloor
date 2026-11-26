@@ -41,6 +41,15 @@ Any agent must be able to pick up at any moment:
 - `research/` — dated research reports with source URLs.
 - `design/` — design concepts and mockups (synthetic data only).
 
+## Delegation (owner preference, 2026-11-26)
+
+- Split work into parallel subagents where pieces are independent.
+- Prefer Codex subagents (gpt-6.2-sol, gpt-6.2-astra) to save the owner's
+  Claude usage. Use Claude Fable only where design quality matters most, and
+  sparingly.
+- Every subagent brief points at this file and `STATUS.md` and names the exact
+  files it may write. The orchestrating agent commits.
+
 ## Working conventions
 
 - Phase gates: research → plan → owner approval → build. Do not start building

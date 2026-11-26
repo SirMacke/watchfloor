@@ -80,3 +80,37 @@ version, large migrations), not on a calendar.
 
 Both repos are created as private on GitHub once the name is decided; the app
 repo goes public at M6 after scans.
+
+## D-0013 — Name "Watchfloor"; subdomains wf and watchfloor (2026-11-26)
+
+Owner chose Watchfloor over 17 checked alternatives (research/2026-11-26-naming.md):
+no notable GitHub, npm or product conflict. The owner's instance gets a short
+subdomain (wf) and a descriptive one (watchfloor). A trademark register check
+is still due before any logo work. Supersedes the "provisional" note in D-0003.
+
+## D-0014 — English UI only (2026-11-26)
+
+No Swedish translation. Features stay Swedish-first (SIE, PSD2 banks, ISK/KF,
+Skatteverket rules) on a country-neutral core. Text is still kept in one place
+so a translation could be added later by someone else.
+
+## D-0015 — Wealth-first with a light cash-flow layer (2026-11-26)
+
+Accepted as recommended, on a trial basis: income, a few spending categories,
+savings rate, feeding projections. No budgets.
+
+## D-0016 — Own-company money: salary is income; dividends and contribution repayments are not (2026-11-26)
+
+The owner draws salary only for now. Salary from an own company counts as
+income. Dividends are excluded from the savings rate by default. Repayment of a
+conditional shareholder contribution (villkorat aktieägartillskott) is a return
+of capital: it moves value from company equity to personal cash, leaves net
+worth unchanged, is not income, and is modelled as a planned event in
+projections (with the repayment right shown on the company page).
+
+## D-0017 — Design: darker, calmer, less text; owner picks from variants (2026-11-26)
+
+Revision 2 still felt busy (too much small text) and too blue. Next: three
+distinct style variants on neutral near-black with a fading dot-grid background,
+fewer and larger elements, details moved into tooltips and drill-downs. The
+owner picks one. Hard rule: the UI must not be confusing or complex.

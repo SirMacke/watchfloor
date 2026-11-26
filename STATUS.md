@@ -18,14 +18,22 @@ projections and life milestones (`00-PLAN.md` §15) and design revision 2
   build with `node design/build.mjs`).
 - `00-PLAN.md` v3.
 
+Decided since: name Watchfloor (D-0013), English only (D-0014), wealth-first
+with cash-flow layer (D-0015), own-company money rules (D-0016), darker/calmer
+design picked from variants (D-0017).
+
+## In flight (2026-11-26)
+
+Three style variants, darker and calmer, for the owner to pick from, each in
+`design/variants/<name>/` with screenshots: A "Monolith" (Fable), B "Ops wall"
+(Codex Sol), C "Instrument" (Codex Astra).
+
 ## Open decisions (owner)
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D3 | Name and subdomains | Keep **Watchfloor** (no notable GitHub/npm/product conflict). Short `wf` plus descriptive `watchfloor` subdomain. Trademark register check before logo work |
-| D13 | Country focus | Swedish-first features on a country-neutral core; English UI with Swedish translation from the start |
-| D14 | Wealth vs whole personal finance | Wealth-first with a light cash-flow layer (income, ~6 spending categories, savings rate) feeding projections; no budgets |
-| D15 | Design revision 2 defaults: (a) 5 nav destinations, (b) projection on by default, 24 months at 5Y, (c) own-company dividends excluded from savings rate by default, (d) projected columns in muted class hues, (e) milestone labels shown in the lane | Yes to all |
+| D15 | Design variant (A, B, C, or a mix) | After screenshots |
+| D16 | Replace the "investments in yourself" ledger with milestone flags plus spending tags (plan §15.5) | Yes |
 
 ## Next
 

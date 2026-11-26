@@ -428,13 +428,30 @@ levels.
   (no probabilities until a calibrated model exists). Real/nominal toggle. Each
   run pins its close, flow window, exclusions and assumption versions.
 
-### 15.5 Life milestones and investments in yourself
+### 15.5 Life milestones and spending tags
 
-Dated milestones (e.g. a motorcycle licence, founding a company, first sale)
-shown as flags on the chart's time axis. Linked payments appear in an optional
-"investments in yourself" list at cost; they stay in spending and add zero to
-net worth. A scenario may attach a dated effect (pay increase, avoided cost)
-compared against zero benefit.
+Proposal after owner feedback (the separate "investments in yourself" ledger
+felt gimmicky; pending D16 in `STATUS.md`):
+
+- **Milestones:** dated flags on the chart's time axis (e.g. a motorcycle
+  licence, founding a company, first sale), toggleable, no effect on numbers.
+- **Spending tags:** any movement can carry free tags ("motorcycle", "holiday
+  2025", "car licence"). A tag shows its total cost over time and can be
+  toggled on the cash-flow chart as a highlighted part of spending. A milestone
+  can link to a tag, so the flag's tooltip shows what it cost. This is general
+  (holidays, renovations, hobbies) rather than a special asset type, and adds
+  zero to net worth.
+- A scenario may attach a dated effect (pay increase, avoided cost) to a
+  milestone, compared against zero benefit (M5).
+
+### 15.7 Conditional shareholder contributions
+
+A conditional contribution (villkorat aktieägartillskott) is recorded on the
+company with its repayment right. Repayment moves value from company equity to
+personal cash: net worth unchanged, not income, no dividend tax (D-0016). The
+company page shows outstanding repayable contributions; projections can
+schedule a repayment as a dated event, subject to the company's distributable
+equity and liquidity.
 
 ### 15.6 Milestone changes
 
