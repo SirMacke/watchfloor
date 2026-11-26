@@ -1,41 +1,44 @@
 # Status
 
-**Phase:** Plan review (2026-11-26). Research and design concept done; plan v2
-drafted and adversarially reviewed. No code yet. Build (M0) starts only after
-the owner approves `00-PLAN.md` and answers the open decisions below.
+**Phase:** Plan v3 (2026-11-26). Plan v2 approved (D-0004) with scope additions
+requested: projections from income and spending, drill-down pages (holdings
+inside an account, company balance sheet and P&L), a cash-flow layer, life
+milestones. These are being researched and designed, then folded into
+`00-PLAN.md` v3. No code yet; M0 starts after v3 and the name decision.
 
 ## Done
 
-- Repo skeleton, agent rules (`AGENTS.md`), decision log (`02-DECISIONS.md`).
+- Repo skeleton, agent rules (`AGENTS.md`), decision log (`02-DECISIONS.md`,
+  D-0001 to D-0012).
 - Private companion repo `watchfloor-private` (local only): owner data inventory
   and backfill/connector map.
 - Research (`research/`): prior art, data sources, architecture and security,
   planning domain, plan review.
-- Design concept "Grid operator" with mockup and renders (`design/`).
-- `00-PLAN.md` v2: resolves all 13 review findings (§14).
+- Design concept "Grid operator" v1 with mockup and renders (`design/`).
+- `00-PLAN.md` v2 approved.
+
+## In flight (2026-11-26)
+
+| Topic | Output |
+|---|---|
+| Name and subdomain candidates, GitHub/npm conflict check | `research/2026-11-26-naming.md` |
+| Company books export: Accounted/gnubok API, SIE4 generic path, statement presentation | `research/2026-11-26-company-books.md` + private instance notes |
+| Income, spending and projections; life milestones | `research/2026-11-26-cashflow-projections.md` |
+| Design revision 2: calmer Overview, projections on the chart, milestones, account/company/cash-flow/planning mockups | `design/` |
 
 ## Open decisions (owner)
 
-Answers go into `02-DECISIONS.md` as new `D-NNNN` entries.
-
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | Approve plan v2 (stack Nuxt 4 + Postgres + Drizzle + ECharts + pg-boss; milestones M0–M6) | Yes |
-| D2 | Design direction "Grid operator" and the six asset classes as drawn | Yes; split brokerage only on the Accounts page |
-| D3 | Name: keep "Watchfloor"? Public hostname for the owner's instance | Keep; hostname chosen in the private repo |
-| D4 | License | AGPL-3.0 (as Ghostfolio, Rotki, Firefly III) |
-| D5 | History start month | Jan 2021 for the owner instance |
-| D6 | Company value on the Overview | Book equity × ownership, labelled; other bases as separate figures |
-| D7 | Unofficial/scraping access (e.g. broker libraries, browser collectors) | Not before v1; CSV and manual first, opt-in later |
-| D8 | GitHub: create both repos as **private** now for backup, publish the app repo only at M6 after scans | Yes |
-| D9 | Month-end timezone and default freshness limits (Europe/Stockholm; 45 d cash, 7 d listed) | Yes |
-| D10 | Recovery targets for the owner instance (nightly backup, restore drill each quarter) | Yes |
+| D3 | Product name and subdomain(s) | Pending naming research |
+| D13 | Country focus | Swedish-first features (SIE, BankID/PSD2 banks, ISK/KF, Skatteverket rules) on a country-neutral core; English UI with Swedish translation from the start |
+| D14 | Wealth vs whole personal finance | Wealth-first with a cash-flow layer (income, spending by a few categories, savings rate) that feeds projections; no envelope budgeting. Confirm after research |
 
 ## Next
 
-1. Owner answers D1–D10.
-2. Design follow-ups (plan §7) and M0 task breakdown into parallel agent tasks.
-3. M0 build. Owner-side prep in the private repo's "Owner actions" list.
+1. Fold research and design revision 2 into `00-PLAN.md` v3.
+2. Owner decides D3, D13, D14; create private GitHub repos (D-0012).
+3. M0 task breakdown and build.
 
 ## Hosting target (generic)
 
