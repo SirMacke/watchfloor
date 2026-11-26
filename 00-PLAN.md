@@ -205,8 +205,32 @@ revision).
 
 ## 7. Design
 
-Concept, alternatives and mockups: `design/concept.md`, `design/mockup-*.html`.
-Summary of the recommended direction is added when the design pass lands.
+Concept, alternatives and mockups: `design/concept.md`, `design/mockup-overview.html`
+(flags `#wall`, `#privacy`, `#light`, `#table`), renders in `design/screenshots/`.
+
+**Recommended direction: "Grid operator".** A power-grid and process-control room
+look: blue-black room, flat hairline panels, monochrome chrome, colour used only
+for six validated asset-class hues and reserved status colours. Every
+control-room cue must carry information (status lamps, clock, "as of" stamps);
+scanlines, glows and HUD brackets are rejected as kitsch. IBM Plex Sans, one
+hero number. Rejected: "Phosphor console" (mono green, cannot separate six
+classes); "Daylight report" kept only as the light theme.
+
+**Main floor:** net-worth hero figure with change vs last close, 12 months and
+since start; 60 monthly columns stacked by class (cash, brokerage, companies,
+P2P, physical, crypto) with a month-status track (backfilled, closed, open);
+left column of figures (liquid/illiquid, this month's contributions vs market,
+cash runway, FI progress); right column data-health board (share of value
+within freshness target, one line per source with "Log in"/"Import" actions);
+lower row of allocation, movers, monthly close action queue; reference strip of
+FX and indices. **Wall mode** is a mode of the Overview scaled from one root
+size for TVs; **privacy mode** masks amounts at the server (not CSS blur) and
+indexes the chart to 100; a **demo dataset** produces README screenshots.
+
+**Design follow-ups from plan v2** (before M1 UI work): add *unknown* and
+*incomplete* states to the month-status track and suppress comparisons against
+incomplete months; draw liabilities below the baseline with a net-worth tick;
+show months-changed-since-revision markers.
 
 Fixed requirements regardless of direction: hero monthly net-worth column chart
 spanning full history with liabilities below the baseline; big KPI numbers

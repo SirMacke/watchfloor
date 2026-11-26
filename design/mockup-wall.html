@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Watchfloor — Wall mode (design mockup, synthetic data)</title>
+<!--
+  Wall / kiosk mode is the Overview screen in another mode, not a second page, so this file
+  only forwards to it. One source of truth: mockup-overview.html#wall
+  Extra flags pass through, e.g. mockup-wall.html#privacy -> mockup-overview.html#wall,privacy
+-->
+<meta http-equiv="refresh" content="1; url=mockup-overview.html#wall">
+<style>body{margin:0;background:#070a0e;color:#a3b1c2;font:14px/1.5 system-ui,sans-serif;display:grid;place-items:center;height:100vh}a{color:#e8eef4}</style>
+</head>
+<body>
+<p>Opening wall mode… <a href="mockup-overview.html#wall">mockup-overview.html#wall</a></p>
+<script>
+  var extra = location.hash.replace(/^#/, "");
+  location.replace("mockup-overview.html#wall" + (extra ? "," + extra : ""));
+</script>
+</body>
+</html>

@@ -1,36 +1,43 @@
 # Status
 
-**Phase:** Research (started 2026-11-26). No code yet. Build starts only after the
-owner approves `00-PLAN.md`.
+**Phase:** Plan review (2026-11-26). Research and design concept done; plan v2
+drafted and adversarially reviewed. No code yet. Build (M0) starts only after
+the owner approves `00-PLAN.md` and answers the open decisions below.
 
 ## Done
 
 - Repo skeleton, agent rules (`AGENTS.md`), decision log (`02-DECISIONS.md`).
-- Private companion repo `watchfloor-private` created (local only).
-- Draft plan reviewed against the research and backfill evidence. See `research/2026-11-26-plan-review.md`.
+- Private companion repo `watchfloor-private` (local only): owner data inventory
+  and backfill/connector map.
+- Research (`research/`): prior art, data sources, architecture and security,
+  planning domain, plan review.
+- Design concept "Grid operator" with mockup and renders (`design/`).
+- `00-PLAN.md` v2: resolves all 13 review findings (§14).
 
-## In flight (2026-11-26)
+## Open decisions (owner)
 
-Research reports land in `research/` (public-safe) or
-`watchfloor-private/research/` (anything about the owner's real data):
+Answers go into `02-DECISIONS.md` as new `D-NNNN` entries.
 
-| Topic | Output |
-|---|---|
-| Existing open-source and commercial wealth trackers: features, data models, gaps | `research/2026-11-26-prior-art.md` |
-| Data sources and APIs per institution type, open banking in Sweden | `research/2026-11-26-data-sources.md` |
-| Tech stack, architecture, connector design, security model | `research/2026-11-26-architecture-security.md` |
-| Planning and forecasting features, Swedish tax and account types | `research/2026-11-26-planning-domain.md` |
-| Control-room design concept and dashboard mockup (synthetic data) | `design/` |
-| Owner's existing data (old sheet, mining-rig records, company books) | `watchfloor-private/research/2026-11-26-data-inventory.md` |
+| # | Decision | Recommendation |
+|---|---|---|
+| D1 | Approve plan v2 (stack Nuxt 4 + Postgres + Drizzle + ECharts + pg-boss; milestones M0–M6) | Yes |
+| D2 | Design direction "Grid operator" and the six asset classes as drawn | Yes; split brokerage only on the Accounts page |
+| D3 | Name: keep "Watchfloor"? Public hostname for the owner's instance | Keep; hostname chosen in the private repo |
+| D4 | License | AGPL-3.0 (as Ghostfolio, Rotki, Firefly III) |
+| D5 | History start month | Jan 2021 for the owner instance |
+| D6 | Company value on the Overview | Book equity × ownership, labelled; other bases as separate figures |
+| D7 | Unofficial/scraping access (e.g. broker libraries, browser collectors) | Not before v1; CSV and manual first, opt-in later |
+| D8 | GitHub: create both repos as **private** now for backup, publish the app repo only at M6 after scans | Yes |
+| D9 | Month-end timezone and default freshness limits (Europe/Stockholm; 45 d cash, 7 d listed) | Yes |
+| D10 | Recovery targets for the owner instance (nightly backup, restore drill each quarter) | Yes |
 
 ## Next
 
-1. Consolidate research into `00-PLAN.md` (technical + design plan).
-2. Owner reviews and decides open questions.
-3. Then: build phase plan, and later the homelab deploy (new stack in the
-   homelab repo, Cloudflare Zero Trust hostname under the owner's domain).
+1. Owner answers D1–D10.
+2. Design follow-ups (plan §7) and M0 task breakdown into parallel agent tasks.
+3. M0 build. Owner-side prep in the private repo's "Owner actions" list.
 
 ## Hosting target (generic)
 
-Docker Compose on a home NAS, behind a Cloudflare Tunnel with Cloudflare Access.
-The owner's specific deployment is documented in the homelab repo, not here.
+Docker Compose on a home server, behind a Cloudflare Tunnel with Cloudflare
+Access. The owner's deployment is documented in the owner's infrastructure repo.
