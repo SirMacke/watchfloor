@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchfloor — Company detail · variant A "Monolith" (design mockup, synthetic data)</title>
+<!--@generated-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/*@shared.css*/
+
+/* ── Detail page: same hero, left-aligned, then two charts and one table ─── */
+:root { --dot-x: 22%; --dot-y: 21%; --dot-rx: 52%; --dot-ry: 44%; }   /* the grid sits behind the hero and is gone by the charts */
+.detail { padding-bottom: 72px; }
+.dhero { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; padding: 26px 0 0; }
+.back { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-3); transition: color 0.12s; }
+.back:hover { color: var(--ink); }
+.back svg { width: 12px; height: 12px; }
+.dhero h1 { margin: 22px 0 0; font-size: 13px; font-weight: 400; color: var(--ink-3); }
+.dhero h1 b { font-weight: 500; color: var(--ink); margin-right: 10px; font-size: 15px; }
+.dhero .num { margin-top: 12px; font-size: clamp(3.25rem, 6.4vw, 5.75rem); }
+.dhero .stats { padding-bottom: 8px; gap: 64px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 72px; margin-top: 64px; }
+.sec-h { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 28px; margin-bottom: 8px; }
+.sec-h h2 { margin: 0; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.two .plot { height: 300px; }
+.plot text.bv { font: 500 13px var(--sans); fill: var(--ink); }
+.plot text.bn { font: 400 12px var(--sans); fill: var(--ink-3); }
+.b-level { fill: var(--c-company); } .b-in { fill: var(--c-flow); } .b-out { fill: var(--c-liab); }
+.b-zero { fill: none; stroke: var(--ink-3); stroke-width: 1; }
+.conn { stroke: rgba(255, 255, 255, 0.17); stroke-width: 1; }
+.bar-g { transition: opacity 0.12s; } .has-active .bar-g:not(.is-active) { opacity: 0.36; }
+
+.books { margin-top: 64px; }
+.books .sec-h { margin-bottom: 4px; }
+.sheet-wrap { overflow-x: auto; }
+table.st { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.st th, table.st td { padding: 12px 0 12px 16px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+table.st th { font: 400 11px var(--mono); color: var(--ink-3); padding-bottom: 10px; }
+table.st th:first-child, table.st td:first-child { text-align: left; padding-left: 0; min-width: 12rem; color: var(--ink); font-variant-numeric: normal; }
+table.st .now { color: var(--ink); }
+table.st tr.grp { cursor: pointer; }
+table.st tr.grp:hover td { background: rgba(255, 255, 255, 0.03); }
+table.st tr.tot td { color: var(--ink); font-weight: 500; }
+table.st tr.kid td { padding-top: 9px; padding-bottom: 9px; font-size: 12.5px; color: var(--ink-3); }
+table.st tr.kid td:first-child { padding-left: 22px; color: var(--ink-2); }
+table.st tr.kid .no { font: 400 11px var(--mono); color: var(--ink-3); margin-right: 10px; }
+table.st tr.gap td { padding-top: 30px; }
+.chev { display: inline-block; width: 22px; color: var(--ink-3); }
+.chev svg { width: 10px; height: 10px; transition: transform 0.15s; vertical-align: -0.02em; }
+tr.open .chev svg { transform: rotate(90deg); }
+.nochev { display: inline-block; width: 22px; }
+
+@media (max-width: 980px) { .dhero { flex-direction: column; align-items: flex-start; } .two { grid-template-columns: minmax(0, 1fr); gap: 48px; } }
+@media (max-width: 700px) {
+  .dhero .stats { width: 100%; } .dhero .num { font-size: 3.5rem; }
+  .two { margin-top: 40px; } .two .plot { height: 260px; } .books { margin-top: 40px; }
+  table.st th:first-child, table.st td:first-child { min-width: 9.5rem; position: sticky; left: 0; background: var(--bg); }
+}
+</style>
+</head>
+<body>
+<div class="dots" aria-hidden="true"></div>
+<div class="app">
+  <header class="bar">
+    <a class="brand" href="overview.html"><i></i>Watchfloor<span>demo</span></a>
+    <nav aria-label="Main">
+      <a href="overview.html">Overview</a><a href="company.html" aria-current="page">Accounts</a><a href="#">Cash flow</a><a href="#">Plan</a><a href="#">Data</a>
+    </nav>
+    <div class="bar-r"><a class="pill" href="overview.html#details"><i></i>1 login needed</a></div>
+  </header>
+
+  <main class="detail">
+    <section class="dhero" aria-label="Demo Konsult AB">
+      <div>
+        <a class="back" href="overview.html"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5L4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Accounts</a>
+        <h1><b>Demo Konsult AB</b>Book equity</h1>
+        <div class="num"><span id="eq"></span><small>kr</small></div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <div class="two">
+      <section aria-labelledby="brT">
+        <div class="sec-h"><h2 id="brT">Equity bridge</h2>
+          <div class="seg" id="segBridge" role="group" aria-label="Period"><button data-b="year">2026</button><button data-b="life">All</button></div>
+        </div>
+        <div class="plot" id="bridge" role="img" aria-label="Equity bridge: opening equity, owner contributions, result and dividends add up to today's equity."><svg aria-hidden="true"></svg><div class="tip" role="status"></div></div>
+      </section>
+      <section aria-labelledby="plT">
+        <div class="sec-h"><h2 id="plT">Profit &amp; loss</h2>
+          <div class="legend"><span><i style="background:var(--c-company)"></i>Revenue</span><span><i style="background:var(--c-liab)"></i>Costs</span><span><i class="ln"></i>Result</span></div>
+        </div>
+        <div class="plot" id="pl" tabindex="0" role="application" aria-label="Revenue above the baseline, costs below it, result as a marker, by month. Left and right arrow keys step through months."><svg aria-hidden="true"></svg><div class="tip" role="status"></div></div>
+      </section>
+    </div>
+
+    <section class="books" aria-label="Statements by month">
+      <div class="sec-h">
+        <div class="seg" id="segBook" role="group" aria-label="Statement"><button data-s="bs">Balance sheet</button><button data-s="pl">Profit &amp; loss</button></div>
+        <span class="mut" style="font-size:12px">kr · 2026</span>
+      </div>
+      <div class="sheet-wrap"><table class="st" id="tbl"></table></div>
+    </section>
+  </main>
+</div>
+
+<script>
+/*@data.js*/
+/*@shared.js*/
+
+/* ═══ Company detail: Demo Konsult AB (invented books, FY 2026) ════════════
+   Same derivation as design/src/company.html. Index 0 is the opening balance on 1 January,
+   1–11 are January–November month-ends; the statements reconcile by construction. */
+const LAB = ["Open", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+const REV   = [36100, 38400, 41900, 45200, 60800, 58100, 66300, 23700, 57400, 71900, 78300, 68000];
+const COST  = [0, 47300, 46100, 48400, 48900, 47200, 51800, 30600, 45300, 47900, 49200, 46300];
+const LIAB  = [41200, 44300, 42800, 46100, 51700, 49600, 54900, 38200, 48700, 55800, 57900, 53600];
+const FIXED = [30000, 28000, 26000, 60000, 58000, 56000, 54000, 52000, 50000, 48000, 46000, 44000];
+const SAVE  = [0, 0, 0, 0, 0, 0, 50000, 50000, 50000, 50000, 100000, 100000];
+const SHARE_CAPITAL = 25000, ACC_LOSS = -67000;
+const CONTRIB = LAB.map((_, m) => m >= 3 ? 170000 : 100000);
+const r100 = (x) => Math.round(x / 100) * 100;
+const B = LAB.map((_, m) => {
+  const result = m === 0 ? 0 : REV[m] - COST[m];
+  const personnel = r100(COST[m] * 0.62), depr = m === 0 ? 0 : 2000, external = COST[m] - personnel - depr;
+  return { m, rev: REV[m], cost: COST[m], result, personnel, depr, external };
+});
+B.forEach((b, m) => {
+  b.ytd = m === 0 ? 0 : B[m - 1].ytd + b.result;
+  b.equity = SHARE_CAPITAL + CONTRIB[m] + ACC_LOSS + b.ytd;
+  b.liab = LIAB[m]; b.ap = r100(b.liab * 0.35); b.tax = r100(b.liab * 0.38); b.accr = b.liab - b.ap - b.tax;
+  b.assets = b.equity + b.liab; b.fixed = FIXED[m]; b.ar = r100(REV[m] * 0.7); b.orec = 6200;
+  b.cash = b.assets - b.fixed - b.ar - b.orec; b.save = SAVE[m]; b.bank = b.cash - b.save;
+});
+const NOWB = B[11], OPEN = B[0];
+if (NOWB.equity !== KONSULT_EQUITY) console.error("company books do not match the Overview", NOWB.equity);
+const CS = { bridge: "year", book: "bs", open: new Set() };
+for (const [k, v] of hashFlags()) { if (k === "bridge" && v === "life") CS.bridge = "life"; else if (k === "book" && v === "pl") CS.book = "pl"; else if (k === "open") CS.open.add(v); }
+const amt = (n) => (n < 0 ? MINUS : "") + group(n);
+
+function renderHero() {
+  $("#eq").textContent = group(NOWB.equity);
+  const host = $("#stats"); host.replaceChildren();
+  const stat = (label, value, sub, n) => { const s = el("div", "stat", null, host); el("div", "l", label, s); const v = el("div", "v", null, s); if (n != null) arrowEl(n, v); v.append(value); if (sub) el("small", "", sub, v); };
+  stat("Result 2026", signed(NOWB.ytd), null, NOWB.ytd);
+  stat("Cash", group(NOWB.cash));
+  stat("Of net worth", share(NOWB.equity / LATEST.net));
+}
+
+/* Equity bridge as a waterfall: levels in the company colour, flows neutral, every term labelled. */
+function renderBridge() {
+  const host = $("#bridge"), svg = host.querySelector("svg"), tip = host.querySelector(".tip"), W = host.clientWidth, H = host.clientHeight;
+  if (!W || !H) return;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren(); svg.classList.remove("has-active"); tip.classList.remove("on");
+  const steps = CS.bridge === "year"
+    ? [["Opening", OPEN.equity, "level"], ["Owner in", 70000, "flow"], ["Result", NOWB.ytd, "flow"], ["Dividends", 0, "flow"], ["Now", NOWB.equity, "level"]]
+    : [["Capital", SHARE_CAPITAL, "flow"], ["Owner in", 170000, "flow"], ["Losses", ACC_LOSS, "flow"], ["Result", NOWB.ytd, "flow"], ["Dividends", 0, "flow"], ["Now", NOWB.equity, "level"]];
+  const n = steps.length, mt = 30, mb = 30, ph = H - mt - mb, slot = W / n, bw = 24;
+  let run = 0, peak = 0;
+  const geo = steps.map(([name, v, kind]) => { const from = kind === "level" ? 0 : run, to = kind === "level" ? v : run + v; run = to; peak = Math.max(peak, from, to); return { name, v, kind, from, to }; });
+  const Y = (v) => mt + ph - v / peak * ph, y0 = Math.round(Y(0)) + 0.5;
+  sv("line", { class: "axis", x1: 0, x2: W, y1: y0, y2: y0 }, svg);
+  const groups = [];
+  geo.forEach((g, i) => {
+    const x = slot * i + (slot - bw) / 2, y1 = Y(Math.max(g.from, g.to)), y2 = Y(Math.min(g.from, g.to)), h = Math.max(y2 - y1, 0);
+    if (i > 0) { const cy = Math.round(Y(g.kind === "level" ? g.to : g.from)) + 0.5; sv("line", { class: "conn", x1: x - (slot - bw) + 3, x2: x - 3, y1: cy, y2: cy }, svg); }
+    const gg = sv("g", { class: "bar-g" }, svg); groups.push(gg);
+    if (g.v === 0) sv("rect", { class: "b-zero", x: x + 0.5, y: Y(g.from) - 1.5, width: bw - 1, height: 3, rx: 1.5 }, gg);
+    else {
+      const r = Math.min(4, h / 2), up = g.kind === "level" || g.v > 0;                // rounded at the data end, square where it starts
+      const d = up ? `M${x} ${y2}V${y1 + r}Q${x} ${y1} ${x + r} ${y1}H${x + bw - r}Q${x + bw} ${y1} ${x + bw} ${y1 + r}V${y2}Z`
+                   : `M${x} ${y1}V${y2 - r}Q${x} ${y2} ${x + r} ${y2}H${x + bw - r}Q${x + bw} ${y2} ${x + bw} ${y2 - r}V${y1}Z`;
+      sv("path", { class: "b-" + (g.kind === "level" ? "level" : g.v < 0 ? "out" : "in"), d }, gg);
+    }
+    const text = g.kind === "level" ? group(g.v) : g.v === 0 ? "0" : signed(g.v);
+    sv("text", { class: "bv", x: x + bw / 2, y: y1 - 9, "text-anchor": "middle" }, gg).textContent = text;
+    sv("text", { class: "bn", x: x + bw / 2, y: H - 8, "text-anchor": "middle" }, gg).textContent = g.name;
+    const hit = sv("rect", { class: "hit", x: slot * i, y: 0, width: slot, height: H }, svg);
+    const show = (e) => {
+      groups.forEach((o, j) => o.classList.toggle("is-active", j === i)); svg.classList.add("has-active");
+      tip.replaceChildren(); tipHead(tip, g.name, g.kind === "level" ? "Level" : "Change"); tipValue(tip, text, "kr");
+      if (g.kind !== "level") tipRow(tip, "var(--c-company)", "Equity after", group(g.to));
+      placeTip(host, tip, x + bw / 2, bw / 2 + 14, e.clientY - host.getBoundingClientRect().top);
+    };
+    hit.addEventListener("pointerenter", show); hit.addEventListener("pointermove", show);
+  });
+  if (!host._wired) { host._wired = true; host.addEventListener("pointerleave", () => { host.querySelector("svg").classList.remove("has-active"); host.querySelector(".tip").classList.remove("on"); }); }
+}
+
+function renderPL(animate) {
+  const months = B.slice(1), phone = isPhone();
+  colChart($("#pl"), {
+    data: months.map(b => ({ src: b, up: [["company", b.rev]], down: [["liab", b.cost]], tick: b.result, part: b.m === 11, minor: LAB[b.m] })),
+    minor: true, maxBar: 22, padL: phone ? 30 : 40, padR: 0, padT: 14, animate,
+    tip: (dd, i, tip) => {
+      const b = dd.src;
+      tipHead(tip, MONTH[b.m - 1] + " 2026", b.m === 11 ? "Preliminary" : "");
+      const v = tipValue(tip, signed(b.result), "kr"); el("span", "d", pct(b.result / b.rev, 1), v);
+      tipRow(tip, "var(--c-company)", "Revenue", group(b.rev)); tipRow(tip, "var(--c-liab)", "Personnel", amt(-b.personnel));
+      tipRow(tip, "var(--c-liab)", "Other costs", amt(-b.external)); tipRow(tip, "var(--c-liab)", "Depreciation", amt(-b.depr));
+      tipRow(tip, null, "Year to date", signed(b.ytd), "rule");
+    },
+  });
+}
+
+/* Statements: months across, a handful of lines down; a line opens into its accounts. */
+const CHEV = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.5L7 5 3.5 8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function renderBooks() {
+  const col = (f) => B.map(f), months = B.slice(1), sumOf = (f) => months.reduce((s, b) => s + f(b), 0), row = (f) => [...months.map(f), sumOf(f)];
+  const ext = (sh) => row(b => -r100(b.external * sh));
+  const bs = {
+    head: LAB.map((l, m) => ({ t: l, now: m === 11 })),
+    rows: [
+      { label: "Fixed assets", vals: col(b => b.fixed) },
+      { label: "Receivables", vals: col(b => b.ar + b.orec) },
+      { id: "cash", label: "Cash", vals: col(b => b.cash), kids: [{ no: "1930", label: "Business account", vals: col(b => b.bank) }, { no: "1940", label: "Savings account", vals: col(b => b.save) }] },
+      { cls: "tot", label: "Assets", vals: col(b => b.assets) },
+      { id: "equity", cls: "gap", label: "Equity", vals: col(b => b.equity), kids: [{ label: "Share capital", vals: col(() => SHARE_CAPITAL) }, { label: "Owner contributions", vals: CONTRIB }, { label: "Earlier losses", vals: col(() => ACC_LOSS) }, { label: "Result 2026", vals: col(b => b.ytd) }] },
+      { id: "liab", label: "Liabilities", vals: col(b => b.liab), kids: [{ label: "Accounts payable", vals: col(b => b.ap) }, { label: "Tax and social fees", vals: col(b => b.tax) }, { label: "Accrued costs", vals: col(b => b.accr) }] },
+      { cls: "tot", label: "Equity and liabilities", vals: col(b => b.equity + b.liab) },
+    ],
+  };
+  const pl = {
+    head: [...months.map(b => ({ t: LAB[b.m], now: b.m === 11 })), { t: "2026" }],
+    rows: [
+      { label: "Revenue", vals: row(b => b.rev) },
+      { label: "Personnel", vals: row(b => -b.personnel) },
+      { id: "ext", label: "Other costs", vals: row(b => -b.external), kids: [{ no: "5010", label: "Premises rent", vals: ext(0.45) }, { no: "5420", label: "Software", vals: ext(0.25) }, { no: "6530", label: "Accounting", vals: ext(0.20) },
+        { no: "6570", label: "Bank charges", vals: row(b => -(b.external - r100(b.external * 0.45) - r100(b.external * 0.25) - r100(b.external * 0.20))) }] },
+      { label: "Depreciation", vals: row(b => -b.depr) },
+      { cls: "tot", label: "Result", vals: row(b => b.result) },
+    ],
+  };
+  const S = CS.book === "bs" ? bs : pl, t = $("#tbl"); t.replaceChildren();
+  const hr = el("tr", "", null, el("thead", "", null, t)); el("th", "", "", hr);
+  for (const h of S.head) el("th", h.now ? "now" : "", h.t, hr);
+  const tb = el("tbody", "", null, t);
+  const line = (r, cls) => {
+    const tr = el("tr", cls, null, tb), first = el("td", "", null, tr);
+    if (r.kids) { el("span", "chev", null, first).innerHTML = CHEV; } else if (!cls.includes("kid")) el("span", "nochev", null, first);
+    if (r.no) el("span", "no", r.no, first);
+    first.append(r.label);
+    r.vals.forEach((v, j) => el("td", S.head[j].now ? "now" : "", amt(v), tr));
+    return tr;
+  };
+  for (const r of S.rows) {
+    const open = r.kids && CS.open.has(r.id), tr = line(r, [r.cls || "", r.kids ? "grp" : "", open ? "open" : ""].join(" ").trim());
+    if (r.kids) {
+      tr.tabIndex = 0; tr.setAttribute("aria-expanded", open);
+      const toggle = () => { if (CS.open.has(r.id)) CS.open.delete(r.id); else CS.open.add(r.id); renderBooks(); };
+      tr.addEventListener("click", toggle); tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+      if (open) for (const k of r.kids) line(k, "kid");
+    }
+  }
+  document.querySelectorAll("#segBook button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === CS.book));
+}
+function setBridge() { document.querySelectorAll("#segBridge button").forEach(b => b.setAttribute("aria-pressed", b.dataset.b === CS.bridge)); }
+
+renderHero(); setBridge(); renderBridge(); renderPL(true); renderBooks();
+$("#segBridge").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; CS.bridge = b.dataset.b; setBridge(); renderBridge(); });
+$("#segBook").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; CS.book = b.dataset.s; renderBooks(); });
+let raf = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderBridge(); renderPL(false); }); });
+ro.observe($("#bridge")); ro.observe($("#pl"));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { renderBridge(); renderPL(false); });
+</script>
+</body>
+</html>

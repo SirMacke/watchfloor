@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchfloor — Overview · variant A "Monolith" (design mockup, synthetic data)</title>
+<!--@generated-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/*@shared.css*/
+
+/* ── Overview ────────────────────────────────────────────────────────────── */
+.floor { height: calc(100vh - 64px); min-height: 620px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.hero { text-align: center; padding: 30px 0 22px; }
+.hero .num { margin-top: 12px; font-size: clamp(3.5rem, 8.2vw, 7.5rem); }
+.hero .delta { margin-top: 16px; }
+.hero .delta .mut { margin-left: 8px; }
+.chart { min-height: 0; display: flex; flex-direction: column; }
+.chart-h { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0 56px 4px 40px; }
+.chart .plot { flex: 1 1 auto; min-height: 220px; }
+.floor > .stats { justify-content: center; padding: 26px 0 36px; }
+
+/* ── Details sheet: everything that left the first screen ────────────────── */
+.scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.55); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+.sheet { position: fixed; z-index: 21; top: 12px; right: 12px; bottom: 12px; width: min(384px, calc(100vw - 24px)); padding: 24px 24px 20px; overflow: auto;
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: 18px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.7);
+  transform: translateX(calc(100% + 24px)); visibility: hidden; transition: transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0.26s; }
+body.sheet-open .sheet { transform: none; visibility: visible; }
+body.sheet-open .scrim { opacity: 1; pointer-events: auto; }
+.sheet .x { position: absolute; top: 16px; right: 16px; }
+.sheet section + section { margin-top: 30px; }
+.sheet h2 { margin: 0 0 6px; font-size: 12.5px; font-weight: 400; color: var(--ink-3); }
+.sheet h2 span { margin-left: 6px; color: var(--ink-4); }
+.row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 11px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.row:first-of-type { border-top: 0; }
+.row .sq { width: 8px; height: 8px; border-radius: 2.5px; background: var(--ink-4); }
+.row .sq.action { background: var(--warn); } .row .sq.stale { background: var(--stale); }
+.row .m { font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.row .v { min-width: 4.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.row .act { height: 26px; padding: 0 11px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 12.5px; color: var(--ink); }
+.row .act:hover { border-color: rgba(255, 255, 255, 0.3); }
+.abar { display: flex; gap: 2px; height: 8px; margin: 8px 0 6px; }
+.abar i { border-radius: 2.5px; min-width: 3px; }
+
+@media (max-width: 700px) {
+  .floor { height: auto; min-height: 0; display: block; }
+  .hero { padding: 22px 0 18px; }
+  .hero .num { font-size: 3.75rem; }
+  .hero .delta { margin-top: 12px; }
+  .chart-h { padding: 0; flex-wrap: wrap; justify-content: center; }
+  .chart-h .legend { order: 2; width: 100%; display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px 12px; padding: 12px 2px 0; }
+  .chart { flex-direction: column; }
+  .chart .plot { flex: none; height: 318px; order: 1; }
+  .chart-h { order: 2; }
+  .chart-h .seg { order: 1; margin-top: 12px; }
+  .floor > .stats { justify-content: space-between; padding: 24px 2px 20px; }
+}
+</style>
+</head>
+<body>
+<div class="dots" aria-hidden="true"></div>
+<div class="app">
+  <header class="bar">
+    <a class="brand" href="overview.html"><i></i>Watchfloor<span>demo</span></a>
+    <nav aria-label="Main">
+      <a href="overview.html" aria-current="page">Overview</a><a href="company.html">Accounts</a><a href="#">Cash flow</a><a href="#">Plan</a><a href="#">Data</a>
+    </nav>
+    <div class="bar-r">
+      <button class="pill" id="pill"><i></i><span id="pillText"></span></button>
+      <button class="icon" id="more" aria-label="Details" title="Details" aria-expanded="false" aria-controls="sheet">
+        <svg viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="1" width="5" height="5" rx="1.6"/><rect x="8" y="1" width="5" height="5" rx="1.6"/><rect x="1" y="8" width="5" height="5" rx="1.6"/><rect x="8" y="8" width="5" height="5" rx="1.6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="floor">
+    <section class="hero" aria-label="Net worth">
+      <div class="lab">Net worth</div>
+      <div class="num"><span id="nw"></span><small>kr</small></div>
+      <div class="delta" id="heroDelta"></div>
+    </section>
+
+    <section class="chart" aria-label="Net worth by month">
+      <div class="chart-h">
+        <div class="legend" id="legend"></div>
+        <div class="seg" id="range" role="group" aria-label="Range">
+          <button data-r="12">1Y</button><button data-r="36">3Y</button><button data-r="60">5Y</button>
+        </div>
+      </div>
+      <div class="plot" id="plot" tabindex="0" role="application" aria-label="Net worth by month, stacked by asset class, with the plan after today. Left and right arrow keys step through months.">
+        <svg aria-hidden="true"></svg><div class="tip" role="status"></div>
+      </div>
+    </section>
+
+    <section class="stats" id="stats" aria-label="Key figures"></section>
+  </main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="sheet" id="sheet" aria-label="Details" aria-hidden="true">
+  <button class="icon x" id="close" aria-label="Close"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg></button>
+  <section><h2>Attention</h2><div id="att"></div></section>
+  <section><h2>Allocation</h2><div class="abar" id="abar"></div><div id="alloc"></div></section>
+  <section><h2>Movers<span>this month</span></h2><div id="movers"></div></section>
+</aside>
+
+<script>
+/*@data.js*/
+/*@shared.js*/
+
+/* ═══ Overview ═════════════════════════════════════════════════════════════ */
+const HORIZON = { 12: 6, 36: 12, 60: 24 };                 // history range → projected months
+const ST = { range: isPhone() ? 36 : 60, focus: null };
+let openDetails = false;
+for (const [k, v] of hashFlags()) {
+  if (k === "range" && HORIZON[+v]) ST.range = +v;
+  else if (k === "focus") ST.focus = v;
+  else if (k === "details") openDetails = true;
+}
+
+function renderHero() {
+  $("#nw").textContent = group(LATEST.net);
+  const d = $("#heroDelta"), ch = LATEST.net / YEAR_AGO.net - 1; d.replaceChildren();
+  arrowEl(ch, d); d.append(pctSigned(ch)); el("span", "mut", "1 year", d);
+}
+function renderStats() {
+  const host = $("#stats"); host.replaceChildren();
+  const stat = (label, value, sub, n) => {
+    const s = el("div", "stat", null, host); el("div", "l", label, s);
+    const v = el("div", "v", null, s); if (n != null) arrowEl(n, v); v.append(value); if (sub) el("small", "", sub, v);
+  };
+  const mtd = LATEST.net - PREV.net, liquid = CLASSES.filter(c => c.liquid).reduce((s, c) => s + LATEST.v[c.key], 0), fi = fiMonth(project(180, "base"));
+  stat("This month", signed(mtd), pctSigned(mtd / PREV.net), mtd);
+  stat("Liquid", group(liquid), pct(liquid / LATEST.total));
+  stat("Independence", pct(LATEST.net / FI_TARGET), fi ? String(fi.y) : "");
+}
+function renderLegend() {
+  const host = $("#legend"), svg = $("#plot svg"); host.replaceChildren();
+  for (const c of CLASSES) {
+    const s = el("span", "", null, host); el("i", "", null, s).style.background = `var(--c-${c.key})`; s.append(SHORT[c.key]);
+    s.addEventListener("pointerenter", () => svg.setAttribute("data-hl", c.key));
+    s.addEventListener("pointerleave", () => svg.removeAttribute("data-hl"));
+  }
+}
+
+function drawChart(animate) {
+  const h = HORIZON[ST.range], hist = DATA.slice(-ST.range), base = project(h, "base"), lo = project(h, "low"), hi = project(h, "high");
+  const all = hist.concat(base), n0 = hist.length, phone = isPhone();
+  const marks = new Map(MILESTONES.map(ms => [ms.i, ms]));
+  const edge = (side) => all.map((d, j) => j === n0 - 1 ? d.net : j >= n0 ? side[j - n0].net : null);
+  let pinned = null;
+  if (ST.focus) { const [y, mo] = ST.focus.split("-").map(Number); pinned = all.findIndex(d => d.y === y && d.m === mo - 1); if (pinned < 0) pinned = null; }
+  colChart($("#plot"), {
+    data: all.map(d => ({ src: d, proj: !!d.proj, up: CLASSES.map(c => [c.key, d.v[c.key]]), down: [["liab", d.loan]], cap: !!d.gap, mark: marks.get(d.i), major: String(d.y), minor: MON[d.m] })),
+    band: { hi: edge(hi), lo: edge(lo) }, divider: { index: n0, label: "Today" },
+    end: { value: base[h - 1].net, text: compact(base[h - 1].net) },
+    padL: phone ? 30 : 40, padR: phone ? 46 : 56, maxBar: 22, minor: ST.range === 12 && !phone, animate, pinned,
+    tip: (dd, i, tip) => {
+      const d = dd.src, prev = DATA[d.i - 1];
+      tipHead(tip, monthName(d), d.proj ? "Plan" : d.state === "open" ? "Open" : "");
+      const v = tipValue(tip, group(d.net), "kr");
+      if (!d.proj && prev && !d.gap && !prev.gap) { const dl = el("span", "d", null, v); arrowEl(d.net - prev.net, dl); dl.append(signed(d.net - prev.net)); }
+      for (const c of CLASSES.slice().reverse()) tipRow(tip, `var(--c-${c.key})`, SHORT[c.key], d.gap && d.gap.key === c.key ? "?" : group(d.v[c.key]));
+      tipRow(tip, "var(--c-liab)", "Loan", MINUS + group(d.loan));
+      if (d.proj) tipRow(tip, null, "Range", compact(lo[i - n0].net) + " – " + compact(hi[i - n0].net), "rule");
+      if (dd.mark) tipNote(tip, dd.mark.label, dd.mark.planned);
+      if (d.gap) tipNote(tip, SHORT[d.gap.key] + (d.state === "incomplete" ? " incomplete" : " unknown"), true);
+    },
+  });
+}
+
+function renderSheet() {
+  const need = SOURCES.filter(s => s.st !== "ok"), logins = need.filter(s => s.st === "action").length;
+  $("#pillText").textContent = logins + (logins === 1 ? " login needed" : " logins needed");
+  $("#pill").hidden = logins === 0;
+  const att = $("#att"); att.replaceChildren();
+  for (const s of need) {
+    const r = el("div", "row", null, att); el("i", "sq " + s.st, null, r); el("span", "", s.name, r); el("span", "m", s.age, r); el("button", "act", s.btn, r);
+  }
+  const bar = $("#abar"), al = $("#alloc"); bar.replaceChildren(); al.replaceChildren();
+  for (const c of CLASSES) {
+    const f = LATEST.v[c.key] / LATEST.total, seg = el("i", "", null, bar); seg.style.flex = f.toFixed(4) + " 0 0"; seg.style.background = `var(--c-${c.key})`;
+  }
+  for (const c of CLASSES.slice().sort((a, b) => LATEST.v[b.key] - LATEST.v[a.key])) {
+    const r = el("div", "row", null, al); el("i", "sq", null, r).style.background = `var(--c-${c.key})`;
+    el("span", "", SHORT[c.key], r); el("span", "m", share(LATEST.v[c.key] / LATEST.total), r); el("span", "v", group(LATEST.v[c.key]), r);
+  }
+  const mv = $("#movers"); mv.replaceChildren();
+  const moves = CLASSES.map(c => ({ c, d: LATEST.v[c.key] - PREV.v[c.key] })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 3);
+  for (const { c, d } of moves) {
+    const r = el("div", "row", null, mv); el("i", "sq", null, r).style.background = `var(--c-${c.key})`;
+    el("span", "", SHORT[c.key], r); const a = el("span", "m", null, r); arrowEl(d, a); el("span", "v", signed(d), r);
+  }
+}
+function setSheet(open) {
+  document.body.classList.toggle("sheet-open", open);
+  $("#sheet").setAttribute("aria-hidden", !open); $("#more").setAttribute("aria-expanded", open);
+  if (open) $("#close").focus({ preventScroll: true });
+}
+function setRange() { document.querySelectorAll("#range button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.r === ST.range)); }
+
+renderHero(); renderStats(); renderLegend(); renderSheet(); setRange(); drawChart(true);
+$("#range").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; ST.range = +b.dataset.r; ST.focus = null; setRange(); drawChart(true); });
+$("#more").addEventListener("click", () => setSheet(true)); $("#pill").addEventListener("click", () => setSheet(true));
+$("#close").addEventListener("click", () => setSheet(false)); $("#scrim").addEventListener("click", () => setSheet(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setSheet(false); });
+let raf = 0; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => drawChart(false)); }).observe($("#plot"));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => drawChart(false));
+if (openDetails) setSheet(true);
+</script>
+</body>
+</html>
