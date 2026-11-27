@@ -2,8 +2,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { allCloseRevisions, companyStatement, createTestClient, revisionFromRow, schema, type Client } from '@watchfloor/db'
-import { replay } from '@watchfloor/domain'
+import {
+  allCloseRevisions, companyStatement, createTestClient, loadValuationData, reportingOwners, revisionFromRow, schema, type Client,
+} from '@watchfloor/db'
+import { replay, valueMonth } from '@watchfloor/domain'
 import type {
   CloseResult, CorrectionResult, CreatedResponse, EntryContext, ImportPreview, ImportResult, InspectResponse, MovementsResponse, ValueResult,
 } from '../shared/types/write'
@@ -152,6 +154,78 @@ describe('write routes: accounts, manual values and closes', () => {
     expect(new Set(events.map(e => e.eventType))).toEqual(new Set(['entity.created', 'account.created', 'account.updated', 'pocket.created',
       'account.closed', 'observation.entered', 'observation.corrected', 'close.published', 'close.corrected']))
     expect(events.every(e => e.actorId === 'dev' && !/\d{3,}\.\d|1000|1100/.test(e.targetId ?? ''))).toBe(true)
+  })
+})
+
+describe('write routes: company link and ownership', () => {
+  const companyAccount = (name: string, extra: Record<string, unknown> = {}) => account(name, { type: 'company_equity', reportingClass: 'company',
+    liquidityTier: 'illiquid', freshnessDays: 62, ...extra })
+  const owned = async (id: string) => {
+    const data = await loadValuationData(client.db)
+    const ownerIds = reportingOwners(data)
+    const valued = valueMonth({ month: '2025-12', inputCutoff: '2026-06-30T00:00:00Z', data,
+      policy: { version: 'test', baseCurrency: 'SEK', timezone: 'Europe/Stockholm', ...(ownerIds ? { ownerIds } : {}) } })
+    return valued.accounts.find(a => a.accountId === id)!.value
+  }
+
+  it('links a company account to its company and values it at the holder\'s share', async () => {
+    await setup()
+    const firm = (await ok<CreatedResponse>('POST', '/api/entities', { name: 'Example Firma AB', kind: 'company' })).id
+    const other = (await ok<CreatedResponse>('POST', '/api/entities', { name: 'Example Holding AB', kind: 'company' })).id
+    const partner = (await ok<CreatedResponse>('POST', '/api/entities', { name: 'Test Partner', kind: 'person' })).id
+    const id = await companyAccount('Example shares', { companyId: firm })
+    await ok('POST', `/api/accounts/${id}/values`, { month: '2025-12', balance: '1000' })
+    const context = await ok<EntryContext>('GET', '/api/entry/context')
+    expect(context.accounts.find(a => a.id === id)!.companyId).toBe(firm)
+    expect(context.ownership).toEqual([])
+    expect(await owned(id)).toBe('1000')
+
+    const set = await ok<CreatedResponse>('PUT', `/api/entities/${firm}/ownership`, { holderId: person, percent: '50' })
+    expect((await ok<EntryContext>('GET', '/api/entry/context')).ownership).toEqual([{ holderId: person, companyId: firm, percent: '50' }])
+    expect(await owned(id)).toBe('500')
+    // A new share corrects the same interest; numbers and decimal commas are accepted.
+    expect((await ok<CreatedResponse>('PUT', `/api/entities/${firm}/ownership`, { holderId: person, percent: '33,3' })).id).toBe(set.id)
+    expect(await owned(id)).toBe('333')
+    await ok('PUT', `/api/entities/${firm}/ownership`, { holderId: person, percent: 100 })
+    expect(await owned(id)).toBe('1000')
+    await ok('PUT', `/api/entities/${firm}/ownership`, { holderId: person, percent: 60 })
+    await ok('PUT', `/api/entities/${firm}/ownership`, { holderId: person, percent: 60 })
+
+    const put = (path: string, body: unknown) => call<{ code: string, field?: string }>('PUT', path, { body })
+    for (const percent of ['0', '-5', '100.01', 'abc', '1.123456789', undefined]) {
+      expect((await put(`/api/entities/${firm}/ownership`, { holderId: person, percent })).status, String(percent)).toBe(400)
+    }
+    expect(await put(`/api/entities/${firm}/ownership`, { holderId: partner, percent: 41 })).toMatchObject({ status: 409, body: { code: 'share_exceeded', field: 'percent' } })
+    expect((await put(`/api/entities/${firm}/ownership`, { holderId: partner, percent: 40 })).status).toBe(200)
+    expect((await put(`/api/entities/${firm}/ownership`, { holderId: firm, percent: 10 })).status).toBe(400)
+    expect((await put(`/api/entities/${firm}/ownership`, { holderId: 'missing', percent: 10 })).status).toBe(404)
+    expect((await put(`/api/entities/${person}/ownership`, { holderId: partner, percent: 10 })).status).toBe(400)
+    expect((await put('/api/entities/missing/ownership', { holderId: person, percent: 10 })).status).toBe(404)
+    expect((await put(`/api/entities/${firm}/ownership`, { holderId: person, percent: 10, from: '2025-01-01' })).status).toBe(400)
+    expect(await owned(id)).toBe('600')
+
+    // The link: another company, none, and what it refuses.
+    await ok('PATCH', `/api/accounts/${id}`, { companyId: other })
+    expect(await owned(id)).toBe('1000') // no interest in the other company: the holder owns it all
+    await ok('PATCH', `/api/accounts/${id}`, { companyId: null })
+    expect((await ok<EntryContext>('GET', '/api/entry/context')).accounts.find(a => a.id === id)!.companyId).toBeNull()
+    await ok('PATCH', `/api/accounts/${id}`, { companyId: firm })
+    const patch = (body: unknown) => call<{ field?: string }>('PATCH', `/api/accounts/${id}`, { body })
+    expect(await patch({ companyId: person })).toMatchObject({ status: 400, body: { field: 'companyId' } })
+    expect(await patch({ companyId: 'missing' })).toMatchObject({ status: 404, body: { field: 'companyId' } })
+    expect(await patch({ holderId: firm })).toMatchObject({ status: 400, body: { field: 'holderId' } })
+    expect(await patch({ holderId: other, companyId: other })).toMatchObject({ status: 400, body: { field: 'companyId' } })
+    const cash = await account('Example Plain')
+    expect((await call('PATCH', `/api/accounts/${cash}`, { body: { companyId: firm } })).status).toBe(400)
+    expect((await call('POST', '/api/accounts', { body: { name: 'Bad link', type: 'current', holderId: person, institutionName: 'Example Bank',
+      reportingClass: 'cash', liquidityTier: 'immediate', freshnessDays: 45, openedOn: '2025-10-01', mode: 'total', currencies: ['SEK'], companyId: firm } })).status).toBe(400)
+    // Changing the class away from company drops the link instead of failing on the database check.
+    await ok('PATCH', `/api/accounts/${id}`, { reportingClass: 'cash' })
+    expect((await ok<EntryContext>('GET', '/api/entry/context')).accounts.find(a => a.id === id)!.companyId).toBeNull()
+
+    const events = (await client.db.select().from(schema.auditEvent)).filter(e => e.eventType === 'ownership.set')
+    expect(events.map(e => e.targetId)).toEqual([set.id, set.id, set.id, set.id, expect.any(String)]) // an unchanged share is not an event
+    expect(await client.db.select().from(schema.ownershipInterest)).toHaveLength(2)
   })
 })
 

@@ -107,12 +107,12 @@ export function registerInputs(accounts: readonly { id: string, holderEntityId: 
 const BAS_SECTION: Record<string, domain.BasSection> = {
   fixedAssets: 'fixedAssets', inventoryReceivables: 'currentAssets', shortTermInvestments: 'currentAssets', currentAssets: 'currentAssets',
   cashAndBank: 'cash', cash: 'cash', shareCapital: 'equity', shareholderContributions: 'equity', retainedEarnings: 'equity',
-  currentYearResult: 'equity', equity: 'equity', untaxedReserves: 'untaxedReserves', provisions: 'provisions',
-  longTermLiabilities: 'longTermLiabilities', currentLiabilities: 'currentLiabilities', revenue: 'revenue', materials: 'materials',
+  currentYearResult: 'equity', priorYearResult: 'equity', otherEquity: 'equity', equity: 'equity', untaxedReserves: 'untaxedReserves', provisions: 'provisions',
+  longTermLiabilities: 'longTermLiabilities', currentLiabilities: 'currentLiabilities', revenue: 'revenue', materials: 'materials', goods: 'materials',
   otherExternal: 'otherExternalCosts', otherExternalCosts: 'otherExternalCosts', personnel: 'personnel', depreciation: 'depreciation',
   financial: 'financialItems', financialItems: 'financialItems', appropriations: 'appropriations', tax: 'tax',
 }
-const PROFIT_SECTIONS = new Set(['revenue', 'materials', 'otherExternal', 'otherExternalCosts', 'personnel', 'depreciation', 'financial',
+const PROFIT_SECTIONS = new Set(['revenue', 'materials', 'goods', 'otherExternal', 'otherExternalCosts', 'personnel', 'depreciation', 'financial',
   'financialItems', 'appropriations', 'tax'])
 /** BAS classes 3-8 are the P&L and 1-2 the balance sheet; a line keyed by section (no account number) goes by its section. */
 const isProfitLine = (line: StatementLineRow) => /^\d/.test(line.basAccount) ? /^[3-8]/.test(line.basAccount) : PROFIT_SECTIONS.has(line.section)

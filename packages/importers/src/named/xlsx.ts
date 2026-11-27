@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import { ImportParseError } from '../shared.js'
+import { readWorkbookXml } from './xlsx-raw.js'
 import { etoroActivityParser, etoroClosedPositionsParser } from './etoro.js'
 import type { EtoroInput, SheetCell } from './etoro.js'
 
@@ -40,8 +41,10 @@ export async function readWorkbookSheets(bytes: Uint8Array): Promise<WorkbookShe
   try {
     await workbook.xlsx.load(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) as unknown as ArrayBuffer)
   } catch {
-    throw new ImportParseError('The workbook could not be read')
+    // ExcelJS fails on prefixed SpreadsheetML (`<x:workbook>`, written by the .NET OpenXML SDK): read the XML directly.
+    return readWorkbookXml(bytes, XLSX_LIMITS)
   }
+  if (workbook.worksheets.length === 0) return readWorkbookXml(bytes, XLSX_LIMITS)
   let total = 0
   return workbook.worksheets.map((sheet) => {
     const rows: SheetCell[][] = []

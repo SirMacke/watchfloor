@@ -1,10 +1,10 @@
 // Write helpers for the web app's entry screens (accounts, manual values, tags, milestones, audit).
 // Validation and authorisation happen in the caller; these functions only touch the database.
-import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
 import type { Database } from '../client'
 import {
   account, accountValuationMode, auditEvent, closeRevision, entity, institution, instrument, milestone, movement, movementTag, observation,
-  person, pocket, price, tag, type NewObservation,
+  ownershipInterest, person, pocket, price, tag, type NewObservation,
 } from '../schema'
 import { monthEnd, monthStart } from './dates'
 
@@ -17,7 +17,7 @@ export async function writeAudit(db: Database, event: { eventType: string, actor
 
 /** Everything the entry forms need to offer choices. */
 export async function entryContext(db: Database, today: string) {
-  const [entities, institutions, accounts, modes, pockets, instruments, tags, milestones] = await Promise.all([
+  const [entities, institutions, accounts, modes, pockets, instruments, tags, milestones, interests] = await Promise.all([
     db.select().from(entity).orderBy(entity.kind, entity.name),
     db.select().from(institution).orderBy(institution.name),
     db.select({ account, institution: institution.name }).from(account).innerJoin(institution, eq(account.institutionId, institution.id))
@@ -27,11 +27,18 @@ export async function entryContext(db: Database, today: string) {
     db.select().from(instrument).orderBy(instrument.symbol),
     db.select().from(tag).orderBy(tag.name),
     db.select().from(milestone).orderBy(milestone.date, milestone.id),
+    db.select().from(ownershipInterest).where(isNotNull(ownershipInterest.entityId)).orderBy(ownershipInterest.effectiveFrom, ownershipInterest.id),
   ])
+  const pairs = [...new Set(interests.map(o => `${o.holderEntityId}|${o.entityId}`))]
   const modeAt = (accountId: string) => modes.find(m => m.accountId === accountId && m.effectiveFrom <= today &&
     (!m.effectiveTo || m.effectiveTo > today))?.mode ?? modes.find(m => m.accountId === accountId)?.mode ?? 'total'
   return {
     entities, institutions, instruments, tags, milestones,
+    /** Each holder's share (a fraction) of each company: the interest in force today. */
+    ownership: pairs.flatMap((pair) => {
+      const row = inForce(interests.filter(o => `${o.holderEntityId}|${o.entityId}` === pair), today)
+      return row ? [{ holderEntityId: row.holderEntityId, entityId: row.entityId!, share: row.share }] : []
+    }),
     accounts: accounts.map(({ account: a, institution: name }) => ({ ...a, institution: name, mode: modeAt(a.id),
       pockets: pockets.filter(p => p.accountId === a.id).map(p => ({ id: p.id, currency: p.currency })) })),
   }
@@ -43,6 +50,43 @@ export async function createEntity(db: Database, input: { name: string, kind: 'p
     if (input.kind === 'person') [{ id: personId }] = await tx.insert(person).values({ name: input.name }).returning({ id: person.id }) as [{ id: string }]
     const [row] = await tx.insert(entity).values({ name: input.name, kind: input.kind, personId }).returning()
     return row!
+  })
+}
+
+/** A share with no known start counts from here: earlier than any account or statement the engine values. */
+export const OWNERSHIP_FROM_START = '1900-01-01'
+const SHARE_UNITS = 1e10
+const shareUnits = (share: string) => Math.round(Number(share) * SHARE_UNITS)
+/** The interest in force on a date (the latest started one); rows ordered by `effectiveFrom`. */
+function inForce<T extends { effectiveFrom: string, effectiveTo: string | null }>(rows: T[], date: string) {
+  return rows.filter(r => r.effectiveFrom <= date && (!r.effectiveTo || r.effectiveTo > date)).at(-1)
+}
+
+/**
+ * Sets a holder's share (a fraction, 0 < share ≤ 1) of a company. The interest in force today is corrected in place,
+ * so the share applies to every month that interest covers; a first interest counts from `OWNERSHIP_FROM_START`
+ * (the whole history), and one that follows an ended interest starts today. Refused (`exceeded`) when the other
+ * holders' shares would bring the company above 100 %, which the valuation engine rejects.
+ */
+export async function setOwnership(db: Database, input: { holderEntityId: string, entityId: string, share: string, today: string }) {
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(ownershipInterest).where(eq(ownershipInterest.entityId, input.entityId))
+      .orderBy(ownershipInterest.effectiveFrom, ownershipInterest.id)
+    const largest = new Map<string, number>()
+    for (const r of rows) {
+      if (r.holderEntityId !== input.holderEntityId) largest.set(r.holderEntityId, Math.max(largest.get(r.holderEntityId) ?? 0, shareUnits(r.share)))
+    }
+    if ([...largest.values()].reduce((a, b) => a + b, shareUnits(input.share)) > SHARE_UNITS) return { exceeded: true as const }
+    const own = rows.filter(r => r.holderEntityId === input.holderEntityId)
+    const current = inForce(own, input.today)
+    if (current) {
+      const changed = shareUnits(current.share) !== shareUnits(input.share)
+      if (changed) await tx.update(ownershipInterest).set({ share: input.share }).where(eq(ownershipInterest.id, current.id))
+      return { exceeded: false as const, id: current.id, changed }
+    }
+    const [created] = await tx.insert(ownershipInterest).values({ holderEntityId: input.holderEntityId, entityId: input.entityId, share: input.share,
+      effectiveFrom: own.length ? input.today : OWNERSHIP_FROM_START }).returning({ id: ownershipInterest.id })
+    return { exceeded: false as const, id: created!.id, changed: true }
   })
 }
 

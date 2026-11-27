@@ -58,6 +58,25 @@ describe('PayPal activity', () => {
     expect(movements(parsed)[0]).toMatchObject({ date: '2025-02-01', amount: '-1234.5', flowType: 'payment' })
   })
 
+  it('with owner names, a payment to or from the owner is an own-account transfer', () => {
+    const english = [
+      '"Date","Time","TimeZone","Name","Type","Status","Currency","Gross","Fee","Net","Transaction ID","Reference Txn ID","Balance","Balance Impact"',
+      '"01/02/2025","10:00:00","CET","TEST PERSON","General Payment","Completed","EUR","-50.00","0.00","-50.00","OWNFAKE1","","-50.00","Debit"',
+      '"02/02/2025","10:00:00","CET","Test Person","Mobile Payment","Completed","EUR","80.00","0.00","80.00","OWNFAKE2","","30.00","Credit"',
+      '"03/02/2025","10:00:00","CET","Test Person","Payment Refund","Completed","EUR","5.00","0.00","5.00","OWNFAKE3","","35.00","Credit"',
+      '"04/02/2025","10:00:00","CET","Fake Shop","General Payment","Completed","EUR","-5.00","0.00","-5.00","OWNFAKE4","","30.00","Debit"',
+    ].join('\n')
+    const own = movements(parsePaypalActivity(english, { ownNames: ['test person'] }))
+    expect(own.map((m) => [m.sourceId, m.flowType, m.flowTypeHint])).toEqual([
+      ['OWNFAKE1', 'withdrawal', 'transfer'], ['OWNFAKE2', 'deposit', 'transfer'], ['OWNFAKE3', 'refund', 'refund'], ['OWNFAKE4', 'payment', 'spending'],
+    ])
+    expect(own[0]!.transferHint).toEqual({ direction: 'out', label: 'TEST PERSON', confidence: 'high' })
+    expect(own[1]!.transferHint).toEqual({ direction: 'in', label: 'Test Person', confidence: 'high' })
+    const plain = movements(parsePaypalActivity(english))
+    expect(plain.map((m) => m.flowType)).toEqual(['payment', 'payment', 'refund', 'payment'])
+    expect(plain.map((m) => m.fingerprint)).toEqual(own.map((m) => m.fingerprint)) // same rows on a re-import
+  })
+
   it('warns when the running balance breaks', () => {
     const lines = fixtureText('paypal-activity.csv').split('\r\n')
     const index = lines.findIndex((l) => l.includes('PPFAKE0006'))

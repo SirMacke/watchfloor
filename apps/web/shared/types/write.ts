@@ -43,9 +43,13 @@ export interface EntryAccount {
   openedOn: string
   closedOn: string | null
   maturityDate: string | null
+  /** The company entity a `company` account holds shares in. */
+  companyId: string | null
   mode: ValuationMode
   pockets: EntryPocket[]
 }
+/** A holder's share of a company, in percent ("50", "33.3"). */
+export interface EntryOwnership { holderId: string; companyId: string; percent: DecimalString }
 export interface EntryTag { id: string; name: string }
 export interface EntryMilestone { id: string; date: string; label: string; tagId: string | null }
 export interface EntryClose {
@@ -62,6 +66,8 @@ export interface EntryContext {
   entities: EntryEntity[]
   institutions: EntryInstitution[]
   accounts: EntryAccount[]
+  /** Shares in force today; a holder without one owns the whole company. */
+  ownership: EntryOwnership[]
   instruments: EntryInstrument[]
   tags: EntryTag[]
   milestones: EntryMilestone[]
@@ -90,6 +96,8 @@ export interface AccountInput {
   mode: ValuationMode
   /** Pocket currencies; the first is the account currency. */
   currencies: string[]
+  /** Company accounts only: the company entity whose shares the account holds, or null for none. */
+  companyId?: string | null
 }
 export type AccountPatch = Partial<Omit<AccountInput, 'currencies' | 'openedOn'>> & {
   openedOn?: string
@@ -97,6 +105,8 @@ export type AccountPatch = Partial<Omit<AccountInput, 'currencies' | 'openedOn'>
   modeFrom?: string
 }
 export interface EntityInput { name: string; kind: EntityKind }
+/** PUT /api/entities/:id/ownership — the holder's share of the company, 0 < percent ≤ 100. */
+export interface OwnershipInput { holderId: string; percent: DecimalString | number }
 export interface CreatedResponse { id: string }
 
 // ─── Manual values ───────────────────────────────────────────────────────────

@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js'
 import { allCloseRevisions, entryContext, isEngineRevision, movementsInMonth } from '@watchfloor/db'
 import type { EntryAccount, EntryClose, EntryContext, FlowType, MovementsResponse, ReportingClass, ValuationMode } from '../../shared/types/write'
 import { closePolicy, localDate, localMonth, type WriteHandler } from './context'
@@ -21,8 +22,9 @@ export const contextHandler: WriteHandler<EntryContext> = async (ctx) => {
     accounts: data.accounts.map((a): EntryAccount => ({
       id: a.id, name: a.name, type: a.type, holderId: a.holderEntityId, institutionId: a.institutionId, institution: a.institution,
       reportingClass: a.reportingClass as ReportingClass, liquidityTier: a.liquidityTier, freshnessDays: a.freshnessDays, openedOn: a.openedOn,
-      closedOn: a.closedOn, maturityDate: a.maturityDate, mode: a.mode as ValuationMode, pockets: a.pockets,
+      closedOn: a.closedOn, maturityDate: a.maturityDate, companyId: a.companyEntityId, mode: a.mode as ValuationMode, pockets: a.pockets,
     })),
+    ownership: data.ownership.map(o => ({ holderId: o.holderEntityId, companyId: o.entityId, percent: new Decimal(o.share).times(100).toFixed() })),
     instruments: data.instruments.map(i => ({ id: i.id, name: i.name, symbol: i.symbol, kind: i.kind, quoteUnit: i.quoteUnit })),
     tags: data.tags.map(t => ({ id: t.id, name: t.name })),
     milestones: data.milestones.map(m => ({ id: m.id, date: m.date, label: m.label, tagId: m.tagId })),

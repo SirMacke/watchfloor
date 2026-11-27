@@ -13,6 +13,7 @@ export * from './wise.js'
 export * from './paypal.js'
 export * from './etoro.js'
 export * from './xlsx.js'
+export { readWorkbookXml } from './xlsx-raw.js'
 export * from './run.js'
 
 export const namedParsers: readonly NamedParserInfo[] = [

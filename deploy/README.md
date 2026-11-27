@@ -82,6 +82,14 @@ enough for one person).
    want a longer alias.
 4. **Collect two values.** The team domain (`<team>.cloudflareaccess.com`) and
    the application's **Audience (AUD) tag** from the application's overview.
+5. **Turn off script rewriting for the hostname.** Rocket Loader (Speed →
+   Optimization → Content Optimization) rewrites script tags and replays them
+   later, which stops the app from hydrating (pages render, but buttons and
+   file inputs do nothing). Turn it off for the zone, or add a Configuration
+   Rule for the Watchfloor hostname(s) with Rocket Loader off. The app also marks
+   every script `data-cfasync="false"` so Rocket Loader skips them, but do not
+   rely on that alone. Leave Auto Minify and Email Obfuscation off for the
+   hostname too: both alter the HTML that the Content Security Policy nonce covers.
 
 ## 2. Configure
 
@@ -163,6 +171,7 @@ Run these before trusting the instance with anything real.
 | Check | Expected |
 |---|---|
 | Open the hostname in a private window | Cloudflare Access sign-in, then the Overview |
+| On the Overview, open the `+` menu | It opens (the app hydrated). DevTools: no `rocket-loader` script and no `type="…-module"` rewrites in the page source |
 | Sign in with an address that is not in the policy | Refused by Access |
 | `docker compose ps` | No entries in the PORTS column for the host |
 | From another container on the tunnel network: `curl -i http://watchfloor:3000/` | `401 Unauthorized` (no assertion) |

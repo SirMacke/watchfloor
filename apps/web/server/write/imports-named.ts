@@ -8,6 +8,8 @@
  * - **Transfers:** legs the parser paired inside the files, and legs that match an unlinked movement already
  *   stored in another account (opposite amount, same currency, within four days), get one `transfer_group`
  *   once approved; both legs become `transfer` flows.
+ * - **Own names:** Wise and PayPal recognise a transfer to or from the owner by name. The names are the request's
+ *   `ownNames` (part of the approved options, so archived with them) or, without it, the person entities' names.
  * - **Reconstruction (plan §6 rule 2):** for an account with movements and a same-scope anchor balance,
  *   month-end values are walked from the anchor and stored as `reconstructed`. A month that already has a
  *   manual, statement, API or imported value for that scope is left alone.
@@ -70,9 +72,19 @@ export function dbFlowType(format: string, m: Pick<NamedMovementCandidate, 'flow
   }
 }
 
-async function runFiles(db: Database, format: NamedFormat, files: NamedFile[]): Promise<NamedRun> {
+/** The owner's names for own-account transfers (Wise, PayPal): the request's list, else the person entities' names. */
+const ownNamesFor = async (db: Database, given: string[] | undefined) => given ?? await personNames(db)
+
+/** An optional list of own names: trimmed, without repeats (case-insensitive), in the order given. */
+function ownNamesOf(body: Record<string, unknown>): string[] | undefined {
+  if (body.ownNames === undefined || body.ownNames === null) return undefined
+  const names = v.list(body, 'ownNames', { max: 20 }).map((_, i, all) => v.text(all as never, String(i), { max: 120 }))
+  return names.filter((name, i) => names.findIndex(n => n.toLowerCase() === name.toLowerCase()) === i)
+}
+
+async function runFiles(db: Database, format: NamedFormat, files: NamedFile[], ownNames?: string[]): Promise<NamedRun> {
   try {
-    return await runNamedImport(format, files, { ownNames: await personNames(db) })
+    return await runNamedImport(format, files, { ownNames: await ownNamesFor(db, ownNames) })
   } catch (error) {
     return parseError(error)
   }
@@ -94,8 +106,9 @@ export async function rememberedMapping(db: Database, format: NamedFormat) {
 
 /** POST /api/imports/named/inspect — detect the format and list the source accounts. Writes nothing. */
 export async function namedInspectHandler(ctx: WriteContext): Promise<NamedInspectResponse> {
-  const body = v.object(ctx.body, ['files'])
+  const body = v.object(ctx.body, ['files', 'ownNames'])
   const files = uploadedFiles(body, NAMED_FILE_LIMIT, MAX_FILES)
+  const ownNames = ownNamesOf(body)
   const detected = await Promise.all(files.map(f => detectNamedFile(f).catch(parseError)))
   const formats = [...new Set(detected.map(d => d.format))]
   const listed = files.map(f => ({ fileName: f.fileName, checksum: sha256(f.bytes) }))
@@ -106,12 +119,13 @@ export async function namedInspectHandler(ctx: WriteContext): Promise<NamedInspe
   const format = formats[0] as NamedFormat
   const info = NAMED_FORMAT_INFO[format]
   if (files.length > 1 && !info.multiFile) throw new WriteError(422, 'one_file', `${info.label} takes one file at a time`, 'files')
-  const run = await runFiles(ctx.db, format, files)
+  const run = await runFiles(ctx.db, format, files, ownNames)
   const remembered = await rememberedMapping(ctx.db, format)
   const atInstitution = (await openAccountsWithInstitution(ctx.db))
     .filter(a => a.institution.trim().toLowerCase() === info.institution.toLowerCase())
   return {
     format, label: info.label, institution: info.institution, files: listed, rows: run.result.summary.rows, warnings: run.result.warnings.length,
+    ...(info.ownNames ? { ownNames: await ownNamesFor(ctx.db, ownNames) } : {}),
     sources: run.sources.map(s => ({
       key: s.key, label: s.label, currencies: s.currencies, rows: s.rows, from: s.from, to: s.to,
       ...(s.accountType ? { accountType: s.accountType } : {}),
@@ -124,7 +138,8 @@ export async function namedInspectHandler(ctx: WriteContext): Promise<NamedInspe
 // ─── Preview and commit ──────────────────────────────────────────────────────
 
 export function namedOptions(raw: unknown): NamedOptions {
-  const o = v.object(raw, ['format', 'mapping', 'linkTransfers', 'reconstruct', 'anchors'], 'named')
+  const o = v.object(raw, ['format', 'mapping', 'linkTransfers', 'reconstruct', 'anchors', 'ownNames'], 'named')
+  const ownNames = ownNamesOf(o)
   const format = v.oneOf(o, 'format', NAMED_FORMATS)
   const rawMapping = v.object(o.mapping ?? {}, Object.keys((o.mapping as object | undefined) ?? {}), 'mapping')
   if (Object.keys(rawMapping).length > 200) throw new WriteError(400, 'invalid', 'Too many sources', 'mapping')
@@ -137,7 +152,9 @@ export function namedOptions(raw: unknown): NamedOptions {
     const anchor = v.object(a, ['key', 'date', 'amount'], `anchors.${i}`)
     return { key: v.text(anchor, 'key', { max: 120 }), date: v.date(anchor, 'date'), amount: v.decimal(anchor, 'amount') }
   }).sort((a, b) => a.key.localeCompare(b.key) || a.date.localeCompare(b.date))
-  return { format, mapping, linkTransfers: v.bool(o, 'linkTransfers', true), reconstruct: v.bool(o, 'reconstruct', true), anchors }
+  // Left out when not given, so requests without it keep their preview token (and use the person names).
+  return { format, mapping, linkTransfers: v.bool(o, 'linkTransfers', true), reconstruct: v.bool(o, 'reconstruct', true), anchors,
+    ...(ownNames ? { ownNames } : {}) }
 }
 
 type Movements = NonNullable<ImportCommit['movements']>
@@ -158,7 +175,7 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
   const info = NAMED_FORMAT_INFO[format]
   const checksum = fileChecksum(files)
   const token = contentHash({ parser: 'named', checksum, options: JSON.parse(JSON.stringify(options)) }).slice(0, 32)
-  const run = await runFiles(db, format, files)
+  const run = await runFiles(db, format, files, options.ownNames)
   const sourceKeys = new Set(run.sources.map(s => s.key))
   for (const key of Object.keys(options.mapping)) {
     if (!sourceKeys.has(key)) throw new WriteError(400, 'unknown_source', 'The mapping names a source that is not in the files', 'mapping')

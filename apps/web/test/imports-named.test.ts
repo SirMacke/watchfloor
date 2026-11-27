@@ -165,6 +165,45 @@ describe('named imports', () => {
     expect(preview.reconstruction[0]!.months.map(m => [m.month, m.amount])).toEqual([['2025-01', '5000.8226'], ['2025-02', '4001.0605']])
   })
 
+  it('own names: default to the person names, can be replaced, and decide which transfers are own', async () => {
+    const files = ['wise-EUR.csv', 'wise-SEK.csv'].map(f => upload(f))
+    const flowOf = async (accountId: string) => (await client.db.select().from(schema.movement))
+      .find(m => m.accountId === accountId && m.description.startsWith('Sent money to'))!.flowType
+    const run = async (name: string, ownNames?: string[]) => {
+      const id = await account(name, { mode: 'components', type: 'multi_currency', currencies: ['EUR', 'SEK'] })
+      const request = { files, named: { format: 'wise-statement', mapping: { 'wise|EUR': id, 'wise|SEK': id }, reconstruct: false, ...(ownNames ? { ownNames } : {}) } }
+      const preview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
+      const result = await ok<NamedImportResult>('POST', '/api/imports/named', { ...request, token: preview.token })
+      return { id, request, preview, result }
+    }
+    const inspected = await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files })
+    expect(inspected.ownNames).toEqual(['Test Person'])
+    expect((await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files, ownNames: [' Other Name ', 'other name', 'Second'] })).ownNames)
+      .toEqual(['Other Name', 'Second'])
+    expect((await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files: [upload('avanza-transactions.csv')] })).ownNames).toBeUndefined()
+    expect((await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files: [upload('paypal-activity.csv')] })).ownNames).toEqual(['Test Person'])
+
+    const byDefault = await run('Wise default names')
+    expect(await flowOf(byDefault.id)).toBe('transfer') // the fixture's payee is the person entity's name
+    const other = await run('Wise other names', ['Someone Else'])
+    expect(await flowOf(other.id)).toBe('spending')
+    expect(other.preview.token).not.toBe(byDefault.preview.token)
+    const none = await run('Wise no names', [])
+    expect(await flowOf(none.id)).toBe('spending')
+    const explicit = await run('Wise explicit names', ['test person'])
+    expect(await flowOf(explicit.id)).toBe('transfer')
+
+    // The names are part of the approved options: a changed list needs a new preview, and the archive keeps them.
+    const changed = { ...other.request, named: { ...other.request.named, ownNames: ['Test Person'] }, token: other.preview.token }
+    expect((await call('POST', '/api/imports/named', changed)).status).toBe(409)
+    const reparsed = await ok<ReparseResponse>('POST', '/api/imports/archive/reparse', { importId: byDefault.result.importId })
+    expect((reparsed.options as { ownNames?: string[] }).ownNames).toBeUndefined()
+    for (const ownNames of ['Test Person', [''], [1], Array.from({ length: 21 }, (_, i) => `Name ${i}`)]) {
+      expect((await call('POST', '/api/imports/named/preview', { ...other.request, named: { ...other.request.named, ownNames } })).status).toBe(400)
+      expect((await call('POST', '/api/imports/named/inspect', { files, ownNames })).status).toBe(400)
+    }
+  })
+
   it('rejects unknown sources, mixed formats and an empty mapping', async () => {
     const files = [upload('paypal-activity.csv')]
     expect((await call('POST', '/api/imports/named/preview', { files, named: { format: 'paypal-activity', mapping: { 'nope|SEK': 'x' } } })).status).toBe(400)

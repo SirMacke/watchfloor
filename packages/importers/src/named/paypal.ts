@@ -1,4 +1,4 @@
-import { ImportParseError, Money, parseCurrency } from '../shared.js'
+import { ImportParseError, Money, normalizeText, parseCurrency } from '../shared.js'
 import type { ImportWarning } from '../shared.js'
 import {
   Fingerprinter, UnknownTypes, buildMovement, cell, columnIndex, endOfDayPockets, headerSet, optionalDecimal,
@@ -7,7 +7,7 @@ import {
 import type { Dec, NamedFlowType, NamedMovementCandidate, NamedParseResult, NamedParserInfo, TransferHint } from './common.js'
 
 export const PAYPAL_PARSER_ID = 'paypal-activity'
-export const PAYPAL_PARSER_VERSION = '1'
+export const PAYPAL_PARSER_VERSION = '2'
 
 /** Swedish and English header names of the activity download. */
 const COLUMNS = {
@@ -81,6 +81,8 @@ export interface PaypalOptions {
   accountRef?: string
   /** Emit a non-zero fee as its own movement, leaving the main movement at gross. Default true. */
   splitFees?: boolean
+  /** Names of the owner as PayPal prints them; a payment to or from one of these names is an own-account transfer. */
+  ownNames?: readonly string[]
 }
 
 export interface PaypalParseResult extends NamedParseResult {
@@ -103,6 +105,7 @@ export function parsePaypalActivity(input: Uint8Array | string, options: PaypalO
   const format = english ? 'decimal-dot' : 'swedish'
   const accountRef = options.accountRef ?? 'paypal'
   const splitFees = options.splitFees ?? true
+  const ownNames = new Set((options.ownNames ?? []).map((n) => normalizeText(n).toLowerCase()))
   const fingerprinter = new Fingerprinter()
   const movements: NamedMovementCandidate[] = []
   const balanceRows: { accountRef: string; date: string; currency: string; balance: string }[] = []
@@ -142,15 +145,18 @@ export function parsePaypalActivity(input: Uint8Array | string, options: PaypalO
       const sourceType = cell(record, ix.type)
       const mapped = paypalFlowType(sourceType)
       if (!mapped) unknown.note(sourceType, line)
-      const flowType = mapped ?? 'other'
       const name = cell(record, ix.name).normalize('NFC')
+      // A payment to or from the owner's own name moves money between own accounts.
+      const own = mapped === 'payment' && Boolean(name) && ownNames.has(normalizeText(name).toLowerCase())
+      const flowType = own ? (net.isNegative() ? 'withdrawal' : 'deposit') : mapped ?? 'other'
       const title = cell(record, ix.title) || cell(record, ix.subject)
       const description = [sourceType, name, title].filter(Boolean).join(' · ')
       const id = cell(record, ix.id)
       const reference = cell(record, ix.reference)
       const direction = net.isNegative() ? 'out' : 'in'
-      const transferHint: TransferHint | undefined = flowType === 'deposit' || flowType === 'withdrawal'
-        ? { direction, label: 'linked card or bank account', confidence: 'medium' } : undefined
+      let transferHint: TransferHint | undefined
+      if (own) transferHint = { direction, label: name, confidence: 'high' }
+      else if (flowType === 'deposit' || flowType === 'withdrawal') transferHint = { direction, label: 'linked card or bank account', confidence: 'medium' }
       const mainAmount = splitFees && !fee.isZero() ? gross : net
       movements.push(buildMovement(PAYPAL_PARSER_ID, fingerprinter, {
         accountRef, date, amount: mainAmount.toFixed(), currency, description, sourceType, flowType,

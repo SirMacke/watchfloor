@@ -2,7 +2,7 @@
  * The write API, one entry per route file under `server/api`. Route files are one line each
  * (`export default writeRoute('POST /api/accounts')`), so tests exercise exactly these handlers.
  */
-import { addPocket, closeAccount, createAccount, createEntity, reopenAccount, updateAccount } from './accounts'
+import { addPocket, closeAccount, createAccount, createEntity, reopenAccount, setOwnership, updateAccount } from './accounts'
 import { closeMonthHandler, correctionHandler } from './close'
 import type { WriteHandler } from './context'
 import { archiveListHandler, commitHandler, inspectHandler, namedCommitHandler, namedPreviewHandler, previewHandler, reparseHandler } from './imports'
@@ -16,6 +16,7 @@ export const WRITE_ROUTES = {
   'GET /api/entry/context': contextHandler,
   'GET /api/entry/movements': movementsHandler,
   'POST /api/entities': createEntity,
+  'PUT /api/entities/:id/ownership': setOwnership,
   'POST /api/accounts': createAccount,
   'PATCH /api/accounts/:id': updateAccount,
   'POST /api/accounts/:id/close': closeAccount,

@@ -8,7 +8,11 @@ export type NamedFormatId = 'avanza-transactions' | 'savelend-transactions' | 'w
 
 // ─── Named imports ───────────────────────────────────────────────────────────
 
-export interface NamedInspectRequest { files: ImportFileInput[] }
+export interface NamedInspectRequest {
+  files: ImportFileInput[]
+  /** The owner's names as the file prints them; defaults to the person entities' names. */
+  ownNames?: string[]
+}
 /** A source account, portfolio or currency balance found in the files. */
 export interface NamedSourceInfo {
   key: string
@@ -33,6 +37,8 @@ export interface NamedInspectResponse {
   sources: NamedSourceInfo[]
   rows: number
   warnings: number
+  /** Formats that recognise own-account transfers by name (Wise, PayPal): the names in use. */
+  ownNames?: string[]
 }
 
 export interface NamedAnchor {
@@ -51,6 +57,11 @@ export interface NamedOptions {
   reconstruct?: boolean
   /** Balances entered in the wizard, used as reconstruction anchors. */
   anchors?: NamedAnchor[]
+  /**
+   * Wise and PayPal: the owner's names as the file prints them. A transfer or payment to or from one of them is an
+   * own-account transfer. Defaults to the person entities' names; an empty list turns the rule off.
+   */
+  ownNames?: string[]
 }
 export interface NamedImportRequest {
   /** The uploaded files, or `archiveId` to re-parse an archived import. */

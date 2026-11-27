@@ -200,15 +200,34 @@ async function prepareSie(db: Database, bytes: Uint8Array, checksum: string, opt
       accountMappings: { [CONTRIBUTION_ACCOUNT]: { conditionalContribution: options.conditional } } })
   } catch (error) { return parseError(error) }
   const { metadata } = parsed.company
+
   let company = options.companyId ? await getEntity(db, options.companyId) : undefined
   if (options.companyId && (!company || company.kind !== 'company')) throw notFound('Company', 'companyId')
   const companyName = company?.name ?? options.companyName ?? metadata.companyName ?? 'Company'
-
-  const statements = parsed.company.fiscalYears.flatMap(fy => fy.months.map(m => ({ fy, m })))
-  const lines = statements.flatMap(({ fy, m }) => {
+  if (!company && !options.companyName) {
+    // Without an explicit company, reuse an existing company entity of the same name.
+    company = await findCompanyByName(db, companyName)
+  }
+  const warnings = [...parsed.warnings]
+  // A year with only #IB/#UB/#RES (typically the `#RAR -1` block of the next year's file) has one year-end statement
+  // whose P&L is the whole year. It is never stored as a month: that would put the year's result into its last month
+  // and replace the monthly lines imported from that year's own file. Without any month-level year in the file, the
+  // year-end balance sheet alone is kept, and only for a month the company has no lines for yet.
+  const monthly = parsed.company.fiscalYears.some(fy => fy.basis === 'vouchers' || fy.basis === 'period-balances')
+  const anchorMonths = parsed.company.fiscalYears.filter(fy => fy.basis === 'closing-balances').flatMap(fy => fy.months.map(m => `${m.month}-01`))
+  const occupied = company && !monthly ? new Set((await statementLinesFor(db, company.id, anchorMonths)).map(l => l.periodMonth)) : new Set<string>()
+  const statements = parsed.company.fiscalYears.flatMap(fy => {
+    if (fy.basis !== 'closing-balances') return fy.months.map(m => ({ fy, m, yearEnd: false }))
+    const kept = monthly ? [] : fy.months.filter(m => !occupied.has(`${m.month}-01`))
+    if (kept.length < fy.months.length) {
+      warnings.push({ code: 'year-balances-skipped', message: `Year ${fy.startDate.slice(0, 4)}: year-end balances only; no monthly statements stored` })
+    }
+    return kept.map(m => ({ fy, m, yearEnd: true }))
+  }).sort((a, b) => a.m.month.localeCompare(b.m.month))
+  const lines = statements.flatMap(({ fy, m, yearEnd }) => {
     const reconciled = m.coverage === 'covered' && fy.reconciliation.closingBalances.status === 'matched' && m.month === fy.endDate.slice(0, 7)
     const byKey = new Map<string, { basAccount: string, label: string, section: string, amount: number }>()
-    for (const section of [...m.balanceSheet.sections, ...m.profitAndLoss.sections]) {
+    for (const section of yearEnd ? m.balanceSheet.sections : [...m.balanceSheet.sections, ...m.profitAndLoss.sections]) {
       for (const line of section.accounts) {
         // Derived lines (the result not yet transferred to 2099) have no account; key them by section.
         const key = line.account ?? `${section.id}*`
@@ -224,10 +243,6 @@ async function prepareSie(db: Database, bytes: Uint8Array, checksum: string, opt
   const known = account
     ? await existingFingerprints(db, 'observation', account.id, 'import', SOURCE_SCOPE.sie4, candidates.map(c => c.sourceFingerprint))
     : new Set<string>()
-  // Without an explicit company, reuse an existing company entity of the same name.
-  if (!company && !options.companyName) {
-    company = await findCompanyByName(db, companyName)
-  }
   const stored = company ? await statementLinesFor(db, company.id, [...new Set(lines.map(l => l.periodMonth))]) : []
   const storedKeys = new Map(stored.map(l => [l.periodMonth + '|' + l.basAccount, l]))
   const unchangedLines = lines.filter(l => {
@@ -238,7 +253,7 @@ async function prepareSie(db: Database, bytes: Uint8Array, checksum: string, opt
   const preview: Prepared['preview'] = {
     parser: 'sie4', checksum, alreadyImported: !!await findImportFile(db, checksum, PARSER_ID.sie4),
     rows: parsed.company.vouchers.length, dateRange: first && last ? { from: first.m.periodStart, to: last.m.asOfDate } : null,
-    totals: [], warnings: parsed.warnings.slice(0, 50),
+    totals: [], warnings: warnings.slice(0, 50),
     counts: { movements: 0, observations: candidates.length, statementLines: lines.length, contributions: contributions.length },
     duplicates: { existing: known.size + unchangedLines, inFile: 0 },
     sample: [],

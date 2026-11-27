@@ -100,6 +100,13 @@ try {
   check('CSP has no unsafe-inline scripts', /script-src[^;]*unsafe-inline/.test(csp), false)
   check('every script tag carries the nonce', (html.match(/<script(?![^>]*\snonce=)/g) ?? []).length, 0)
   check('page shows the net worth', /5\s317\s400/.test(html), true)
+  // Cloudflare Rocket Loader defers every script without data-cfasync="false", which breaks hydration.
+  for (const path of [...pages, '/entry/accounts', '/entry/import', '/no-such-page']) {
+    // Accept: text/html, as a browser sends it; otherwise the 404 is answered as JSON.
+    const served = await (await fetch(base + path, { headers: { ...auth, Accept: 'text/html' } })).text()
+    const tags = served.match(/<script\b[^>]*>/g) ?? []
+    check(`every script tag opts out of Rocket Loader: ${path}`, tags.length > 0 && tags.every(tag => /\sdata-cfasync="false"/.test(tag)), true)
+  }
 
   if (process.env.SMOKE_BROWSER !== '0') {
     const { chromium } = await import('@playwright/test')

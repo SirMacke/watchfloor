@@ -471,13 +471,18 @@ const ASSET_SECTIONS: [string, string][] = [
   ['fixedAssets', 'Fixed assets'], ['inventoryReceivables', 'Receivables'], ['shortTermInvestments', 'Short-term investments'],
   ['cashAndBank', 'Cash & bank'],
 ]
+// Every equity section the SIE importer writes (sie4-types EQUITY_SECTIONS): book equity is their sum.
 const EQUITY_SECTIONS: [string, string][] = [
   ['shareCapital', 'Share capital'], ['shareholderContributions', 'Contributions'], ['retainedEarnings', 'Retained earnings'],
-  ['currentYearResult', 'Result YTD'],
+  ['priorYearResult', 'Prior results'], ['otherEquity', 'Other equity'], ['currentYearResult', 'Result YTD'],
 ]
+/** Earned equity before this year: retained earnings, undisposed prior-year results and other equity. */
+const EARNED_SECTIONS = ['retainedEarnings', 'priorYearResult', 'otherEquity']
 const LIABILITY_SECTIONS = ['untaxedReserves', 'provisions', 'longTermLiabilities', 'currentLiabilities']
+// Every P&L section the SIE importer writes (sie4-types PROFIT_AND_LOSS_SECTIONS: goods, financial incl. appropriations,
+// tax) plus the demo dataset's materials and appropriations. A section missing here drops out of the monthly result.
 const COST_SECTIONS: [string, string][] = [
-  ['materials', 'Materials'], ['otherExternal', 'External costs'], ['personnel', 'Personnel'], ['depreciation', 'Depreciation'],
+  ['goods', 'Goods'], ['materials', 'Materials'], ['otherExternal', 'External costs'], ['personnel', 'Personnel'], ['depreciation', 'Depreciation'],
   ['financial', 'Financial items'], ['appropriations', 'Appropriations'], ['tax', 'Tax'],
 ]
 const PROFIT_SECTIONS = new Set(['revenue', ...COST_SECTIONS.map(([key]) => key)])
@@ -510,20 +515,23 @@ function company(model: Model, info: AccountInfo, id: string): CompanyDetail {
   })
   const totalAssets = (month: string) => sum(ASSET_SECTIONS.map(([key]) => section(month, key)))
   const liabilities = (month: string) => sum(LIABILITY_SECTIONS.map(key => section(month, key)))
-  const retained = section(latest, 'retainedEarnings')
+  const retained = sum(EARNED_SECTIONS.map(key => section(latest, key)))
   const equityChildren = EQUITY_SECTIONS.filter(([key]) => present(key)).map(([key, label]) => ({
-    label: key === 'retainedEarnings' && retained < 0 ? 'Prior losses' : label, values: values(month => section(month, key)),
+    label: key === 'retainedEarnings' && section(latest, key) < 0 ? 'Prior losses' : label, values: values(month => section(month, key)),
   }))
   const costRows = COST_SECTIONS.filter(([key]) => present(key)).map(([key, label]) => ({ label, values: values(month => section(month, key)) }))
   const hasFinancial = present('financial')
   const value = accountWorth(model, model.currentMonth, info.row.id) ?? 0
   const closing = equityAt(latest)
-  const openingMonth = months.filter(m => m < `${year}-01`).at(-1) ?? columns[0] ?? latest
-  const opening = equityAt(openingMonth)
+  // Opening: the last statement before the year, else (first year of the books) the first month before its result.
+  const priorMonth = months.filter(m => m < `${year}-01`).at(-1)
+  const openingMonth = priorMonth ?? columns[0] ?? latest
+  const opening = equityAt(openingMonth) - (priorMonth ? 0 : section(openingMonth, 'currentYearResult'))
   const paidIn = section(latest, 'shareholderContributions') + section(latest, 'shareCapital')
     - section(openingMonth, 'shareholderContributions') - section(openingMonth, 'shareCapital')
+  // The year's result is the change in 2099 (transferred plus not yet transferred), which equals the sum of the months.
   const ytd = section(latest, 'currentYearResult')
-  const resultYear = openingMonth < `${year}-01` ? ytd : ytd - section(openingMonth, 'currentYearResult')
+  const resultYear = ytd
   const dividends = opening + paidIn + resultYear - closing
   const ownership = Number(model.rows.ownershipInterest.find(o => o.entityId === entity?.id && o.holderEntityId === info.row.holderEntityId)?.share ?? 1)
   const net = Number(wealthMonth(model, model.currentMonth).net)

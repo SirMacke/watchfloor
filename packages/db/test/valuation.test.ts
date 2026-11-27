@@ -1,6 +1,9 @@
 import { valueMonth } from '@watchfloor/domain'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { commitImport, createTestClient, getAccount, loadValuationData, reportingOwners, type Client } from '../src'
+import { eq } from 'drizzle-orm'
+import {
+  OWNERSHIP_FROM_START, commitImport, createTestClient, entryContext, getAccount, loadValuationData, reportingOwners, setOwnership, type Client,
+} from '../src'
 import * as s from '../src/schema'
 
 // loadValuationData → engine for the two inputs that are not plain observations: a company account linked to its
@@ -97,6 +100,37 @@ describe('company accounts', () => {
     // An existing link is never moved by an import.
     await commit('e_other', 'a_firm', 'x2')
     expect((await getAccount(db, 'a_firm'))!.companyEntityId).toBe('e_firm')
+  })
+
+  it('setOwnership: a first share covers the whole history, a change corrects it in place, and a company never exceeds 100 %', async () => {
+    const db = client.db
+    const today = '2026-12-01'
+    // e_other (linked to a_new above) has no interest yet: the holder owns all of its 100 equity.
+    expect(value(await loadValuationData(db), '2026-03', 'a_new').value).toBe('100')
+    const first = await setOwnership(db, { holderEntityId: 'e_me', entityId: 'e_other', share: '0.4', today })
+    expect(first).toMatchObject({ exceeded: false, changed: true })
+    const [row] = await db.select().from(s.ownershipInterest).where(eq(s.ownershipInterest.entityId, 'e_other'))
+    expect(row).toMatchObject({ holderEntityId: 'e_me', effectiveFrom: OWNERSHIP_FROM_START, effectiveTo: null })
+    expect(value(await loadValuationData(db), '2026-03', 'a_new').value).toBe('40')
+
+    expect(await setOwnership(db, { holderEntityId: 'e_me', entityId: 'e_other', share: '0.4', today })).toMatchObject({ id: row!.id, changed: false })
+    expect(await setOwnership(db, { holderEntityId: 'e_me', entityId: 'e_other', share: '0.25', today })).toMatchObject({ id: row!.id, changed: true })
+    expect(await db.select().from(s.ownershipInterest).where(eq(s.ownershipInterest.entityId, 'e_other'))).toHaveLength(1)
+    expect(value(await loadValuationData(db), '2026-03', 'a_new').value).toBe('25')
+
+    expect(await setOwnership(db, { holderEntityId: 'e_co', entityId: 'e_other', share: '0.75', today })).toMatchObject({ exceeded: false })
+    expect(await setOwnership(db, { holderEntityId: 'e_co', entityId: 'e_other', share: '0.76', today })).toEqual({ exceeded: true })
+    expect(await setOwnership(db, { holderEntityId: 'e_me', entityId: 'e_other', share: '0.3', today })).toEqual({ exceeded: true })
+    expect(value(await loadValuationData(db), '2026-03', 'a_new').value).toBe('25')
+
+    // A dated interest (as seeded) keeps its start: only the share changes.
+    await setOwnership(db, { holderEntityId: 'e_me', entityId: 'e_firm', share: '0.5', today })
+    expect((await db.select().from(s.ownershipInterest).where(eq(s.ownershipInterest.id, 'own_firm')))[0]).toMatchObject({ share: '0.5000000000', effectiveFrom: '2026-01-01' })
+    expect(value(await loadValuationData(db), '2026-01', 'a_firm').value).toBe('14500') // 29 000 × 0.5
+    const context = await entryContext(db, today)
+    expect(context.ownership.map(o => [o.holderEntityId, o.entityId, Number(o.share)]).sort()).toEqual([
+      ['e_co', 'e_other', 0.75], ['e_me', 'e_firm', 0.5], ['e_me', 'e_other', 0.25],
+    ])
   })
 
   it('cannot link a non-company account', async () => {

@@ -13,11 +13,12 @@ import { etoroInputFromSheets, looksLikeXlsx, readWorkbookSheets } from './xlsx.
 export const NAMED_FORMATS = [AVANZA_PARSER_ID, SAVELEND_PARSER_ID, WISE_PARSER_ID, PAYPAL_PARSER_ID, ETORO_PARSER_ID] as const
 export type NamedFormat = typeof NAMED_FORMATS[number]
 
-export const NAMED_FORMAT_INFO: Record<NamedFormat, { label: string; institution: string; version: string; multiFile: boolean }> = {
+/** `ownNames`: the format recognises own-account transfers by the owner's name (`NamedRunOptions.ownNames`). */
+export const NAMED_FORMAT_INFO: Record<NamedFormat, { label: string; institution: string; version: string; multiFile: boolean; ownNames?: boolean }> = {
   [AVANZA_PARSER_ID]: { label: 'Avanza transactions', institution: 'Avanza', version: AVANZA_PARSER_VERSION, multiFile: true },
   [SAVELEND_PARSER_ID]: { label: 'SaveLend transactions', institution: 'SaveLend', version: SAVELEND_PARSER_VERSION, multiFile: true },
-  [WISE_PARSER_ID]: { label: 'Wise statement', institution: 'Wise', version: WISE_PARSER_VERSION, multiFile: true },
-  [PAYPAL_PARSER_ID]: { label: 'PayPal activity', institution: 'PayPal', version: PAYPAL_PARSER_VERSION, multiFile: true },
+  [WISE_PARSER_ID]: { label: 'Wise statement', institution: 'Wise', version: WISE_PARSER_VERSION, multiFile: true, ownNames: true },
+  [PAYPAL_PARSER_ID]: { label: 'PayPal activity', institution: 'PayPal', version: PAYPAL_PARSER_VERSION, multiFile: true, ownNames: true },
   [ETORO_PARSER_ID]: { label: 'eToro account statement', institution: 'eToro', version: ETORO_PARSER_VERSION, multiFile: true },
 }
 
@@ -111,7 +112,7 @@ export interface NamedSource {
 }
 
 export interface NamedRunOptions {
-  /** Owner names as Wise prints them (own-account transfers). */
+  /** Owner names as Wise and PayPal print them (own-account transfers). */
   ownNames?: readonly string[]
 }
 
@@ -165,7 +166,7 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
       result = parseWiseStatements(files.map((f) => f.bytes), { ownNames: options.ownNames ?? [] })
       break
     case PAYPAL_PARSER_ID: {
-      const parsed = files.map((f) => parsePaypalActivity(f.bytes))
+      const parsed = files.map((f) => parsePaypalActivity(f.bytes, { ownNames: options.ownNames ?? [] }))
       result = files.length === 1 ? parsed[0]! : merge(parsed, format, PAYPAL_PARSER_VERSION)
       break
     }

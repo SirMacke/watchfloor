@@ -9,7 +9,8 @@ runs them through the real gate decision (`authorize`) on in-memory PGlite.
 |---|---|
 | `GET /api/entry/context`, `GET /api/entry/movements?month=` | Choices for the forms; movements for tagging |
 | `POST /api/entities` | Person or company entity |
-| `POST /api/accounts`, `PATCH /api/accounts/:id` | Create/edit; a mode change is effective-dated (`modeFrom`) |
+| `PUT /api/entities/:id/ownership` | A holder's share of a company: `{ holderId, percent }`, 0 < percent ≤ 100 |
+| `POST /api/accounts`, `PATCH /api/accounts/:id` | Create/edit; a mode change is effective-dated (`modeFrom`); `companyId` links a company account to its company (or `null`) |
 | `POST /api/accounts/:id/close`, `/reopen`, `/pockets` | Lifecycle; currency pockets |
 | `POST /api/accounts/:id/values` | Manual value for a month: balance (mode total) or pockets + holdings (mode components) |
 | `POST /api/imports/inspect`, `/preview`, `POST /api/imports` | CSV header sniff; parse + compare; commit with the preview token |
@@ -24,6 +25,12 @@ Rules:
 - Gate first (`plugins/00-security.ts`: Access JWT, Origin on mutations, `no-store`); `http.ts` then requires
   `application/json` on mutations (415 otherwise), so a cross-site form post fails even if Origin checks were
   bypassed. Every successful mutation writes one `audit_event` (type, actor `sub`, target id; never amounts).
+- **Company link and share:** a `company` account linked to a company entity (`companyId`; set here or by an SIE4
+  import) is valued at book equity × the holder's share. The share is one `ownership_interest` row per holder and
+  company: a first share counts from `OWNERSHIP_FROM_START` (the whole history) and a later one corrects the row in
+  force in place, so past months are restated on the next valuation (closed months keep their revision until
+  corrected). Shares of all holders in a company may not exceed 100 % (409 `share_exceeded`). A link is refused on
+  other account classes and dropped when the class changes. Not done: a dated change of share (sold half in June).
 - Manual values are observations with `source_kind = statement`, `source_scope = manual` and a deterministic
   fingerprint: re-submitting is a no-op, a new value for the same date is a new row with `revision_of`. A
   components entry is a complete snapshot set by default (missing components are retired).
@@ -47,7 +54,10 @@ Rules:
   ref in `source_scope` (`named:<format>:<ref>`), which is how a re-import remembers the mapping. Transfer legs
   the parser paired, and legs matching an unlinked stored movement in another account (opposite amount, same
   currency, within four days), get one `transfer_group` on approval and become `transfer` flows; links to stored
-  legs are applied right after the commit (re-importing completes them if interrupted). For an account with
+  legs are applied right after the commit (re-importing completes them if interrupted). Wise and PayPal mark a
+  transfer or payment to or from the owner's own name as an own-account transfer; the names are `named.ownNames`
+  (shown in the mapping step, part of the preview token and the archived options) and default to the person
+  entities' names. For an account with
   movements and a same-scope anchor (a stored manual, statement, API or imported balance dated no earlier than the
   first movement, or one entered in the wizard), month-end values are walked from the anchor
   (`reconstructMonthEndBalances`) and stored with `source_kind = reconstructed`, `confidence = estimated`; a month
