@@ -131,3 +131,13 @@ chart as a hatched segment of cumulative cost from the first purchase onward,
 i.e. what net worth would be without that spending; the milestone flag marks
 the start and its tooltip shows the total. Replaces the separate
 "investments in yourself" ledger.
+
+## D-0020 — No wall mode; fewer boxes; dot field is a defining feature (2026-11-27)
+
+Owner on revision 3: drop wall mode entirely (the overview itself is the
+always-on screen); top bar and status line must not be boxed; the fading
+rounded-square dot field from variant C stays as a visible, modern background
+feature, calmer only where text sits. Revision 3 had confined the dots to tile
+gutters, which in effect removed them: that misread the owner's "a bit too
+visible in some places" as "hide it". Built as design revision 4 (design/rev4/).
+Supersedes the wall-mode parts of the earlier concept and plan §7.

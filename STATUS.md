@@ -28,7 +28,8 @@ milestones plus spending tags with cost on the chart (D-0019).
 
 ## In flight (2026-11-27)
 
-Design revision 3 (`design/rev3/`): one merged design from the owner's verdict
+Design revision 4 (`design/rev4/`, D-0020): rev3 without wall mode, unboxed top bar
+and status line, dot field restored. Revision 3 (`design/rev3/`): merged design from the owner's verdict
 on variants A, B and C (D-0018), including the spending-tag cost overlay
 (D-0019). Codex Sol.
 
@@ -36,7 +37,7 @@ on variants A, B and C (D-0018), including the spending-tag cost overlay
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D15 | Approve revision 3 as the design system for M0 | After screenshots |
+| D15 | Approve revision 4 as the design system for M0 | After screenshots |
 
 ## Next
 
