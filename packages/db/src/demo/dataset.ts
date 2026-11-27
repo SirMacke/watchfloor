@@ -1,0 +1,473 @@
+// Deterministic synthetic demo dataset. Pure: no database access, no clock, no global RNG, so the
+// same rows come out on every run. All names, amounts and rates are invented.
+import { createHash } from 'node:crypto'
+import Decimal from 'decimal.js'
+import type * as s from '../schema'
+import { buildCompanies, CONTRIBUTIONS, REPAYMENTS } from './companies'
+import { buildPersona, CRYPTO_INDEX, LATEST_QUOTES, splitClass, type ClassKey, type PersonaMonth } from './persona'
+
+type Insert<T extends { $inferInsert: unknown }> = T['$inferInsert']
+export interface DemoDataset {
+  persona: PersonaMonth[]
+  person: Insert<typeof s.person>[]
+  entity: Insert<typeof s.entity>[]
+  institution: Insert<typeof s.institution>[]
+  connection: Insert<typeof s.connection>[]
+  account: Insert<typeof s.account>[]
+  accountValuationMode: Insert<typeof s.accountValuationMode>[]
+  pocket: Insert<typeof s.pocket>[]
+  instrument: Insert<typeof s.instrument>[]
+  importFile: Insert<typeof s.importFile>[]
+  observation: Insert<typeof s.observation>[]
+  price: Insert<typeof s.price>[]
+  fxRate: Insert<typeof s.fxRate>[]
+  rule: Insert<typeof s.rule>[]
+  movement: Insert<typeof s.movement>[]
+  movementSplit: Insert<typeof s.movementSplit>[]
+  tag: Insert<typeof s.tag>[]
+  movementTag: Insert<typeof s.movementTag>[]
+  milestone: Insert<typeof s.milestone>[]
+  coverageInterval: Insert<typeof s.coverageInterval>[]
+  asset: Insert<typeof s.asset>[]
+  ownershipInterest: Insert<typeof s.ownershipInterest>[]
+  assetEvent: Insert<typeof s.assetEvent>[]
+  companyStatementLine: Insert<typeof s.companyStatementLine>[]
+  shareholderContribution: Insert<typeof s.shareholderContribution>[]
+  loanBookStatement: Insert<typeof s.loanBookStatement>[]
+  loanBookEvent: Insert<typeof s.loanBookEvent>[]
+  closeRevision: (Pick<Insert<typeof s.closeRevision>, 'month' | 'policyVersion' | 'inputs' | 'results' | 'reason'> & { id: string, createdAt: string })[]
+  auditEvent: Insert<typeof s.auditEvent>[]
+  plan: Insert<typeof s.plan>[]
+  scenario: Insert<typeof s.scenario>[]
+  assumption: Insert<typeof s.assumption>[]
+  goal: Insert<typeof s.goal>[]
+}
+
+export const DEMO_SOURCE_SCOPE = 'demo'
+export const DEMO_POLICY_VERSION = 'demo-policy-1'
+export const DEMO_PERSON_ID = 'demo_person'
+const SEK = 'SEK'
+
+const hashId = (prefix: string, ...parts: (string | number)[]) =>
+  prefix + '_' + createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 20)
+const dec = (value: Decimal.Value, dp = 6) => new Decimal(value).toDecimalPlaces(dp).toFixed()
+const round2 = (value: number) => Math.round(value * 100) / 100
+const pad = (n: number) => String(n).padStart(2, '0')
+function monthEnd(key: string) {
+  const [y, m] = key.split('-').map(Number) as [number, number]
+  return `${key}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`
+}
+function nextDay(date: string) {
+  const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10)
+}
+const at = (date: string, time = '06:00:00') => `${date}T${time}Z`
+/** The open month is observed on 26 Nov 2026 rather than at month-end. */
+export const LATEST_DATE = '2026-11-26'
+
+// ─── Accounts ────────────────────────────────────────────────────────────────
+interface AccountSpec {
+  id: string, key: string, cls: ClassKey | 'liability', name: string, type: string, holder: string, institution: string,
+  connection?: string, tier: string, freshness: number, opened: string, mode: 'total' | 'components', unit: string,
+  sourceKind: Insert<typeof s.observation>['sourceKind'], maturity?: string
+}
+const ACCOUNTS: AccountSpec[] = [
+  { id: 'acc_spending', key: 'spending', cls: 'cash', name: 'Demo Bank · Spending', type: 'current', holder: 'ent_person', institution: 'inst_bank', connection: 'conn_bank', tier: 'immediate', freshness: 45, opened: '2016-08-01', mode: 'total', unit: SEK, sourceKind: 'psd2' },
+  { id: 'acc_savings', key: 'savings', cls: 'cash', name: 'Demo Bank · Savings', type: 'savings', holder: 'ent_person', institution: 'inst_bank', connection: 'conn_bank', tier: 'immediate', freshness: 45, opened: '2017-02-01', mode: 'total', unit: SEK, sourceKind: 'psd2' },
+  { id: 'acc_fx_buffer', key: 'fx_buffer', cls: 'cash', name: 'Demo Bank · EUR buffer', type: 'multi_currency', holder: 'ent_person', institution: 'inst_bank', connection: 'conn_bank', tier: 'immediate', freshness: 45, opened: '2020-04-01', mode: 'components', unit: SEK, sourceKind: 'psd2' },
+  { id: 'acc_isk', key: 'isk', cls: 'broker', name: 'Demo Broker · ISK', type: 'isk', holder: 'ent_person', institution: 'inst_broker', connection: 'conn_broker', tier: 'days', freshness: 7, opened: '2017-05-01', mode: 'total', unit: SEK, sourceKind: 'api' },
+  { id: 'acc_kf', key: 'kf', cls: 'broker', name: 'Demo Broker · KF', type: 'endowment_insurance', holder: 'ent_person', institution: 'inst_broker', connection: 'conn_broker', tier: 'days', freshness: 7, opened: '2019-01-01', mode: 'total', unit: SEK, sourceKind: 'api' },
+  { id: 'acc_social', key: 'social', cls: 'broker', name: 'Social trading · USD portfolio', type: 'brokerage', holder: 'ent_person', institution: 'inst_social', tier: 'days', freshness: 7, opened: '2020-09-01', mode: 'total', unit: 'USD', sourceKind: 'import' },
+  { id: 'acc_holding', key: 'holding', cls: 'company', name: 'Exempel Holding AB', type: 'company_equity', holder: 'ent_person', institution: 'inst_books', tier: 'illiquid', freshness: 62, opened: '2021-03-01', mode: 'total', unit: SEK, sourceKind: 'import' },
+  { id: 'acc_konsult', key: 'konsult', cls: 'company', name: 'Demo Konsult AB', type: 'company_equity', holder: 'ent_person', institution: 'inst_books', tier: 'illiquid', freshness: 62, opened: '2024-09-02', mode: 'total', unit: SEK, sourceKind: 'import' },
+  { id: 'acc_p2p', key: 'p2p', cls: 'p2p', name: 'Demo P2P · Loan book', type: 'p2p_loan_book', holder: 'ent_person', institution: 'inst_p2p', tier: 'months', freshness: 45, opened: '2020-02-01', mode: 'total', unit: SEK, sourceKind: 'statement' },
+  { id: 'acc_rigs', key: 'rigs', cls: 'physical', name: 'Mining rigs (3)', type: 'physical_register', holder: 'ent_person', institution: 'inst_register', tier: 'months', freshness: 30, opened: '2023-08-18', mode: 'total', unit: SEK, sourceKind: 'derived' },
+  { id: 'acc_camera', key: 'camera', cls: 'physical', name: 'Camera & audio kit', type: 'physical_register', holder: 'ent_person', institution: 'inst_register', tier: 'months', freshness: 30, opened: '2021-05-21', mode: 'total', unit: SEK, sourceKind: 'derived' },
+  { id: 'acc_resale', key: 'resale', cls: 'physical', name: 'Resale stock', type: 'physical_register', holder: 'ent_person', institution: 'inst_register', tier: 'months', freshness: 30, opened: '2021-11-05', mode: 'total', unit: SEK, sourceKind: 'derived' },
+  { id: 'acc_exchange', key: 'exchange', cls: 'crypto', name: 'Demo Exchange · Spot & staking', type: 'crypto_exchange', holder: 'ent_person', institution: 'inst_exchange', connection: 'conn_exchange', tier: 'immediate', freshness: 7, opened: '2019-11-01', mode: 'components', unit: SEK, sourceKind: 'api' },
+  { id: 'acc_btc_wallet', key: 'btc_wallet', cls: 'crypto', name: 'Cold wallet · BTC', type: 'crypto_wallet', holder: 'ent_person', institution: 'inst_chain', tier: 'days', freshness: 7, opened: '2020-01-01', mode: 'components', unit: SEK, sourceKind: 'api' },
+  { id: 'acc_eth_wallet', key: 'eth_wallet', cls: 'crypto', name: 'Cold wallet · ETH', type: 'crypto_wallet', holder: 'ent_person', institution: 'inst_chain', tier: 'days', freshness: 7, opened: '2020-01-01', mode: 'components', unit: SEK, sourceKind: 'api' },
+  { id: 'acc_student_loan', key: 'student_loan', cls: 'liability', name: 'Demo Lender · Student loan', type: 'student_loan', holder: 'ent_person', institution: 'inst_lender', tier: 'n/a', freshness: 400, opened: '2015-09-01', mode: 'total', unit: SEK, sourceKind: 'statement', maturity: '2031-12-31' },
+]
+const accountId = (key: string) => ACCOUNTS.find(a => a.key === key)!.id
+
+/** Deterministic reference rates at each month-end, anchored on the latest REFERENCE quotes. */
+function quotes(i: number) {
+  return {
+    EUR: new Decimal(LATEST_QUOTES.EUR + 0.38 * (Math.sin(i / 6.5) - Math.sin(59 / 6.5))).toDecimalPlaces(4).toNumber(),
+    USD: new Decimal(LATEST_QUOTES.USD + 0.75 * (Math.cos(i / 8) - Math.cos(59 / 8))).toDecimalPlaces(4).toNumber(),
+    BTC: Math.round(LATEST_QUOTES.BTC * CRYPTO_INDEX[i]! / CRYPTO_INDEX[59]!),
+    ETH: round2(LATEST_QUOTES.ETH * CRYPTO_INDEX[i]! / CRYPTO_INDEX[59]! * (1 + 0.08 * (Math.sin(i / 4) - Math.sin(59 / 4)))),
+  }
+}
+
+/** Physical class split: rigs exist from Aug 2023; the rest declines smoothly to the register values. */
+function physicalSplit(p: PersonaMonth, before: number) {
+  const nonRigLatest = 20375 + 10595
+  const nonRig = p.i < 20 ? p.v.physical : Math.round(before + (nonRigLatest - before) * (p.i - 19) / 40)
+  const resale = Math.round(nonRig * 10595 / nonRigLatest)
+  return { rigs: p.v.physical - nonRig, camera: nonRig - resale, resale }
+}
+
+export function buildDemoDataset(): DemoDataset {
+  const persona = buildPersona()
+  const companies = buildCompanies(persona)
+  const konsultEquity = new Map(companies.konsult.map(m => [m.key, m.equity]))
+  const holdingEquity = new Map(companies.holding.map(m => [m.key, m.equity]))
+  const d: DemoDataset = {
+    persona, person: [], entity: [], institution: [], connection: [], account: [], accountValuationMode: [], pocket: [], instrument: [],
+    importFile: [], observation: [], price: [], fxRate: [], rule: [], movement: [], movementSplit: [], tag: [], movementTag: [],
+    milestone: [], coverageInterval: [], asset: [], ownershipInterest: [], assetEvent: [], companyStatementLine: [],
+    shareholderContribution: [], loanBookStatement: [], loanBookEvent: [], closeRevision: [], auditEvent: [], plan: [], scenario: [],
+    assumption: [], goal: [],
+  }
+
+  // ─── Parties, institutions, connections ──────────────────────────────────────
+  d.person.push({ id: DEMO_PERSON_ID, name: 'Demo Person' }, { id: 'demo_co_owner', name: 'Demo Co-owner' })
+  d.entity.push(
+    { id: 'ent_person', name: 'Demo Person', kind: 'person', personId: DEMO_PERSON_ID },
+    { id: 'ent_holding', name: 'Exempel Holding AB', kind: 'company' },
+    { id: 'ent_konsult', name: 'Demo Konsult AB', kind: 'company' },
+    { id: 'ent_co_owner', name: 'Demo Co-owner', kind: 'person', personId: 'demo_co_owner' },
+  )
+  d.ownershipInterest.push(
+    { id: 'own_holding', holderEntityId: 'ent_person', entityId: 'ent_holding', share: '1', effectiveFrom: '2021-03-01' },
+    { id: 'own_konsult', holderEntityId: 'ent_person', entityId: 'ent_konsult', share: '1', effectiveFrom: '2024-09-02' },
+  )
+  for (const [id, name] of [['inst_bank', 'Demo Bank'], ['inst_broker', 'Demo Broker'], ['inst_social', 'Social trading'],
+    ['inst_books', 'Company books'], ['inst_p2p', 'Demo P2P'], ['inst_register', 'Physical assets'], ['inst_exchange', 'Demo Exchange'],
+    ['inst_chain', 'Cold wallets (on-chain)'], ['inst_lender', 'Demo Lender']] as const) d.institution.push({ id, name })
+  d.connection.push(
+    { id: 'conn_bank', institutionId: 'inst_bank', name: 'Demo Bank via PSD2 (demo)', authState: 'consent_expired', consentExpiry: at('2026-11-17', '09:00:00'), verifiedReadOnly: true },
+    { id: 'conn_broker', institutionId: 'inst_broker', name: 'Demo Broker read-only API (demo)', authState: 'ok', verifiedReadOnly: true },
+    { id: 'conn_exchange', institutionId: 'inst_exchange', name: 'Demo Exchange view-only key (demo)', authState: 'ok', verifiedReadOnly: true },
+  )
+  for (const a of ACCOUNTS) {
+    d.account.push({ id: a.id, name: a.name, type: a.type, holderEntityId: a.holder, institutionId: a.institution, connectionId: a.connection ?? null,
+      reportingClass: a.cls, liquidityTier: a.tier, freshnessDays: a.freshness, openedOn: a.opened, maturityDate: a.maturity ?? null })
+    d.accountValuationMode.push({ id: `mode_${a.key}`, accountId: a.id, mode: a.mode, effectiveFrom: a.opened })
+  }
+  for (const currency of ['SEK', 'EUR', 'USD']) d.pocket.push({ id: `pocket_fx_${currency.toLowerCase()}`, accountId: 'acc_fx_buffer', currency })
+  d.instrument.push(
+    { id: 'ins_btc', name: 'Bitcoin', kind: 'token', symbol: 'BTC', chain: 'bitcoin', quoteUnit: SEK },
+    { id: 'ins_eth', name: 'Ether', kind: 'token', symbol: 'ETH', chain: 'ethereum', quoteUnit: SEK },
+  )
+  const importFile = (id: string, parser: string, created: string) =>
+    d.importFile.push({ id, checksum: createHash('sha256').update(id).digest('hex'), parser, parserVersion: '1.0.0', status: 'committed', createdAt: created })
+  importFile('imp_p2p_2026_11', 'demo-p2p-statement', at('2026-11-24'))
+  importFile('imp_sie_holding', 'sie4', at('2026-11-05'))
+  importFile('imp_sie_konsult', 'sie4', at('2026-11-05'))
+  importFile('imp_social_csv', 'generic-csv', at('2026-11-02'))
+
+  // ─── Prices and FX ───────────────────────────────────────────────────────────
+  const quoteRows = new Map<number, { fx: Record<'EUR' | 'USD', string | null>, price: Record<'BTC' | 'ETH', string> }>()
+  for (const p of persona) {
+    const date = p.i === 59 ? LATEST_DATE : monthEnd(p.key), q = quotes(p.i), recorded = at(p.i === 59 ? date : nextDay(date), '05:00:00')
+    const ids = { fx: { EUR: hashId('fx', 'EUR', date), USD: hashId('fx', 'USD', date) as string | null }, price: { BTC: hashId('px', 'BTC', date), ETH: hashId('px', 'ETH', date) } }
+    d.fxRate.push({ id: ids.fx.EUR, base: 'EUR', quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q.EUR, 10), recordedAt: recorded })
+    // July 2026: the USD/SEK fix is missing at month-end (the "incomplete" month in the mockups).
+    if (p.gap?.key === 'broker') ids.fx.USD = null
+    else d.fxRate.push({ id: ids.fx.USD!, base: 'USD', quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q.USD, 10), recordedAt: recorded })
+    d.price.push({ id: ids.price.BTC, instrumentId: 'ins_btc', effectiveDate: date, provider: 'demo-market-data', unit: SEK, amount: dec(q.BTC, 10), recordedAt: recorded })
+    d.price.push({ id: ids.price.ETH, instrumentId: 'ins_eth', effectiveDate: date, provider: 'demo-market-data', unit: SEK, amount: dec(q.ETH, 10), recordedAt: recorded })
+    quoteRows.set(p.i, ids)
+  }
+
+  // ─── Observations ────────────────────────────────────────────────────────────
+  const monthObs = new Map<number, string[]>()
+  const observe = (p: PersonaMonth, key: string, o: Partial<Insert<typeof s.observation>> & { amount?: string | null, quantity?: string | null, unit: string }, part = 'total') => {
+    const spec = ACCOUNTS.find(a => a.key === key)!
+    const date = p.i === 59 ? LATEST_DATE : monthEnd(p.key)
+    const fingerprint = `${spec.id}:${p.key}:${part}`
+    const sourceKind = spec.cls === 'cash' && p.i <= 18 ? 'import' : spec.sourceKind
+    const row: Insert<typeof s.observation> = {
+      id: hashId('obs', fingerprint, o.revisionOf ?? ''), accountId: spec.id, scope: 'account_total', effectiveDate: date,
+      recordedAt: at(p.i === 59 ? date : nextDay(date)), sourceKind, sourceScope: DEMO_SOURCE_SCOPE, sourceFingerprint: fingerprint,
+      parserVersion: sourceKind === 'import' || sourceKind === 'statement' ? '1.0.0' : null,
+      confidence: p.i <= 18 ? 'backfilled' : 'reported', ...o,
+    }
+    d.observation.push(row)
+    if (!monthObs.has(p.i)) monthObs.set(p.i, [])
+    monthObs.get(p.i)!.push(row.id!)
+    return row
+  }
+  const money = (n: number) => dec(n)
+  let physicalBefore = 0
+  for (const p of persona) {
+    const latest = p.i === 59
+    const q = quotes(p.i)
+    // Cash: three accounts; the EUR buffer is held as SEK, EUR and USD pockets.
+    const [spending, savings, buffer] = splitClass('cash', p, latest)
+    observe(p, 'spending', { amount: money(spending!), unit: SEK })
+    observe(p, 'savings', { amount: money(savings!), unit: SEK })
+    const eur = latest ? 8400.50 : round2(buffer! * .76 / q.EUR)
+    const usd = latest ? 2640.25 : round2(buffer! * .21 / q.USD)
+    const sekPocket = new Decimal(buffer!).minus(new Decimal(eur).times(q.EUR)).minus(new Decimal(usd).times(q.USD)).toDecimalPlaces(2)
+    const snapshot = `snap:acc_fx_buffer:${p.key}`
+    for (const [currency, amount] of [['SEK', sekPocket], ['EUR', eur], ['USD', usd]] as const) {
+      observe(p, 'fx_buffer', { scope: 'pocket', pocketId: `pocket_fx_${currency.toLowerCase()}`, amount: dec(amount), unit: currency,
+        snapshotSetId: snapshot, complete: true }, `pocket:${currency}`)
+    }
+    // Brokerage: ISK and KF in SEK, the social-trading portfolio in USD.
+    const [isk, kf, social] = splitClass('broker', p, latest, p.brokerFull)
+    observe(p, 'isk', { amount: money(isk!), unit: SEK })
+    observe(p, 'kf', { amount: money(kf!), unit: SEK })
+    observe(p, 'social', { amount: dec(round2(social! / q.USD)), unit: 'USD', importRef: latest ? 'imp_social_csv' : null })
+    // Companies: equity mode, book equity from the monthly statements.
+    observe(p, 'holding', { amount: money(holdingEquity.get(p.key)!), unit: SEK, importRef: 'imp_sie_holding' })
+    if (konsultEquity.has(p.key)) observe(p, 'konsult', { amount: money(konsultEquity.get(p.key)!), unit: SEK, importRef: 'imp_sie_konsult' })
+    // P2P: months 3 and 4 have no statement (unknown, shown as a gap).
+    if (p.gap?.key !== 'p2p') {
+      if (p.revised) {
+        const first = observe(p, 'p2p', { amount: money(p.v.p2p + 1800), unit: SEK })
+        observe(p, 'p2p', { amount: money(p.v.p2p), unit: SEK, revisionOf: first.id!, sourceFingerprint: `acc_p2p:${p.key}:total:rev2`,
+          recordedAt: at('2026-04-21'), reason: 'Late statement corrected a double-counted repayment' }, 'total:rev2')
+      } else {
+        observe(p, 'p2p', { amount: money(p.v.p2p), unit: SEK, importRef: latest ? 'imp_p2p_2026_11' : null })
+      }
+    }
+    // Physical register accounts.
+    if (p.i === 19) physicalBefore = p.v.physical
+    const phys = physicalSplit(p, physicalBefore || p.v.physical)
+    if (p.i >= 20) observe(p, 'rigs', { amount: money(phys.rigs), unit: SEK })
+    observe(p, 'camera', { amount: money(phys.camera), unit: SEK })
+    observe(p, 'resale', { amount: money(phys.resale), unit: SEK })
+    // Crypto: positions priced at month-end. BTC share of the class drifts as in design/rev5/crypto-p2p.js.
+    const [exchange, btcWallet, ethWallet] = splitClass('crypto', p, latest)
+    const btcTotal = Math.round(p.v.crypto * (.72 + .055 * Math.sin((p.i - 59) / 7)))
+    const positions: [string, 'BTC' | 'ETH', number][] = [
+      ['exchange', 'BTC', btcTotal - btcWallet!], ['exchange', 'ETH', exchange! - (btcTotal - btcWallet!)],
+      ['btc_wallet', 'BTC', btcWallet!], ['eth_wallet', 'ETH', ethWallet!],
+    ]
+    for (const [key, coin, value] of positions) {
+      observe(p, key, { scope: 'position', instrumentId: coin === 'BTC' ? 'ins_btc' : 'ins_eth', amount: null,
+        quantity: new Decimal(value).dividedBy(q[coin]).toDecimalPlaces(10).toFixed(), unit: coin,
+        snapshotSetId: `snap:${accountId(key)}:${p.key}`, complete: true }, `position:${coin}`)
+    }
+    // Liability: outstanding principal, positive.
+    observe(p, 'student_loan', { amount: money(p.loan), unit: SEK })
+  }
+
+  // ─── P2P loan book ───────────────────────────────────────────────────────────
+  for (const p of persona) {
+    if (p.gap?.key === 'p2p') continue
+    const date = p.i === 59 ? '2026-11-23' : monthEnd(p.key), fx = quotes(p.i).EUR
+    const impairment = p.key >= '2026-08' ? 3700 : 0
+    const evidence = impairment ? 'Demo P2P impairment schedule (claim 12 in default)' : null
+    if (p.i === 59) {
+      d.loanBookStatement.push(
+        { id: hashId('lb', p.key, 'SEK'), accountId: 'acc_p2p', effectiveDate: date, currency: SEK, cash: '4590', principal: '63000', impairment: '3700',
+          impairmentEvidence: evidence, latePrincipal: '5900', maturityBands: { '<=3m': '28800', '3-6m': '25600', '6-12m': '17200', '>12m': String(63000 + Math.round(2250 * fx) - 5900 - 3700 - 71600) } },
+        { id: hashId('lb', p.key, 'EUR'), accountId: 'acc_p2p', effectiveDate: date, currency: 'EUR', cash: '250', principal: '2250', impairment: '0' },
+      )
+      continue
+    }
+    const eurNet = round2(2500 * p.v.p2p / 91300)
+    const sekNet = new Decimal(p.v.p2p).minus(new Decimal(eurNet).times(fx)).toDecimalPlaces(2).toNumber()
+    const sekCash = Math.round(sekNet * .07), eurCash = round2(eurNet * .1)
+    d.loanBookStatement.push(
+      { id: hashId('lb', p.key, 'SEK'), accountId: 'acc_p2p', effectiveDate: date, currency: SEK, cash: dec(sekCash),
+        principal: dec(new Decimal(sekNet).minus(sekCash).plus(impairment)), impairment: dec(impairment), impairmentEvidence: evidence },
+      { id: hashId('lb', p.key, 'EUR'), accountId: 'acc_p2p', effectiveDate: date, currency: 'EUR', cash: dec(eurCash),
+        principal: dec(new Decimal(eurNet).minus(eurCash)), impairment: '0' },
+    )
+  }
+
+  // ─── Rules, tags, milestones ─────────────────────────────────────────────────
+  const COUNTERPARTY = { housing: 'Demo Housing Co-op', groceries: 'Demo Grocer', leisure: 'Demo Cinema & Sports', transport: 'Demo Rail',
+    other: 'Demo Department Store', health: 'Demo Pharmacy' } as const
+  type Category = keyof typeof COUNTERPARTY
+  d.rule.push({ id: 'rule_salary', name: 'Salary', priority: 10, matchers: [{ field: 'payer', pattern: 'Demo Employer AB' }], flowType: 'income' })
+  d.rule.push({ id: 'rule_loan', name: 'Student loan principal', priority: 20, matchers: [{ field: 'payee', pattern: 'Demo Lender' }], flowType: 'debt_principal' })
+  Object.entries(COUNTERPARTY).forEach(([category, payee], n) => d.rule.push({ id: `rule_${category}`, name: `${payee} is ${category}`,
+    priority: 30 + n * 10, matchers: [{ field: 'payee', pattern: payee }], flowType: 'spending', category: category as Category }))
+  d.tag.push({ id: 'tag_motorcycle', name: 'Motorcycle' }, { id: 'tag_holiday_2025', name: 'Holiday 2025' })
+  const TAGGED: { month: string, day: number, label: string, cost: number, tag: string, category: Category, payee: string }[] = [
+    { month: '2026-05', day: 20, label: 'Motorcycle licence', cost: 23800, tag: 'tag_motorcycle', category: 'transport', payee: 'Demo Driving School' },
+    { month: '2026-06', day: 6, label: 'Helmet & gear', cost: 12400, tag: 'tag_motorcycle', category: 'transport', payee: 'Demo Moto Shop' },
+    { month: '2026-09', day: 14, label: 'Protective gear', cost: 5900, tag: 'tag_motorcycle', category: 'transport', payee: 'Demo Moto Shop' },
+    { month: '2025-04', day: 3, label: 'Flights', cost: 8400, tag: 'tag_holiday_2025', category: 'leisure', payee: 'Demo Airline' },
+    { month: '2025-07', day: 2, label: 'Accommodation', cost: 14700, tag: 'tag_holiday_2025', category: 'leisure', payee: 'Demo Holiday Rentals' },
+    { month: '2025-08', day: 11, label: 'Local spending', cost: 9800, tag: 'tag_holiday_2025', category: 'leisure', payee: 'Demo Travel Card' },
+  ]
+  d.milestone.push(
+    { id: 'ms_rigs', date: '2023-08-18', label: 'First mining rigs' },
+    { id: 'ms_company', date: '2024-09-02', label: 'Founded company' },
+    { id: 'ms_rig_sold', date: '2025-12-12', label: 'First rig sold' },
+    { id: 'ms_licence', date: '2026-05-20', label: 'Motorcycle licence', tagId: 'tag_motorcycle' },
+    { id: 'ms_motorcycle', date: '2027-05-15', label: 'Motorcycle', tagId: 'tag_motorcycle', planned: true },
+  )
+
+  // ─── Movements ───────────────────────────────────────────────────────────────
+  const move = (account: string, date: string, amount: number, flowType: Insert<typeof s.movement>['flowType'], description: string,
+    extra: Partial<Insert<typeof s.movement>> = {}) => {
+    const fingerprint = `${account}:${date}:${description}:${amount}`
+    const row: Insert<typeof s.movement> = { id: hashId('mov', fingerprint), accountId: account, effectiveDate: date, amount: dec(amount), unit: SEK,
+      flowType, description, sourceKind: 'import', sourceScope: DEMO_SOURCE_SCOPE, sourceFingerprint: fingerprint, ...extra }
+    d.movement.push(row)
+    return row.id!
+  }
+  let transferNo = 0
+  const transfer = (from: string, to: string, outDate: string, inDate: string, amount: number, description: string) => {
+    const group = `tg_${String(++transferNo).padStart(4, '0')}`
+    move(from, outDate, -amount, 'transfer', description, { transferGroup: group, classification: 'transfer_link' })
+    move(to, inDate, amount, 'transfer', description, { transferGroup: group, classification: 'transfer_link' })
+  }
+  const SHARES: [Category, number, number][] = [['housing', .4, 1], ['groceries', .19, 12], ['leisure', .16, 18], ['transport', .09, 9], ['other', .12, 21], ['health', .04, 15]]
+  for (const p of persona) {
+    if (!p.flow) continue
+    const day = (n: number) => `${p.key}-${pad(Math.min(n, Number(monthEnd(p.key).slice(8))))}`
+    const spending = accountId('spending'), savings = accountId('savings')
+    move(spending, day(25), p.flow.salary, 'income', 'Salary', { counterparty: 'Demo Employer AB', classification: 'rule', ruleId: 'rule_salary' })
+    if (p.m === 11) move(spending, day(23), p.flow.other, 'income', 'Year-end bonus', { counterparty: 'Demo Employer AB', classification: 'rule', ruleId: 'rule_salary' })
+    if (p.m === 5) move(spending, day(8), p.flow.other, 'tax', 'Income tax refund', { counterparty: 'Demo Tax Agency' })
+    if (p.flow.dividend) move(savings, day(28), p.flow.dividend, 'dividend', 'Dividend after tax', { counterparty: 'Exempel Holding AB' })
+    move(spending, day(27), -p.flow.amort, 'debt_principal', 'Student loan instalment', { counterparty: 'Demo Lender', classification: 'rule', ruleId: 'rule_loan' })
+    move(accountId('student_loan'), day(27), -p.flow.amort, 'debt_principal', 'Instalment received', { counterparty: 'Demo Person' })
+    // Spending: tagged purchases first, the rest split over the fixed categories.
+    const tagged = TAGGED.filter(t => t.month === p.key)
+    for (const t of tagged) {
+      const id = move(spending, day(t.day), -t.cost, 'spending', t.label, { category: t.category, counterparty: t.payee })
+      d.movementTag.push({ movementId: id, tagId: t.tag })
+    }
+    const rest = p.flow.spend - tagged.reduce((sum, t) => sum + t.cost, 0)
+    let left = rest
+    SHARES.forEach(([category, share, dayOfMonth], n) => {
+      const amount = n === SHARES.length - 1 ? left : Math.round(rest * share)
+      left -= amount
+      // Feb 2025: the card feed was down for part of the month, so groceries and other purchases are missing.
+      if (p.key === '2025-02' && (category === 'groceries' || category === 'other')) return
+      if (amount <= 0) return
+      if (category === 'other' && p.m === 11) {
+        const id = move(spending, day(dayOfMonth), -amount, 'spending', 'Card purchases', { counterparty: COUNTERPARTY.other })
+        const gifts = Math.round(amount * .4)
+        d.movementSplit.push({ id: hashId('split', id, 'leisure'), movementId: id, amount: dec(-gifts), flowType: 'spending', category: 'leisure' },
+          { id: hashId('split', id, 'other'), movementId: id, amount: dec(-(amount - gifts)), flowType: 'spending', category: 'other' })
+        return
+      }
+      move(spending, day(dayOfMonth), -amount, 'spending', 'Card purchases', { category, counterparty: COUNTERPARTY[category],
+        classification: 'rule', ruleId: `rule_${category}` })
+    })
+    // Own-account transfers: new money to savings, then monthly purchases from savings.
+    transfer(spending, savings, day(26), day(26), p.contribution, 'Monthly savings')
+    const isk = Math.round(p.buy * .6 / 100) * 100
+    if (p.key === '2026-01') transfer(savings, accountId('isk'), '2026-01-31', '2026-02-02', isk, 'Fund purchase (in transit)')
+    else transfer(savings, accountId('isk'), day(27), day(27), isk, 'Fund purchase')
+    transfer(savings, accountId('kf'), day(27), day(27), p.buy - isk, 'Fund purchase')
+    transfer(savings, accountId('exchange'), day(5), day(5), p.dca, 'Crypto savings plan')
+    if (p.sweep) { transfer(savings, accountId('isk'), day(28), day(28), p.sweep * .6, 'Cash sweep'); transfer(savings, accountId('kf'), day(28), day(28), p.sweep * .4, 'Cash sweep') }
+    if (p.cryptoSale) transfer(accountId('exchange'), savings, day(15), day(16), Math.round(p.cryptoSale), 'Crypto profit-taking')
+    if (p.p2pWindDown) transfer(accountId('p2p'), savings, day(3), day(4), Math.round(p.p2pWindDown), 'P2P withdrawal')
+  }
+  // Company capital flows (net worth unchanged).
+  move(accountId('savings'), '2024-09-02', -25000, 'investment_reallocation', 'Share capital Demo Konsult AB', { counterparty: 'Demo Konsult AB' })
+  for (const r of REPAYMENTS) move(accountId('savings'), r.date, r.amount, 'investment_reallocation', 'Repaid conditional contribution', { counterparty: 'Exempel Holding AB' })
+  for (const c of CONTRIBUTIONS.filter(c => c.company === 'konsult')) move(accountId('savings'), c.date, -c.amount, 'investment_reallocation', 'Conditional shareholder contribution', { counterparty: 'Demo Konsult AB' })
+
+  d.coverageInterval.push(
+    { id: 'cov_spending_1', accountId: 'acc_spending', from: '2022-01-01', to: '2025-01-31', complete: true, evidence: 'Bank CSV export' },
+    { id: 'cov_spending_2', accountId: 'acc_spending', from: '2025-02-01', to: '2025-02-28', complete: false, evidence: 'Card feed outage, partial month' },
+    { id: 'cov_spending_3', accountId: 'acc_spending', from: '2025-03-01', to: '2026-10-31', complete: true, evidence: 'PSD2 transactions' },
+    { id: 'cov_savings_1', accountId: 'acc_savings', from: '2022-01-01', to: '2026-10-31', complete: true, evidence: 'Bank CSV export and PSD2' },
+  )
+
+  // ─── Physical register (design/rev5/account-physical.js) ─────────────────────
+  const assets: (Insert<typeof s.asset> & { share: number })[] = [
+    { id: 'asset_rtx3070', accountId: 'acc_rigs', name: 'RTX 3070 rig', quantity: '2', cost: '172000', unit: SEK, purchaseDate: '2023-08-18', depreciationRule: { method: 'straight_line', months: 48 }, share: .5 },
+    { id: 'asset_rtx3080', accountId: 'acc_rigs', name: 'RTX 3080 rig', quantity: '2', cost: '248000', unit: SEK, purchaseDate: '2024-02-09', depreciationRule: { method: 'comps', unitsPerRig: 12 }, share: .5 },
+    { id: 'asset_camera', accountId: 'acc_camera', name: 'Camera kit', quantity: '1', cost: '27000', unit: SEK, purchaseDate: '2021-05-21', depreciationRule: { method: 'manual' }, share: 1 },
+    { id: 'asset_lens', accountId: 'acc_camera', name: 'Lens', quantity: '1', cost: '8000', unit: SEK, purchaseDate: '2021-06-10', depreciationRule: { method: 'straight_line', months: 72 }, share: 1 },
+    { id: 'asset_audio', accountId: 'acc_camera', name: 'Audio kit', quantity: '1', cost: '14000', unit: SEK, purchaseDate: '2021-08-12', depreciationRule: { method: 'straight_line', months: 72 }, share: 1 },
+    { id: 'asset_resale', accountId: 'acc_resale', name: 'Resale stock', quantity: '4', cost: '16000', unit: SEK, purchaseDate: '2021-11-05', depreciationRule: { method: 'manual' }, share: 1 },
+  ]
+  for (const { share, ...a } of assets) {
+    d.asset.push({ ...a, evidence: 'Synthetic receipt' })
+    d.ownershipInterest.push({ id: `own_${a.id}`, holderEntityId: 'ent_person', assetId: a.id, share: String(share), effectiveFrom: a.purchaseDate })
+    if (share < 1) d.ownershipInterest.push({ id: `own_${a.id}_co`, holderEntityId: 'ent_co_owner', assetId: a.id, share: String(1 - share), effectiveFrom: a.purchaseDate })
+  }
+  const event = (assetId: string, date: string, kind: Insert<typeof s.assetEvent>['kind'], fields: Partial<Insert<typeof s.assetEvent>>) =>
+    d.assetEvent.push({ id: hashId('ae', assetId, date, kind, String(fields.amount ?? fields.carryingAmount ?? '')), assetId, effectiveDate: date, kind, ...fields })
+  for (const a of assets) {
+    const movementId = a.id === 'asset_rtx3070' ? move('acc_savings', a.purchaseDate, -86000, 'investment_reallocation', 'Mining rigs, batch 1 (50 % share)', { counterparty: 'Demo Hardware AB' })
+      : a.id === 'asset_rtx3080' ? move('acc_savings', a.purchaseDate, -124000, 'investment_reallocation', 'Mining rigs, batch 2 (50 % share)', { counterparty: 'Demo Hardware AB' }) : null
+    event(a.id!, a.purchaseDate, 'buy', { quantity: a.quantity, amount: a.cost, movementId, evidence: 'Synthetic receipt' })
+  }
+  for (const [date, market, price] of [['2026-10-24', 'Demo Market', 3200], ['2026-10-28', 'Demo Classifieds', 3400], ['2026-11-02', 'Demo Auction', 3600]] as const)
+    event('asset_rtx3080', date, 'comps', { quantity: '1', amount: String(price), evidence: `${market} listing, price per GPU` })
+  event('asset_rtx3080', '2025-12-12', 'sale', { quantity: '1', amount: '82000', carryingAmount: '76000', evidence: 'Synthetic sale receipt (owner share 41 000)',
+    movementId: move('acc_savings', '2025-12-12', 41000, 'investment_reallocation', 'Mining rig sold (50 % share)', { counterparty: 'Demo Auction buyer' }) })
+  event('asset_lens', '2026-04-09', 'write_off', { quantity: '1', carryingAmount: '1600', evidence: 'Theft, synthetic police report' })
+  event('asset_lens', '2026-04-17', 'insurance_claim', { amount: '1200', evidence: 'Synthetic insurance claim' })
+  event('asset_lens', '2026-05-06', 'insurance_payout', { amount: '1200', evidence: 'Synthetic insurance settlement',
+    movementId: move('acc_savings', '2026-05-06', 1200, 'investment_reallocation', 'Insurance settlement, stolen lens', { counterparty: 'Demo Insurance' }) })
+  for (const [id, value] of [['asset_rtx3070', 52000], ['asset_rtx3080', 12 * 3400 + 8260], ['asset_camera', 14500], ['asset_audio', 5875], ['asset_resale', 10595]] as const)
+    event(id, LATEST_DATE, 'valuation', { amount: String(value), evidence: 'Monthly review (whole lot; owner share per ownership interest)' })
+
+  // ─── Company books ───────────────────────────────────────────────────────────
+  for (const [company, months, importRef] of [['ent_holding', companies.holding, 'imp_sie_holding'], ['ent_konsult', companies.konsult, 'imp_sie_konsult']] as const) {
+    for (const m of months) for (const line of m.lines) d.companyStatementLine.push({ id: hashId('csl', company, m.key, line.basAccount),
+      companyEntityId: company, periodMonth: `${m.key}-01`, basAccount: line.basAccount, label: line.label, section: line.section,
+      amount: dec(line.amount), unit: SEK, complete: m.key !== '2026-11', reconciled: m.key.endsWith('-12') && m.key <= '2025-12', importRef })
+  }
+  for (const c of CONTRIBUTIONS) d.shareholderContribution.push({ id: hashId('contrib', c.company, c.date), companyEntityId: `ent_${c.company}`,
+    holderEntityId: 'ent_person', effectiveDate: c.date, conditional: c.conditional, amount: dec(c.amount), repaidAmount: dec(c.repaid), unit: SEK, evidence: c.evidence })
+
+  d.loanBookEvent.push(
+    { id: 'lbe_default', accountId: 'acc_p2p', claimRef: 'claim-07', effectiveDate: '2023-07-14', kind: 'default', amount: '9500', unit: SEK },
+    { id: 'lbe_recovery', accountId: 'acc_p2p', claimRef: 'claim-07', effectiveDate: '2026-10-20', kind: 'recovery', amount: '2300', unit: SEK,
+      movementId: move('acc_p2p', '2026-10-20', 2300, 'investment_reallocation', 'Recovery on defaulted claim 07', { counterparty: 'Demo P2P collections' }) },
+    { id: 'lbe_write_off', accountId: 'acc_p2p', claimRef: 'claim-07', effectiveDate: '2026-11-23', kind: 'write_off', amount: '7200', unit: SEK },
+  )
+
+  // ─── Close revisions (every month except the open one) ───────────────────────
+  for (const p of persona.slice(0, -1)) {
+    const end = monthEnd(p.key), ids = quoteRows.get(p.i)!
+    const observations = (monthObs.get(p.i) ?? []).slice().sort()
+    const inputs = { observations, fx: Object.values(ids.fx).filter(Boolean) as string[], prices: Object.values(ids.price), cutoff: `${end}T23:59:59+01:00` }
+    const results = (v: PersonaMonth['v']) => ({ classes: { ...v }, assets: Object.values(v).reduce((a, b) => a + b, 0), liabilities: p.loan,
+      net: Object.values(v).reduce((a, b) => a + b, 0) - p.loan, state: p.state, gaps: p.gap ? [p.gap] : [] })
+    const created = at(nextDay(nextDay(nextDay(end))), '18:00:00')
+    const reason = p.i <= 18 ? 'Backfill from historical evidence' : 'Monthly close'
+    if (p.revised) {
+      const stale = observations.filter(id => !d.observation.find(o => o.id === id)?.revisionOf)
+      const corrected = observations.filter(id => id !== d.observation.find(o => o.revisionOf)?.revisionOf)
+      d.closeRevision.push({ id: `close_${p.key}_1`, month: p.key, policyVersion: DEMO_POLICY_VERSION, createdAt: created, reason,
+        inputs: { ...inputs, observations: stale }, results: results({ ...p.v, p2p: p.v.p2p + 1800 }) })
+      d.closeRevision.push({ id: `close_${p.key}_2`, month: p.key, policyVersion: DEMO_POLICY_VERSION, createdAt: at('2026-04-21', '19:00:00'),
+        reason: 'Late P2P statement corrected a double-counted repayment', inputs: { ...inputs, observations: corrected }, results: results(p.v) })
+    } else {
+      d.closeRevision.push({ id: `close_${p.key}_1`, month: p.key, policyVersion: DEMO_POLICY_VERSION, createdAt: created, reason, inputs, results: results(p.v) })
+    }
+  }
+
+  // ─── Audit (no amounts) ──────────────────────────────────────────────────────
+  for (const [type, target, time] of [['import.committed', 'imp_sie_holding', '2026-11-05'], ['import.committed', 'imp_sie_konsult', '2026-11-05'],
+    ['import.committed', 'imp_social_csv', '2026-11-02'], ['import.committed', 'imp_p2p_2026_11', '2026-11-24'],
+    ['connection.consent_expired', 'conn_bank', '2026-11-17'], ['close.published', 'close_2026-10_1', '2026-11-03']] as const)
+    d.auditEvent.push({ id: hashId('audit', type, target), eventType: type, actorId: 'demo', targetId: target, createdAt: at(time, '10:00:00') })
+
+  // ─── Planning (design/src/base.js ASSUME and CASES) ──────────────────────────
+  d.plan.push({ id: 'plan_demo_v1', seriesId: 'plan_demo', version: 1, name: 'Demo plan', closeRevisionId: 'close_2026-10_1',
+    createdAt: at('2026-11-10'), data: { startMonth: '2026-11', horizonMonths: 240, inflation: 0.02, fiSpend: 30000, fiMultiple: 25 } })
+  d.goal.push({ id: 'goal_fi_v1', seriesId: 'goal_fi', version: 1, name: 'Financial independence', planId: 'plan_demo_v1', createdAt: at('2026-11-10'),
+    data: { target: 30000 * 12 * 25, unit: SEK, basis: 'real' } })
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['base', 'Baseline', {}],
+    ['low', 'Downside', { ret: { broker: 0.03, crypto: -0.12 }, spendUp: 0.10 }],
+    ['high', 'Upside', { ret: { broker: 0.085, crypto: 0.15 } }],
+    ['part', '80 % work from 2028', { incomeFrom: { month: '2028-01', factor: 0.8 } }],
+  ]
+  for (const [key, name, data] of CASES) {
+    d.scenario.push({ id: `scn_${key}_v1`, seriesId: `scn_${key}`, version: 1, name, planId: 'plan_demo_v1', createdAt: at('2026-11-10'), data: data as s.Json })
+    d.assumption.push({ id: `asm_${key}_v1`, seriesId: `asm_${key}`, version: 1, name: `${name} assumptions`, scenarioId: `scn_${key}_v1`, createdAt: at('2026-11-10'),
+      data: { income: 50000, spend: 30000, alloc: { broker: 0.60, crypto: 0.14, cash: 0.26 },
+        ret: { cash: 0.020, broker: 0.065, p2p: 0.070, crypto: 0.080, ...(data.ret as object ?? {}) }, retained: 17000, dividend: 150000, physDep: 0.022,
+        events: [{ month: '2027-05', cash: -110000, physical: 95000, milestone: 'ms_motorcycle' }] } })
+  }
+  return d
+}
+
+/** SHA-256 over the dataset, for determinism checks. */
+export function datasetHash(dataset: DemoDataset) {
+  return createHash('sha256').update(JSON.stringify(dataset)).digest('hex')
+}
+export { ACCOUNTS as DEMO_ACCOUNTS }
