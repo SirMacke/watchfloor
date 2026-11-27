@@ -1,0 +1,91 @@
+# Generic self-hosted stack: the web app and its Postgres database, reachable only
+# through a Cloudflare Tunnel that sits behind Cloudflare Access. See README.md.
+#
+#   cp .env.example .env    # then fill it in
+#   docker compose up -d --build
+#
+# Nothing here publishes a host port. The only way in is the external tunnel network.
+name: watchfloor
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  web:
+    <<: *hardening
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: watchfloor-web:${WATCHFLOOR_VERSION:-local}
+    user: node
+    environment:
+      AUTH_MODE: cloudflare
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:?set the Access team domain}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?set the Access application audience tag}
+      WATCHFLOOR_ORIGINS: ${WATCHFLOOR_ORIGINS:?set the public origins}
+      DATABASE_URL: postgres://${POSTGRES_USER:-watchfloor}:${POSTGRES_PASSWORD:?set a database password}@db:5432/${POSTGRES_DB:-watchfloor}
+      TZ: ${TZ:-Europe/Stockholm}
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    mem_limit: 512m
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      db: {}
+      tunnel:
+        # The tunnel's public hostname points at http://watchfloor:3000.
+        aliases: [watchfloor]
+    healthcheck:
+      # Loopback-only readiness endpoint: needs no Access token, invisible from the network.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/_ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  db:
+    <<: *hardening
+    image: postgres:17
+    # Runs as the image's unprivileged user from the start, so no capabilities are needed.
+    # A new named volume takes its ownership from the image. A bind mount must be owned by 999:999.
+    user: postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-watchfloor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a database password}
+      POSTGRES_DB: ${POSTGRES_DB:-watchfloor}
+      TZ: ${TZ:-Europe/Stockholm}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/run/postgresql:size=1m,mode=1777
+    shm_size: 128m
+    mem_limit: 1g
+    networks:
+      db: {}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+
+networks:
+  # Database traffic only. No route to the host or the internet.
+  db:
+    internal: true
+  # Created outside this file and shared with the cloudflared container.
+  tunnel:
+    external: true
+    name: ${TUNNEL_NETWORK:?set the name of the tunnel's Docker network}
+
+volumes:
+  db-data:

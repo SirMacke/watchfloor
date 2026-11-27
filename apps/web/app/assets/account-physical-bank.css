@@ -1,0 +1,172 @@
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.08fr) minmax(0, 1fr);
+  gap: 20px var(--gap);
+  align-items: start;
+}
+.physical-detail .detail-grid { grid-template-areas: "history events" "register comps"; }
+.bank-detail .detail-grid { grid-template-areas: "history pockets" "movements movements"; }
+.account-history { grid-area: history; }
+.asset-register { grid-area: register; }
+.account-events { grid-area: events; }
+.account-comps { grid-area: comps; }
+.account-pockets { grid-area: pockets; }
+.account-movements { grid-area: movements; }
+.detail-grid > section { min-width: 0; }
+
+.account-history .chart-tile-head { align-items: end; flex-wrap: nowrap; }
+.account-history .chart-number { font-size: clamp(43px, 5.2vw, 84px); }
+.account-secondary { padding-bottom: 3px; text-align: right; }
+.account-secondary dt { margin-bottom: 5px; }
+.account-secondary .number { font-size: clamp(23px, 3vw, 37px); }
+.account-secondary .unit { font-size: .43em; }
+.account-chart-controls {
+  justify-content: start;
+  gap: 13px;
+  margin-block: 15px 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--edge);
+}
+.account-chart-controls h3 { font-size: 16px; }
+.account-chart-controls .segments { margin-left: auto; }
+.series-line { width: 12px; border-top: 2px solid var(--physical); }
+.series-line.cost-key { border-top: 2px dashed var(--muted); }
+.account-plot { height: clamp(157px, 24vh, 255px); }
+.bank-detail .account-plot { height: clamp(157px, 20vh, 235px); }
+.account-cursor { stroke: var(--quiet); stroke-dasharray: 3 4; pointer-events: none; }
+.account-detail .credit { color: var(--positive); }
+.account-detail .loss { color: var(--action); }
+.account-detail .consent { color: var(--quiet); font-size: 12px; }
+
+.account-section-head { min-height: 32px; padding: 0 1px 8px; }
+.account-table-wrap { border: 1px solid var(--edge); }
+.account-table { min-width: 0; }
+.account-table :is(th, td) { padding: 10px 14px; }
+.account-table th:first-child { min-width: 0; }
+.account-table tbody th { position: static; }
+.account-table tbody td:last-child { background: var(--panel-solid); font-weight: 600; }
+.account-table tfoot tr > :is(th, td) {
+  border-top: 1px solid var(--edge);
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+}
+.account-table .text-cell { text-align: left; }
+.account-table tbody .text-cell { font-family: var(--sans); }
+.field-label { display: none; }
+.evidence { text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 3px; }
+.evidence:hover { color: var(--ink); text-decoration-color: currentColor; }
+.comps-table tbody th { font-family: var(--mono); }
+.pockets-table tbody th { font: 600 13px/1.4 var(--mono); }
+.movement-type[data-transfer] { color: var(--ink); }
+
+.event-list {
+  list-style: none;
+  padding: 0;
+}
+.event-list li {
+  display: grid;
+  grid-template-columns: 82px 10px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  min-height: 54px;
+  padding: 7px 1px 8px;
+}
+.event-list time, .event-amount {
+  margin-top: 2px;
+  font: 12px/1.35 var(--mono);
+  white-space: nowrap;
+}
+.event-list time { color: var(--quiet); }
+.event-point { position: relative; align-self: stretch; }
+.event-point::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 1px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--physical);
+  border-radius: 50%;
+  background: var(--plane);
+}
+.event-list li:not(:last-child) .event-point::after {
+  content: "";
+  position: absolute;
+  top: 13px;
+  bottom: -22px;
+  left: 4px;
+  border-left: 1px solid var(--edge);
+}
+.event-title { display: block; font-size: 14px; font-weight: 600; }
+.event-item { display: block; color: var(--muted); font-size: 13px; }
+.event-amount { text-align: right; color: var(--ink); }
+.event-amount small { display: block; margin-top: 3px; font-size: 11px; }
+
+@media (max-width: 960px) {
+  .detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .physical-detail .detail-grid { grid-template-areas: "history" "register" "events" "comps"; }
+  .bank-detail .detail-grid { grid-template-areas: "history" "pockets" "movements"; }
+}
+
+@media (max-width: 600px) {
+  .detail-grid { gap: 17px; }
+  .account-history { padding-inline: var(--pad); }
+  .account-chart-controls { gap: 8px; margin-top: 12px; }
+  .account-chart-controls h3 { font-size: 14px; }
+  .account-chart-controls .series-key { gap: 7px; }
+  .account-chart-controls .segments { gap: 0; }
+  .account-detail .consent { font-size: 11px; }
+  .account-table :is(th, td) { padding: 9px 10px; }
+  .account-table-wrap:has(:is(.register-table, .movements-table)) { overflow: hidden; }
+  :is(.register-table, .movements-table) { display: block; white-space: normal; }
+  :is(.register-table, .movements-table) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :is(.register-table, .movements-table) tbody { display: block; }
+  :is(.register-table, .movements-table) tbody tr {
+    display: grid;
+    align-items: start;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px 8px;
+    padding: 10px;
+    border-bottom: 1px solid var(--edge);
+  }
+  :is(.register-table, .movements-table) tbody tr:last-child { border-bottom: 0; }
+  :is(.register-table, .movements-table) tbody :is(th, td) {
+    padding: 0;
+    border-bottom: 0;
+    text-align: left;
+  }
+  :is(.register-table, .movements-table) tbody th {
+    grid-column: span 3;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  :is(.register-table, .movements-table) tbody td:last-child {
+    grid-column: 4;
+    grid-row: 1;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .register-table tbody th { grid-column: span 2; }
+  .register-table tbody td:last-child { grid-column: 3 / -1; }
+  .register-table :is(.bought, .owned-cost, .method) { grid-column: span 2; }
+  .register-table .field-label {
+    display: block;
+    color: var(--quiet);
+    font: 11px/1.35 var(--sans);
+  }
+  .register-table td:last-child .field-label { display: inline; margin-right: 6px; }
+  .movements-table :is(.movement-type, .native) { white-space: nowrap; }
+  .movements-table .native { grid-column: span 2; text-align: right; }
+}
+
+@media (max-width: 360px) {
+  .account-history .chart-number { font-size: 39px; }
+  .account-secondary .number { font-size: 21px; }
+}

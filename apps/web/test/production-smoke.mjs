@@ -1,0 +1,176 @@
+// Smoke test of the production build in Cloudflare mode (plan M0 acceptance).
+// Run `pnpm --filter @watchfloor/web build` first, then `pnpm --filter @watchfloor/web smoke`.
+//
+// Starts .output/server with a synthetic Access team, key pair and audience, then checks:
+// - requests without a valid assertion are rejected, and nothing renders for them
+// - the readiness probe answers a direct loopback client only
+// - with a valid assertion every page renders, hydrates and passes the Content Security Policy
+// SMOKE_BROWSER=0 skips the browser part.
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+
+const port = Number(process.env.SMOKE_PORT ?? 3399)
+const base = `http://127.0.0.1:${port}`
+const team = 'watchfloor-smoke.cloudflareaccess.com'
+const audience = 'synthetic-smoke-audience'
+const origin = 'https://wf.example.test'
+const pages = ['/', '/accounts', '/accounts/broker', '/accounts/crypto', '/accounts/p2p', '/accounts/physical',
+  '/accounts/bank', '/accounts/company', '/cashflow', '/planning', '/data']
+
+const { publicKey, privateKey } = await generateKeyPair('RS256')
+const jwks = JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid: 'smoke', alg: 'RS256', use: 'sig' }] })
+const sign = (options = {}) => new SignJWT({ email: 'owner@example.test' })
+  .setProtectedHeader({ alg: 'RS256', kid: 'smoke' })
+  .setIssuer(options.issuer ?? `https://${team}`).setAudience(options.audience ?? audience)
+  .setSubject('synthetic-user').setIssuedAt().setExpirationTime(options.expires ?? '5m').sign(privateKey)
+
+const server = spawn(process.execPath, [
+  '--import', new URL('./fake-access.mjs', import.meta.url).href,
+  fileURLToPath(new URL('../.output/server/index.mjs', import.meta.url)),
+], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {
+    ...process.env, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), AUTH_MODE: 'cloudflare',
+    CF_ACCESS_TEAM_DOMAIN: team, CF_ACCESS_AUD: audience, WATCHFLOOR_ORIGINS: `${origin},https://watchfloor.example.test`,
+    SMOKE_CERTS_URL: `https://${team}/cdn-cgi/access/certs`, SMOKE_JWKS: jwks,
+  },
+})
+let log = ''
+server.stdout.on('data', chunk => { log += chunk })
+server.stderr.on('data', chunk => { log += chunk })
+
+const failures = []
+function check(name, actual, expected) {
+  const ok = actual === expected
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `: got ${actual}, expected ${expected}`}`)
+  if (!ok) failures.push(name)
+}
+const status = async (path, init) => (await fetch(base + path, { redirect: 'manual', ...init })).status
+
+try {
+  // Wait for the listener. The probe itself must work without a token.
+  let ready = 0
+  for (let attempt = 0; attempt < 60 && ready !== 200; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 250))
+    ready = await status('/_ready').catch(() => 0)
+  }
+  check('readiness answers loopback without a token', ready, 200)
+  check('readiness is hidden from proxied requests', await status('/_ready', { headers: { 'X-Forwarded-For': '203.0.113.7' } }), 404)
+  check('readiness is hidden behind the tunnel headers', await status('/_ready', { headers: { 'Cf-Connecting-Ip': '203.0.113.7' } }), 404)
+
+  const valid = await sign()
+  const auth = { 'Cf-Access-Jwt-Assertion': valid }
+  for (const path of ['/', '/accounts', '/api/overview', '/api/accounts/broker', '/api/meta']) {
+    check(`no assertion is rejected: ${path}`, await status(path), 401)
+  }
+  const denied = await fetch(base + '/')
+  check('a rejected page renders nothing', (await denied.text()).trim(), 'Unauthorized')
+  check('a rejected response is not cached', denied.headers.get('cache-control'), 'no-store')
+  check('garbage assertion', await status('/api/overview', { headers: { 'Cf-Access-Jwt-Assertion': 'not-a-token' } }), 401)
+  check('wrong audience', await status('/api/overview', { headers: { 'Cf-Access-Jwt-Assertion': await sign({ audience: 'other' }) } }), 401)
+  check('wrong issuer', await status('/api/overview', { headers: { 'Cf-Access-Jwt-Assertion': await sign({ issuer: 'https://other.cloudflareaccess.com' }) } }), 401)
+  check('expired assertion', await status('/api/overview', { headers: { 'Cf-Access-Jwt-Assertion': await sign({ expires: '-1m' }) } }), 401)
+  check('local Host does not bypass the token', await status('/api/overview', { headers: { Host: 'localhost:3000' } }), 401)
+
+  const bundle = /\/_nuxt\/[^"']+\.js/.exec(await (await fetch(base + '/', { headers: auth })).text())?.[0] ?? '/_nuxt/missing.js'
+  check('built assets are rejected without an assertion', await status(bundle), 401)
+  const asset = await fetch(base + bundle, { headers: auth })
+  check('built assets are served with an assertion', asset.status, 200)
+  check('built assets are not marked no-store', asset.headers.get('cache-control') === 'no-store', false)
+
+  const api = await fetch(base + '/api/overview', { headers: auth })
+  check('valid assertion reaches the API', api.status, 200)
+  check('API responses are not cached', api.headers.get('cache-control'), 'no-store')
+  check('nosniff header', api.headers.get('x-content-type-options'), 'nosniff')
+  check('frame protection', api.headers.get('x-frame-options'), 'DENY')
+  check('unknown account is a 404', await status('/api/accounts/unknown', { headers: auth }), 404)
+
+  check('mutation without Origin', await status('/api/overview', { method: 'POST', headers: auth }), 403)
+  check('mutation from a foreign origin', await status('/api/overview', { method: 'POST', headers: { ...auth, Origin: 'https://evil.example.test' } }), 403)
+  // No mutation routes exist yet: an allowed origin passes the gate and then finds no handler.
+  check('mutation from an allowed origin passes the gate', await status('/api/overview', { method: 'POST', headers: { ...auth, Origin: origin } }), 404)
+
+  const page = await fetch(base + '/', { headers: auth })
+  const html = await page.text()
+  const csp = page.headers.get('content-security-policy') ?? ''
+  const nonce = /script-src 'self' 'nonce-([^']+)'/.exec(csp)?.[1]
+  check('page renders for a valid assertion', page.status, 200)
+  check('CSP carries a script nonce', Boolean(nonce), true)
+  check('CSP has no unsafe-inline scripts', /script-src[^;]*unsafe-inline/.test(csp), false)
+  check('every script tag carries the nonce', (html.match(/<script(?![^>]*\snonce=)/g) ?? []).length, 0)
+  check('page shows the net worth', /5\s317\s400/.test(html), true)
+
+  if (process.env.SMOKE_BROWSER !== '0') {
+    const { chromium } = await import('@playwright/test')
+    const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', extraHTTPHeaders: auth })
+    const tab = await context.newPage()
+    const problems = []
+    tab.on('console', message => { if (['error', 'warning'].includes(message.type())) problems.push(message.text()) })
+    tab.on('pageerror', error => problems.push(String(error)))
+    for (const path of pages) {
+      problems.length = 0
+      const response = await tab.goto(base + path, { waitUntil: 'networkidle' })
+      const hydrated = await tab.waitForFunction(() => document.querySelector('.clock b')?.textContent, null, { timeout: 5000 })
+        .then(() => true, () => false)
+      check(`browser renders ${path}`, response?.status(), 200)
+      check(`browser hydrates ${path}`, hydrated, true)
+      check(`no console or CSP errors on ${path}`, problems.join(' | '), '')
+    }
+    // Interactions on the demo persona.
+    problems.length = 0
+    await tab.goto(base + '/', { waitUntil: 'networkidle' })
+    const segments = () => tab.locator('.wealth-plot svg .class-segment').count()
+    const fiveYears = await segments()
+    check('overview chart draws columns', fiveYears > 100, true)
+    await tab.locator('.wealth-plot .hit[data-month="2026-07"]').hover()
+    check('hovering a month opens its detail', await tab.locator('.wealth-plot .tooltip').innerText().then(text => /July 2026[\s\S]*Incomplete/.test(text)), true)
+    await tab.locator('.wealth-plot').press('Escape')
+    check('Escape closes the detail', await tab.locator('.wealth-plot .tooltip').count(), 0)
+    await tab.locator('.wealth-plot').press('ArrowLeft')
+    check('arrow keys open the current month', await tab.locator('.wealth-plot .tooltip').innerText().then(text => text.includes('November 2026')), true)
+    await tab.getByRole('button', { name: '1Y' }).click()
+    check('1Y range draws fewer columns', await segments() < fiveYears, true)
+    await tab.getByLabel('Spending tag').selectOption('holiday')
+    check('a tag adds hatched caps', await tab.locator('.wealth-plot .tag-cap').count() > 0, true)
+    check('an early tag widens the range', await tab.getByRole('button', { name: '3Y' }).getAttribute('aria-pressed'), 'true')
+    check('range and tag are in the URL', new URL(tab.url()).search, '?tag=holiday&range=36')
+    const hero = await tab.locator('.hero-number').evaluate(node => parseFloat(getComputedStyle(node).fontSize))
+    const kpi = await tab.locator('.metric .number').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize))
+    check('key figures are 40–50% of the hero number', kpi / hero >= .4 && kpi / hero <= .5, true)
+
+    await tab.getByRole('link', { name: 'Accounts', exact: true }).click()
+    await tab.getByRole('link', { name: /Demo Konsult AB/ }).click()
+    await tab.waitForURL('**/accounts/company')
+    check('client navigation marks the section', await tab.locator('.nav a[aria-current]').innerText(), 'Accounts')
+    const rows = () => tab.locator('.statement-table tbody tr').count()
+    const collapsed = await rows()
+    await tab.getByRole('button', { name: 'Cash & bank' }).click()
+    check('a statement section expands', await rows(), collapsed + 2)
+    await tab.getByRole('button', { name: 'Profit & loss' }).click()
+    check('statement switches to profit and loss', await tab.locator('.statement-table tbody th').first().innerText(), 'Revenue')
+
+    await tab.goto(base + '/planning', { waitUntil: 'networkidle' })
+    const before = await tab.locator('.fi-value').innerText()
+    await tab.getByLabel('Spending (SEK/mo)').fill('60000')
+    check('raising spending delays independence', await tab.locator('.fi-value').innerText() !== before, true)
+    await tab.getByRole('button', { name: 'Reset' }).click()
+    check('reset restores the projection', await tab.locator('.fi-value').innerText(), before)
+
+    await tab.goto(base + '/data', { waitUntil: 'networkidle' })
+    await tab.getByRole('button', { name: 'Log in · Demo Bank' }).click()
+    await tab.getByRole('button', { name: 'Simulate login' }).click()
+    check('resolving a source updates its action', await tab.getByRole('button', { name: 'Review · Demo Bank' }).count(), 1)
+    check('interactions raise no console or CSP errors', problems.join(' | '), '')
+    await browser.close()
+  }
+} finally {
+  server.kill()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} check(s) failed. Server output:\n${log.slice(-2000)}`)
+  process.exit(1)
+}
+console.log('\nAll production smoke checks passed.')

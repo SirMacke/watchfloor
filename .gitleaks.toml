@@ -1,0 +1,48 @@
+# Secret scanning for a repository that is public-safe by rule (AGENTS.md, Rule 1).
+# Used by CI (.github/workflows/ci.yml) and meant for a local pre-commit hook:
+#   gitleaks protect --staged --config .gitleaks.toml --redact
+title = "Watchfloor"
+
+[extend]
+# All built-in rules: cloud keys, tokens, private keys, generic high-entropy secrets.
+useDefault = true
+
+# Things this project handles that the built-in rules do not know about.
+
+[[rules]]
+id = "cloudflare-access-service-token"
+description = "Cloudflare Access service token client secret"
+regex = '''(?i)cf[-_]access[-_]client[-_]secret["'\s:=]+[a-f0-9]{64}'''
+keywords = ["access-client-secret", "access_client_secret"]
+
+[[rules]]
+id = "cloudflare-tunnel-token"
+description = "Cloudflare Tunnel token"
+regex = '''(?i)tunnel[-_ ]?token["'\s:=]+eyJ[A-Za-z0-9_-]{80,}'''
+keywords = ["tunnel"]
+
+[[rules]]
+id = "postgres-url-with-password"
+description = "Postgres connection string with an inline password"
+regex = '''postgres(?:ql)?://[^:\s/@${}]+:[^@\s${}<>]{8,}@[^\s/]+'''
+keywords = ["postgres://", "postgresql://"]
+  [rules.allowlist]
+  description = "Throwaway credentials for CI service containers and local test databases"
+  regexes = ['''://(?:watchfloor|postgres):(?:watchfloor|postgres)@(?:localhost|127\.0\.0\.1|db|postgres)(?::\d+)?$''']
+
+[[rules]]
+id = "swedish-personal-identity-number"
+description = "Swedish personal identity number (personnummer). Real identities never belong here."
+regex = '''\b(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-+]\d{4}\b'''
+
+[[rules]]
+id = "swedish-iban"
+description = "Swedish IBAN. Demo data uses invented account names, never account numbers."
+regex = '''\bSE\d{2}(?:[ ]?\d{4}){5}\b'''
+
+[allowlist]
+description = "Generated or binary files that cannot hold project secrets"
+paths = [
+  '''pnpm-lock\.yaml$''',
+  '''\.(?:png|jpg|jpeg|gif|webp|ico|woff2?)$''',
+]

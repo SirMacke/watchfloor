@@ -1,0 +1,49 @@
+/** Display formatting shared by server and client. Output is locale-stable so SSR and hydration agree. */
+export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+  'September', 'October', 'November', 'December']
+const ZONE = 'Europe/Stockholm'
+
+const whole = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 })
+const twoDecimals = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const rate = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 3 })
+const coin = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 })
+const unit = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 8 })
+
+type Numeric = number | string
+export const fmt = (value: Numeric) => whole.format(Number(value))
+export const money = (value: Numeric, currency = 'SEK') => fmt(value) + ' ' + currency
+export const signed = (value: Numeric) => (Number(value) > 0 ? '+' : '') + fmt(value)
+export const decimal = (value: Numeric) => twoDecimals.format(Number(value))
+export const fxRate = (value: Numeric) => rate.format(Number(value))
+export const coins = (value: Numeric) => coin.format(Number(value))
+export const units = (value: Numeric) => unit.format(Number(value))
+export const percent = (value: number, digits = 0, showSign = false) =>
+  (value < 0 ? '−' : showSign ? '+' : '') + (Math.abs(value) * 100).toFixed(digits) + '%'
+/** Axis label: 0, 250K, 1.5M. */
+export const compact = (value: number) =>
+  Math.abs(value) >= 1e6 ? value / 1e6 + 'M' : Math.abs(value) >= 1e3 ? value / 1e3 + 'K' : fmt(value)
+
+export interface MonthRef { year: number; month: number }
+export const monthKey = ({ year, month }: MonthRef) => year + '-' + String(month).padStart(2, '0')
+export const monthName = ({ year, month }: MonthRef, long = false) => (long ? MONTH : MON)[month - 1] + ' ' + year
+export const monthShort = ({ month }: MonthRef) => MON[month - 1]!
+
+const stampDate = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, day: 'numeric', month: 'short', year: 'numeric' })
+const stampTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
+})
+const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' })
+const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+/** "27 Nov 2026 · 14:32 CET" */
+export function snapshot(iso: string) {
+  const date = new Date(iso)
+  return Number.isFinite(date.getTime()) ? stampDate.format(date) + ' · ' + stampTime.format(date) : ''
+}
+/** "27 Nov 2026" */
+export const snapshotDate = (iso: string) => stampDate.format(new Date(iso))
+/** Calendar date "18 Aug 23" from `YYYY-MM-DD`. */
+export const shortDate = (date: string) => dayFormat.format(new Date(date))
+/** "18 Nov" from `YYYY-MM-DD`. */
+export const dayOfMonth = (date: string) => dayMonth.format(new Date(date))

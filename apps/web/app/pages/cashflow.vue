@@ -1,0 +1,94 @@
+<script setup lang="ts">
+import type { CashflowResponse } from '#shared/types/dashboard'
+
+useHead({ title: 'Cash flow' })
+const { data } = await useFetch<CashflowResponse>('/api/cashflow')
+if (!data.value) throw createError({ statusCode: 503, statusMessage: 'Cash flow unavailable', fatal: true })
+const flow = computed(() => data.value!)
+
+const WINDOW = 12
+const tagId = ref(flow.value.tags[0]?.id ?? '')
+const tag = computed(() => flow.value.tags.find(item => item.id === tagId.value) ?? null)
+const tagTotal = computed(() => tag.value?.entries.reduce((sum, entry) => sum + Number(entry.amount), 0) ?? 0)
+
+/** The latest twelve-month block that contains the tag's first purchase. Averages keep the latest block. */
+const rows = computed(() => {
+  const history = flow.value.history
+  const start = tag.value?.entries[0]?.month
+  let end = history.length
+  while (start && end - WINDOW > 0 && monthKey(history[end - WINDOW]!) > start) end -= WINDOW
+  return history.slice(Math.max(0, end - WINDOW), end)
+})
+const bars = computed(() => rows.value.map((month) => {
+  const tagged = Number(tag.value?.entries.find(entry => entry.month === monthKey(month))?.amount ?? 0)
+  const details: (readonly [string, string])[] = [['Net salary', money(month.salary)]]
+  if (Number(month.other)) details.push([month.otherLabel ?? 'Other income', money(month.other)])
+  details.push(['Spending', month.spending === null ? 'Incomplete' : money(month.spending)], ['Loan principal', money(month.amortization)])
+  if (tagged && tag.value) details.push([tag.value.label, money(tagged)])
+  return {
+    year: month.year, month: month.month, income: Number(month.income),
+    spending: month.spending === null ? null : Number(month.spending), rows: details, tagged,
+  }
+}))
+const windowLabel = computed(() => rows.value.length ? monthName(rows.value[0]!) + ' – ' + monthName(rows.value.at(-1)!) : '')
+const topCategory = computed(() => Math.max(1, ...flow.value.categories.map(category => Number(category.monthly))))
+const stats = computed(() => [
+  ['Income', flow.value.averages.income], ['Spending', flow.value.averages.spending], ['Saved', flow.value.averages.saved],
+] as const)
+</script>
+
+<template>
+  <main class="frame detail workspace">
+    <header class="detail-head">
+      <h1>Cash flow</h1>
+      <span class="period mono">{{ flow.period[0] }} – {{ flow.period[1] }}</span>
+    </header>
+    <section class="tile flow-report" aria-labelledby="rate-title">
+      <div class="flow-heading">
+        <div><h2 id="rate-title" class="label">Savings rate</h2><p class="number display-value">{{ percent(flow.averages.rate, 1) }}</p></div>
+        <dl class="flow-stats" aria-label="Trailing twelve-month averages">
+          <div v-for="[label, value] in stats" :key="label">
+            <dt>{{ label }}</dt>
+            <dd><strong class="number">{{ fmt(value) }}</strong><small class="micro mono">SEK / month</small></dd>
+          </div>
+        </dl>
+      </div>
+      <div class="section-line flow-chart-head">
+        <div><h2>Monthly</h2><span class="micro mono">SEK</span></div>
+        <div class="series-key"><span><i class="swatch income-key" />Income</span><span><i class="swatch spend-key" />Spending</span></div>
+        <div class="tag-control">
+          <i class="hatch" />
+          <select v-model="tagId" aria-label="Spending tag" :data-active="tagId ? '' : undefined">
+            <option value="">Spending tags</option>
+            <option v-for="item in flow.tags" :key="item.id" :value="item.id">{{ item.label }}</option>
+          </select>
+        </div>
+      </div>
+      <FlowColumns :months="bars" label="Monthly income and spending. Use arrow keys for details." />
+      <div class="chart-caption">
+        <span class="micro mono">{{ windowLabel }}</span>
+        <span class="tag-sum" aria-live="polite">
+          <template v-if="tag"><i class="hatch" /><span>{{ tag.label }}</span><b class="mono">{{ money(tagTotal) }}</b></template>
+        </span>
+      </div>
+    </section>
+    <div class="flow-bottom">
+      <section class="tile lower-section" aria-labelledby="categories-title">
+        <div class="section-line"><h2 id="categories-title">Categories</h2><span class="micro mono">SEK / month · 12M</span></div>
+        <div class="category-list">
+          <div v-for="category in flow.categories" :key="category.label" class="category-row">
+            <span>{{ category.label }}</span>
+            <span class="category-track"><i :style="{ width: Number(category.monthly) / topCategory * 100 + '%' }" /></span>
+            <b class="mono">{{ fmt(category.monthly) }}</b>
+          </div>
+        </div>
+      </section>
+      <section class="lower-section basis" aria-labelledby="basis-title">
+        <div class="section-line"><h2 id="basis-title">Projection inputs</h2><NuxtLink class="quiet-link" to="/planning">Planning ↗</NuxtLink></div>
+        <dl class="basis-list">
+          <div v-for="item in flow.basis" :key="item.label"><dt>{{ item.label }}</dt><dd class="basis-value">{{ item.value }}</dd></div>
+        </dl>
+      </section>
+    </div>
+  </main>
+</template>

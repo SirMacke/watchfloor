@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned so a scanner update cannot silently change what is detected.
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.21.2
+
+jobs:
+  checks:
+    name: Typecheck, tests, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Unit tests (workspace packages, PGlite)
+        run: pnpm test
+      - name: Unit tests (web)
+        run: pnpm --filter @watchfloor/web test
+      - name: Build
+        run: pnpm build
+      - name: Install browser for the smoke test
+        run: pnpm --filter @watchfloor/web exec playwright install --with-deps chromium
+      # Built server in Cloudflare mode with a synthetic key set: unauthenticated requests are
+      # rejected, the readiness probe is loopback-only, every page renders under the CSP.
+      - name: Production smoke test
+        run: pnpm --filter @watchfloor/web smoke
+
+  database:
+    name: Database tests (Postgres 17)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # Throwaway credentials for the job's own service container.
+          POSTGRES_USER: watchfloor
+          POSTGRES_PASSWORD: watchfloor
+          POSTGRES_DB: watchfloor_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U watchfloor -d watchfloor_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://watchfloor:watchfloor@localhost:5432/watchfloor_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Database tests against Postgres
+        run: pnpm --filter @watchfloor/db test
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: a secret removed in a later commit is still a leak.
+          fetch-depth: 0
+      - name: Scan repository history
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$GITLEAKS_IMAGE"
+          detect --source /repo --config /repo/.gitleaks.toml --redact --no-banner --verbose
+      # Proves the scanner and this configuration actually block a key. The key is generated
+      # here, outside the checkout, so no secret-shaped text ever lives in the repository.
+      - name: Scanner blocks a planted key
+        run: |
+          planted="$RUNNER_TEMP/planted"
+          mkdir -p "$planted"
+          openssl genrsa -out "$planted/planted.pem" 2048
+          chmod -R a+rX "$planted"
+          if docker run --rm -v "$planted:/scan:ro" -v "$PWD/.gitleaks.toml:/gitleaks.toml:ro" "$GITLEAKS_IMAGE" \
+              detect --no-git --source /scan --config /gitleaks.toml --redact --no-banner; then
+            echo "::error::gitleaks did not flag the planted private key"
+            exit 1
+          fi
+          echo "gitleaks flagged the planted key, as it should."
+
+  image:
+    name: Container stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      # Values for this job only. The stack itself reads deploy/.env.example.
+      POSTGRES_PASSWORD: ci-throwaway-password
+      TUNNEL_NETWORK: ci-tunnel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the Compose stack as documented
+        working-directory: deploy
+        run: |
+          docker network create "$TUNNEL_NETWORK"
+          docker compose --env-file .env.example config --quiet
+          # --wait returns once both healthchecks pass, including the loopback readiness probe.
+          docker compose --env-file .env.example up -d --build --wait --wait-timeout 300
+      - name: Containers are unprivileged and publish no ports
+        working-directory: deploy
+        run: |
+          docker compose --env-file .env.example ps
+          [ "$(docker compose --env-file .env.example exec -T web id -u)" != 0 ]
+          [ "$(docker compose --env-file .env.example exec -T db id -u)" != 0 ]
+          [ -z "$(docker compose --env-file .env.example port web 3000 2>/dev/null)" ]
+          [ -z "$(docker compose --env-file .env.example port db 5432 2>/dev/null)" ]
+      - name: Requests arriving over the tunnel network are rejected without an assertion
+        run: |
+          probe() { docker run --rm --network "$TUNNEL_NETWORK" curlimages/curl:8.11.1 -s -o /dev/null -w '%{http_code}' "$1"; }
+          [ "$(probe http://watchfloor:3000/)" = 401 ]
+          [ "$(probe http://watchfloor:3000/api/overview)" = 401 ]
+          # The readiness path exists only for the container talking to itself.
+          [ "$(probe http://watchfloor:3000/_ready)" = 404 ]
+      - name: Logs on failure
+        if: failure()
+        working-directory: deploy
+        run: docker compose --env-file .env.example logs --no-color --tail 200

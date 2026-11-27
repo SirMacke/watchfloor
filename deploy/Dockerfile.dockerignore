@@ -1,0 +1,20 @@
+# Applies to builds that use deploy/Dockerfile with the repository root as context.
+# Allowlist: nothing enters the build context unless it is named here.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps/web
+!packages
+
+**/node_modules
+**/.nuxt
+**/.output
+**/.pglite
+**/.data
+**/dist
+**/coverage
+**/.env
+**/.env.*
+apps/web/test/screenshots
