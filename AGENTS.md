@@ -20,6 +20,9 @@ committed here, not even temporarily:
 - Institutions may be named generically as supported connectors ("Avanza
   connector"), never as "the owner's Avanza account holds X".
 - Fixtures and demo data are synthetic and clearly fake.
+- No password-shaped literals anywhere, not even throwaway CI or test values
+  (GitGuardian scans every push and alerts the owner). Generate them at run time
+  (`openssl rand`) or use passwordless ephemeral services.
 - Personal context (data inventory, instance config, backfill files, deployment
   notes that identify the owner) lives in the private companion repo
   `watchfloor-private` (local path `E:\dev\watchfloor-private` on the owner's

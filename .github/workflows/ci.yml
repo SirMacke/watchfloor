@@ -60,9 +60,10 @@ jobs:
         # Same image and digest as deploy/docker-compose.yml.
         image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
         env:
-          # The job's own service container; the password exists only for this run.
+          # Ephemeral service container reachable only from this job: no password at all, so
+          # nothing password-shaped lives in the repository.
           POSTGRES_USER: watchfloor
-          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: watchfloor_test
         ports:
           - 5432:5432
@@ -76,7 +77,6 @@ jobs:
       PGHOST: localhost
       PGPORT: "5432"
       PGUSER: watchfloor
-      PGPASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
       PGDATABASE: watchfloor_test
     steps:
       - uses: actions/checkout@v4
@@ -186,14 +186,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      # Values for this job only, generated per run. The stack itself reads deploy/.env.example.
-      POSTGRES_PASSWORD: ci-owner-${{ github.run_id }}-${{ github.run_attempt }}-throwaway
-      WATCHFLOOR_APP_DB_PASSWORD: ci-app-${{ github.run_id }}-${{ github.run_attempt }}-throwaway
+      # The stack itself reads deploy/.env.example; secrets are generated per run below.
       TUNNEL_NETWORK: ci-tunnel
     steps:
       - uses: actions/checkout@v4
-      - name: Generate a throwaway archive key for this run
-        run: echo "WATCHFLOOR_MASTER_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Generate throwaway secrets for this run
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "WATCHFLOOR_APP_DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "WATCHFLOOR_MASTER_KEY=$(openssl rand -base64 32)"
+          } >> "$GITHUB_ENV"
       - name: Start the Compose stack as documented
         working-directory: deploy
         run: |
