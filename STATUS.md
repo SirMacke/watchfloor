@@ -26,14 +26,13 @@ with cash-flow layer (D-0015), own-company money rules (D-0016), darker/calmer
 design picked from variants (D-0017), merge of B and C (D-0018),
 milestones plus spending tags with cost on the chart (D-0019).
 
-## In flight (2026-11-27)
+## Design status (2026-11-27)
 
-Design revision 5 (`design/rev5/`, D-0021): drifting dot blobs, rounded text
-masks, full-width chart with KPI row below, five-item nav. Codex Sol. When it
-lands: parallel Codex agents build the remaining pages on rev5 (accounts list,
-broker/ISK, crypto, P2P, physical assets, bank/cash, cash flow, planning, data).
-Earlier revisions (`design/rev3/`, `design/rev4/`, `design/variants/`) are kept
-as history.
+Revision 5 (`design/rev5/`, D-0021) is the current design system, with all
+pages drawn: overview, accounts, broker/ISK, crypto, P2P, physical assets,
+bank, company, cash flow, planning, data. Shared rules in
+`design/rev5/concept-rev5.md`; per-page notes and suggested shared-component
+changes in `design/rev5/pages-notes/`. Earlier revisions are history.
 
 ## Open decisions (owner)
 
