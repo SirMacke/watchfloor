@@ -82,17 +82,20 @@ name="${LABEL}-${stamp}"
 root="$(realpath -e "$BACKUP_ROOT")"
 work="${root}/.${name}.incomplete"
 final="${root}/${name}"
-[ ! -e "$work" ] && [ ! -e "$final" ] || die "destination already exists for ${name}"
+if [ -e "$work" ] || [ -e "$final" ]; then die "destination already exists for ${name}"; fi
 mkdir -m 700 "$work"
 
 web_stopped=0
 hash_pid=""
 cleanup() {
   local rc=$?
-  [ -n "$hash_pid" ] && kill "$hash_pid" 2>/dev/null || true
+  if [ -n "$hash_pid" ]; then kill "$hash_pid" 2>/dev/null || true; fi
   if [ "$web_stopped" = 1 ]; then
-    docker start "$WEB_CONTAINER" >/dev/null 2>&1 && log "web container restarted" \
-      || printf 'backup: WARNING: could not restart %s\n' "$WEB_CONTAINER" >&2
+    if docker start "$WEB_CONTAINER" >/dev/null 2>&1; then
+      log "web container restarted"
+    else
+      printf 'backup: WARNING: could not restart %s\n' "$WEB_CONTAINER" >&2
+    fi
   fi
   if [ -d "$work" ]; then
     # Only ciphertext and hashes were written; an unfinished set is never published.
@@ -133,9 +136,11 @@ encrypt_stream "${work}/db.dump.age" "${work}/.db.plain" -- \
 db_plain_sha="$(cut -d' ' -f1 "${work}/.db.plain")"
 log "database dumped and encrypted"
 
+archive_file=none
 archive_files=none
 archive_plain_sha=none
 if [ -n "$ARCHIVE_DIR" ]; then
+  archive_file=archives.tar.age
   archive_files="$(find "$ARCHIVE_DIR" -type f | wc -l | tr -d ' ')"
   encrypt_stream "${work}/archives.tar.age" "${work}/.archives.plain" -- \
     tar -C "$ARCHIVE_DIR" --numeric-owner -cf - .
@@ -180,7 +185,7 @@ db.image_id=${db_image_id}
 db.image_repo_digests=${db_image_digests:-none}
 schema.migrations_applied=${migrations%% *}
 schema.last_migration_hash=${migrations#* }
-archives.file=$([ -n "$ARCHIVE_DIR" ] && echo archives.tar.age || echo none)
+archives.file=${archive_file}
 archives.plaintext_sha256=${archive_plain_sha}
 archives.file_count=${archive_files}
 app.image_ref=${web_image_ref}
@@ -212,7 +217,7 @@ mapfile -t sets < <(find "$root" -mindepth 1 -maxdepth 1 -type d -name "${LABEL}
 excess=$(( ${#sets[@]} - RETENTION ))
 for (( i = 0; i < excess; i++ )); do
   old="${root}/${sets[$i]}"
-  [[ "${sets[$i]}" =~ ^${LABEL}-[0-9]{8}T[0-9]{6}Z$ ]] && [ ! -L "$old" ] || die "refusing to prune ${old}"
+  if ! [[ "${sets[$i]}" =~ ^${LABEL}-[0-9]{8}T[0-9]{6}Z$ ]] || [ -L "$old" ]; then die "refusing to prune ${old}"; fi
   chmod u+w "$old"
   rm -rf --one-file-system -- "$old"
   log "pruned ${sets[$i]}"

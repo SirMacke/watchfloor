@@ -89,7 +89,7 @@ hash_pid=""
 
 on_exit() {
   local rc=$?
-  [ -n "$hash_pid" ] && kill "$hash_pid" 2>/dev/null || true
+  if [ -n "$hash_pid" ]; then kill "$hash_pid" 2>/dev/null || true; fi
   if [ "$rc" -eq 0 ]; then rm -rf -- "$scratch"; return; fi
   # Logs stay in the private scratch directory: pg_restore errors can quote row data, so they
   # are not printed into cron mail or task reports.
