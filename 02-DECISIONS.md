@@ -114,3 +114,20 @@ Revision 2 still felt busy (too much small text) and too blue. Next: three
 distinct style variants on neutral near-black with a fading dot-grid background,
 fewer and larger elements, details moved into tooltips and drill-downs. The
 owner picks one. Hard rule: the UI must not be confusing or complex.
+
+## D-0018 — Design direction: merge of variants B and C (2026-11-27)
+
+Owner verdict on the three variants: B's bento-tile dashboard and minimal,
+non-website top bar; C's chart and dot pattern, made subtler; no dots behind
+text (A's contrast problem); no website-style navigation (A and C). B's empty
+space around big numbers is removed. Guiding image: an operations display that
+runs 24/7 in a room of 20+ people. Built as design revision 3 (design/rev3/).
+
+## D-0019 — Milestones plus spending tags, with cost shown on the chart (2026-11-27)
+
+Accepted D16 with a change: a flag alone does not show what something cost.
+Tags (e.g. "Motorcycle": licence, gear, bike) can be toggled on the net-worth
+chart as a hatched segment of cumulative cost from the first purchase onward,
+i.e. what net worth would be without that spending; the milestone flag marks
+the start and its tooltip shows the total. Replaces the separate
+"investments in yourself" ledger.

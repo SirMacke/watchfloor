@@ -23,26 +23,25 @@ Repos (both private until M6): `github.com/SirMacke/watchfloor`,
 
 Decided since: name Watchfloor (D-0013), English only (D-0014), wealth-first
 with cash-flow layer (D-0015), own-company money rules (D-0016), darker/calmer
-design picked from variants (D-0017).
+design picked from variants (D-0017), merge of B and C (D-0018),
+milestones plus spending tags with cost on the chart (D-0019).
 
-## In flight (2026-11-26)
+## In flight (2026-11-27)
 
-Three style variants, darker and calmer, for the owner to pick from, each in
-`design/variants/<name>/` with screenshots: A "Monolith" (Fable), B "Ops wall"
-(Codex Sol), C "Instrument" (Codex Astra).
+Design revision 3 (`design/rev3/`): one merged design from the owner's verdict
+on variants A, B and C (D-0018), including the spending-tag cost overlay
+(D-0019). Codex Sol.
 
 ## Open decisions (owner)
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D15 | Design variant (A, B, C, or a mix) | After screenshots |
-| D16 | Replace the "investments in yourself" ledger with milestone flags plus spending tags (plan §15.5) | Yes |
+| D15 | Approve revision 3 as the design system for M0 | After screenshots |
 
 ## Next
 
-1. Owner answers D3, D13–D15 and signs off plan v3.
-2. Create both repos as private on GitHub (D-0012) under the chosen name.
-3. M0 task breakdown into parallel agent tasks, then build.
+1. Owner approves revision 3 (D15); fold it into `design/concept.md` and plan §7.
+2. M0 task breakdown into parallel Codex tasks, then build.
 
 ## Owner actions (when the milestone needs them)
 
