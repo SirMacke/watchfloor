@@ -1,0 +1,120 @@
+import { ImportParseError, Money, ZERO, daysInMonth, stableFingerprint } from '../shared.js'
+import type { DerivedObservationCandidate, NamedMovementCandidate } from './common.js'
+
+/** Last calendar day of every month from `from`'s month to `to`'s month, inclusive. */
+export function monthEndsBetween(from: string, to: string): string[] {
+  const result: string[] = []
+  let year = Number(from.slice(0, 4))
+  let month = Number(from.slice(5, 7))
+  const endKey = to.slice(0, 7)
+  for (let guard = 0; guard < 2400; guard += 1) {
+    const key = `${year}-${String(month).padStart(2, '0')}`
+    result.push(`${key}-${String(daysInMonth(year, month)).padStart(2, '0')}`)
+    if (key >= endKey) return result
+    month += 1
+    if (month > 12) { month = 1; year += 1 }
+  }
+  throw new ImportParseError('Month range is too long')
+}
+
+export interface BalanceAnchor {
+  accountRef: string
+  currency: string
+  /** End-of-day balance on this date, including that day's movements. */
+  date: string
+  amount: string
+}
+
+export interface ReconstructOptions {
+  from?: string
+  to?: string
+  /** `cash` uses `cashAmount` when present (eToro free cash); default `amount`. */
+  use?: 'amount' | 'cash'
+}
+
+function dateRange(dates: readonly string[], anchorDate: string, options: ReconstructOptions) {
+  const all = [...dates, anchorDate].sort()
+  return { from: options.from ?? all[0]!, to: options.to ?? all[all.length - 1]! }
+}
+
+/**
+ * Month-end pocket balances rebuilt from one same-scope anchor and continuous movements (plan §6, backfill
+ * rule 2). Months after the anchor add movements, months before subtract them. Results are marked
+ * `reconstructed`; reconcile them against independent anchors before trusting them.
+ */
+export function reconstructMonthEndBalances(
+  movements: readonly NamedMovementCandidate[], anchor: BalanceAnchor, options: ReconstructOptions = {},
+): DerivedObservationCandidate[] {
+  const relevant = movements
+    .filter((m) => m.accountRef === anchor.accountRef && m.currency === anchor.currency)
+    .map((m) => ({ date: m.date, amount: new Money(options.use === 'cash' ? (m.cashAmount ?? m.amount) : m.amount) }))
+  const { from, to } = dateRange(relevant.map((m) => m.date), anchor.date, options)
+  const base = new Money(anchor.amount)
+  return monthEndsBetween(from, to).map((monthEnd) => {
+    let value = base
+    for (const m of relevant) {
+      if (monthEnd > anchor.date && m.date > anchor.date && m.date <= monthEnd) value = value.plus(m.amount)
+      if (monthEnd < anchor.date && m.date > monthEnd && m.date <= anchor.date) value = value.minus(m.amount)
+    }
+    const amount = value.toFixed()
+    return {
+      kind: 'observation', accountRef: anchor.accountRef, scope: 'pocket', effectiveDate: monthEnd,
+      unit: anchor.currency, amount, derivation: 'reconstructed', anchorDate: anchor.date,
+      sourceFingerprint: stableFingerprint(['reconstructed', anchor.accountRef, 'pocket', monthEnd, anchor.currency, amount, anchor.date, anchor.amount]),
+    }
+  })
+}
+
+export interface PositionOptions {
+  accountRef: string
+  /** Holdings at the start of the first movement, keyed like the result units (ISIN, else symbol). */
+  opening?: Record<string, string>
+  openingDate?: string
+  from?: string
+  to?: string
+}
+
+/** Instrument key used as the position unit: ISIN when known, else the symbol, else the name. */
+export function instrumentKey(m: NamedMovementCandidate): string | undefined {
+  return m.instrument ? (m.instrument.isin || m.instrument.symbol || m.instrument.name) : undefined
+}
+
+/**
+ * Month-end quantities per instrument from signed `quantity` on buys, sells and other unit changes.
+ * A position that reaches zero is reported once as zero, then dropped.
+ */
+export function reconstructMonthEndPositions(
+  movements: readonly NamedMovementCandidate[], options: PositionOptions,
+): DerivedObservationCandidate[] {
+  const relevant = movements
+    .filter((m) => m.accountRef === options.accountRef && m.quantity !== undefined && instrumentKey(m))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  if (relevant.length === 0 && !options.opening) return []
+  const anchorDate = options.openingDate ?? relevant[0]?.date ?? options.from ?? ''
+  const { from, to } = dateRange(relevant.map((m) => m.date), anchorDate, options)
+  const holdings = new Map<string, typeof ZERO>(Object.entries(options.opening ?? {}).map(([k, v]) => [k, new Money(v)]))
+  const reportedZero = new Set<string>()
+  const result: DerivedObservationCandidate[] = []
+  let index = 0
+  for (const monthEnd of monthEndsBetween(from, to)) {
+    for (; index < relevant.length && relevant[index]!.date <= monthEnd; index += 1) {
+      const m = relevant[index]!
+      const key = instrumentKey(m)!
+      holdings.set(key, (holdings.get(key) ?? ZERO).plus(m.quantity!))
+      reportedZero.delete(key)
+    }
+    for (const [key, quantity] of [...holdings].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      if (quantity.isZero()) {
+        if (reportedZero.has(key)) continue
+        reportedZero.add(key)
+      }
+      const q = quantity.toFixed()
+      result.push({
+        kind: 'observation', accountRef: options.accountRef, scope: 'position', effectiveDate: monthEnd, unit: key,
+        quantity: q, derivation: 'reconstructed', anchorDate,
+        sourceFingerprint: stableFingerprint(['reconstructed', options.accountRef, 'position', monthEnd, key, q, anchorDate]),
+      })
+    }
+  }
+  return result
+}

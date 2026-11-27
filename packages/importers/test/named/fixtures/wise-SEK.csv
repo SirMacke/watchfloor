@@ -1,0 +1,6 @@
+"TransferWise ID",Date,"Date Time",Amount,Currency,Description,"Payment Reference","Running Balance","Exchange From","Exchange To","Exchange Rate","Payer Name","Payee Name","Payee Account Number",Merchant,"Card Last Four Digits","Card Holder Full Name",Attachment,Note,"Total fees","Exchange To Amount","Transaction Type","Transaction Details Type"
+TRANSFER-300,20-02-2025,"20-02-2025 09:00:00.001",-300.00,SEK,"Sent money to Test Person",,196.50,,,,,"Test Person",SE0000000000000000000000,,,,,,1.50,,DEBIT,TRANSFER
+FEE-TRANSFER-300,20-02-2025,"20-02-2025 09:00:00.000",-1.50,SEK,"Wise Charges for: TRANSFER-300",,496.50,,,,,"Wise",,,,,,,0,,DEBIT,TRANSFER
+CONVERSION-200,10-01-2025,"10-01-2025 12:00:00.000",-500.00,SEK,"Converted 500.00 SEK to 43.50 EUR",,498.00,SEK,EUR,0.08700,,,,,,,,,0,43.50,DEBIT,CONVERSION
+FEE-TRANSFER-100,05-01-2025,"05-01-2025 10:00:00.001",-2.00,SEK,"Wise Charges for: TRANSFER-100",,998.00,,,,,"Wise",,,,,,,0,,DEBIT,MONEY_ADDED
+TRANSFER-100,05-01-2025,"05-01-2025 10:00:00.000",1000.00,SEK,"Topped up account",,1000.00,,,,,,,,,,,,2.00,,CREDIT,MONEY_ADDED

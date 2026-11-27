@@ -1,0 +1,2 @@
+*.csv binary
+*.json -text

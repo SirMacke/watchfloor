@@ -1,0 +1,18 @@
+﻿Datum;Konto;Typ av transaktion;Värdepapper/beskrivning;Antal;Kurs;Belopp;Transaktionsvaluta;Courtage;Valutakurs;Instrumentvaluta;ISIN;Resultat
+2025-03-31;1111111;Inlåningsränta;;;;1,23;SEK;;;;;
+2025-03-31;2222222;Avkastningsskatt;Avkastningsskatt;;;-12,4;SEK;;;;;
+2025-03-31;3333333;Inlåningsränta;;;;3,33;SEK;;;;;
+2025-03-20;1111111;Sälj;Exempel Tech Inc;-5;110;5480,51;SEK;19,49;10;USD;US0000000001;480,51
+2025-03-15;1111111;Utdelning;Fiktiv Fond A;10;2,5;25;SEK;;;SEK;SE0000000002;
+2025-03-15;1111111;Preliminärskatt;Fiktiv Fond A;;;-7,5;SEK;;;;;
+2025-03-10;3333333;Uttag;Uttag till 9999-0000000;;;-500;SEK;;;;;
+2025-03-05;2222222;Delåterköp AVA internt;Överföring till Avanzakonto 3333333;;;-2000;SEK;;;;;
+2025-03-05;3333333;Överföring från delåterköp;Överföring från Avanzakonto 2222222;;;2000;SEK;;;;;
+2025-02-28;2222222;Uttag av riskkostnad;Riskpremie;;;-3,1;SEK;;;;;
+2025-02-10;1111111;Köp;Exempel Tech Inc;10;100;-10019,9;SEK;19,9;10;USD;US0000000001;
+2025-02-01;1111111;Insättning;Direktinsättning via Swish;;;15000;SEK;;;;;
+2025-02-01;1111111;Insättning;Direktinsättning via Swish;;;15000;SEK;;;;;
+2025-01-20;1111111;Okänd händelse;Något;;;0;SEK;;;;;
+2025-01-15;2222222;Köp;Fiktiv Global Indexfond;3,5;200;-700;SEK;0;;SEK;SE0000000003;
+2025-01-02;2222222;Insättning;ÖVERFÖRING;;;5000;SEK;;;;;
+2025-13-01;1111111;Insättning;Felaktigt datum;;;1;SEK;;;;;

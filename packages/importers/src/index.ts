@@ -4,3 +4,4 @@ export type { CsvColumns, CsvConfig, CsvParseResult, CsvPreview } from './csv.js
 export { parseSie4, defaultBasSection, SIE4_PARSER_VERSION } from './sie4.js'
 export { tokenize as tokenizeSieLine } from './sie4-read.js'
 export * from './sie4-types.js'
+export * from './named/index.js'

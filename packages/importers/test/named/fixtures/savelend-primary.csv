@@ -1,0 +1,12 @@
+Belopp,Typ,Datum, Valuta
+-0.1234,Skatt,2025-02-28, SEK
+-0.0500,Serviceavgift,2025-02-28, SEK
+0.4113,Ränta,2025-02-28, SEK
+120.0000,Kapitalbelopp,2025-02-28, SEK
+-1000,Depåöverföring,2025-02-15, SEK
+0.4113,Ränta,2025-01-31, SEK
+0.4113,Ränta,2025-01-31, SEK
+3.2000,Forward flow,2025-01-31, SEK
+-500.0000,Investering,2025-01-20, SEK
+-250.0000,Köp (andrahandsmarknad),2025-01-20, SEK
+5000,Insättning,2025-01-10, SEK

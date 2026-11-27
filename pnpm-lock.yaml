@@ -101,6 +101,8 @@ importers:
         specifier: ^0.7.3
         version: 0.7.3
 
+  packages/market: {}
+
 packages:
 
   '@babel/code-frame@7.29.7':
