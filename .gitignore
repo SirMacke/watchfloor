@@ -5,8 +5,12 @@ node_modules/
 .output/
 .nuxt/
 dist/
-data/
+/data/
 private/
 *.sqlite
 *.db
 *.log
+.pglite/
+coverage/
+*.tsbuildinfo
+.data/

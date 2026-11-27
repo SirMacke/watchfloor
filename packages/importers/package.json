@@ -1,0 +1,19 @@
+{
+  "name": "@watchfloor/importers",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@watchfloor/domain": "workspace:*",
+    "csv-parse": "^7.0.3",
+    "decimal.js": "^10.6.0",
+    "iconv-lite": "^0.7.3"
+  }
+}

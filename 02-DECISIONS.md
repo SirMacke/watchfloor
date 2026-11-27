@@ -152,3 +152,19 @@ row below (as variant C); every asset type gets a detail view, not just
 companies. Revision 5 sets the shared design system; further pages (accounts
 list, broker/ISK, crypto, P2P, physical assets, bank/cash, cash flow, planning,
 data) are built on it in parallel afterwards.
+
+## D-0022 — Design revision 5 approved; build starts (2026-11-27)
+
+Owner approved the rev5 design language and page set, with one fix: the
+Overview KPI numbers at the bottom are far too large. Page features get revised
+after a working build exists. Owner wants the build done fast ("within a day"),
+using as many parallel subagents as useful (Codex preferred, AGENTS.md).
+
+## D-0023 — Local dev on PGlite, Node 22, rev5 charts ported as Vue SVG components (2026-11-27)
+
+The owner's PC has Node 22 and pnpm 10 but no Docker, so local development and
+tests run Postgres through PGlite; real Postgres 17 runs in Docker on the home
+server and in CI. The rev5 charts are hand-built SVG with exact styling and
+interactions, so the app ports them to Vue components instead of re-creating
+them in ECharts (supersedes the ECharts choice in plan §4 for these charts;
+ECharts stays an option for heavier charts later).
