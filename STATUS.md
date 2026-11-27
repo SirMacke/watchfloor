@@ -36,15 +36,23 @@ Round 1 done and committed: `packages/domain` (engine, 40 tests),
 API, Access JWT gate, 26 tests), CI with gitleaks, `deploy/`. TypeScript is
 pinned to 5.9 workspace-wide (vue-tsc does not support TS 7).
 
-Round 2 in flight (Claude agents, shared checkout, folder ownership, the
-orchestrator commits):
+Round 2 done and committed (72cfd79): GET routes on DB + engine (fixtures
+removed), write path (accounts, manual values, CSV/SIE import wizard, monthly
+close + corrections, tags, milestones), named importers (Avanza, SaveLend,
+Wise, PayPal, eToro) and `packages/market` (Riksbank/ECB FX, Kraken prices),
+deploy hardening (migrator role, backups + restore drill, CI image build),
+homelab draft on local branch `watchfloor-stack`. 217 tests pass.
 
-| Owner area | Work |
+Round 3 in flight (Claude):
+
+| Area | Work |
 |---|---|
-| `apps/web/server/services`, GET routes | Read path on real DB + engine; projection server-side |
-| non-GET routes, `server/write`, entry UI | Accounts, manual values, CSV/SIE import wizard, monthly close + corrections, tags/milestones |
-| `packages/importers/src/named`, `packages/market` | Avanza, SaveLend, Wise, PayPal, eToro parsers; Riksbank/ECB FX; Kraken price archives |
-| `deploy/`, `.github/`, homelab branch `watchfloor-stack` | Hardening, backups, CI image build, NAS stack draft (no deploy) |
+| deploy, CI, packages/db, services, closes | PG* env instead of URL-with-password (GitGuardian), CI db tests on Postgres, image artifact on main (no Docker Desktop needed), company-account link, closes include assets + companies |
+| imports | Named formats + eToro xlsx in the wizard, account mapping, encrypted raw archive, FX/price backfill jobs, reconstruction |
+| UI (Fable) | Planning uses server projection, regressions vs rev5 with real data, empty state, entry screens in the design language, a11y |
+
+Then: build image (CI artifact), deploy to the NAS (owner approvals), backfill
+real data.
 
 ## Design status (2026-11-27)
 
