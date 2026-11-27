@@ -44,9 +44,10 @@ Any agent must be able to pick up at any moment:
 ## Delegation (owner preference, 2026-11-26)
 
 - Split work into parallel subagents where pieces are independent.
-- Prefer Codex subagents (gpt-6.2-sol, gpt-6.2-astra) to save the owner's
-  Claude usage. Use Claude Fable only where design quality matters most, and
-  sparingly.
+- Provider choice follows the owner's current usage budget and changes over
+  time. As of 2026-11-27: use Claude subagents (Opus for engineering, Fable
+  for design-heavy work); do not use Codex until the owner says otherwise.
+  (Earlier on 2026-11-26 the preference was Codex.)
 - Every subagent brief points at this file and `STATUS.md` and names the exact
   files it may write. The orchestrating agent commits.
 
