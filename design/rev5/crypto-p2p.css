@@ -1,0 +1,89 @@
+.book { --eth-coin: #d7aea0; gap: 22px; padding-bottom: 12px; }
+.book .detail-head { padding-bottom: 2px; }
+.summary {
+  display: grid;
+  grid-template-columns: minmax(340px, .82fr) minmax(0, 1.65fr);
+  padding: 21px var(--pad) 18px;
+  gap: clamp(24px, 4vw, 64px);
+}
+.summary-value { align-self: center; }
+.summary .chart-number { font-size: clamp(54px, 5.4vw, 96px); margin: 7px 0 18px; }
+.summary-notes { display: grid; gap: 7px; max-width: 340px; color: var(--muted); font-size: 14px; }
+.summary-notes > :is(div, p), .period-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.summary-notes dd, .summary-notes strong { font: 600 14px var(--mono); }
+.summary-notes dd { color: var(--ink); }
+.summary-notes small { color: var(--quiet); font-size: 12px; }
+.summary-chart { min-width: 0; padding-left: var(--pad); border-left: 1px solid var(--edge); }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.section-head h2 { font-size: 18px; letter-spacing: -.03em; }
+.meta, .series-unit, .period-total { color: var(--quiet); font: 12px var(--mono); }
+.summary .section-head { align-items: center; min-height: 30px; margin: 0; }
+.summary .section-head h2 { font-size: 16px; }
+.summary .plot { height: clamp(135px, 17vh, 220px); }
+.summary .series-key, .period-total { margin: 5px 0 0 33px; color: var(--muted); font-size: 12px; }
+.series-unit { margin-left: auto; }
+.btc { --swatch: var(--crypto); }
+.eth { --swatch: var(--eth-coin); }
+.period-total { justify-content: flex-end; gap: 8px; }
+.period-total strong { color: var(--ink); font-weight: 550; }
+.book-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px clamp(24px, 3.8vw, 60px); }
+.book-grid > section, .ledger { min-width: 0; }
+.book .statement-table { min-width: 0; }
+.book .statement-table :is(th, td) { padding: 10px 14px; }
+.book .statement-table th:first-child { min-width: 0; }
+.holdings .coin-sym { display: inline-flex; gap: 9px; align-items: center; font-weight: 650; }
+.holdings .gain { color: var(--positive) !important; }
+.holdings .coin-name { color: var(--quiet); margin-left: 8px; font-size: 12px; }
+.entries, .timeline { list-style: none; padding: 0; margin: 0; }
+.entries li, .timeline li, .status-list > div, .ladder > div {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--edge);
+}
+.entries li { grid-template-columns: auto 1fr auto; min-height: 59px; }
+.entries .ident { width: 29px; height: 29px; color: var(--muted); }
+.entry-label, .entry-price { display: grid; gap: 3px; }
+.entry-label b, .timeline b { font-size: 14px; font-weight: 560; }
+.entry-label small, .entry-price small { color: var(--quiet); font-size: 12px; }
+.entry-price { justify-items: end; font: 14px var(--mono); }
+.fresh { display: inline-flex; align-items: center; gap: 6px; }
+.fresh .lamp { width: 6px; height: 6px; }
+.day { font: 12px var(--mono); color: var(--quiet); width: 48px; }
+.ladder > div { grid-template-columns: 88px minmax(0, 1fr); min-height: 43px; }
+.maturity-amount { display: grid; grid-template-columns: minmax(20px, 1fr) 66px; gap: 10px; align-items: center; }
+.ladder dt, .status-list dt { color: var(--muted); font-size: 14px; }
+.ladder dd, .status-list dd, .timeline .amount { text-align: right; font: 14px var(--mono); }
+.ladder .bar { height: 8px; border-radius: 2px; background: var(--p2p); width: var(--length); }
+.status-list > div { grid-template-columns: 1fr auto; min-height: 36px; }
+.status-list dt { display: flex; align-items: center; gap: 8px; }
+.recovered-cash { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--edge); padding-top: 6px; font-size: 13px; color: var(--muted); }
+.recovered-cash strong { font: 13px var(--mono); color: var(--ink); }
+.recovered-cash small { font-size: 12px; }
+.book .allocation-bar { height: 7px; margin: 0 0 10px; }
+.timeline li { grid-template-columns: 72px minmax(0,1fr) auto; min-height: 44px; }
+.timeline time { color: var(--quiet); font: 12px var(--mono); }
+.timeline .event { display: flex; align-items: center; gap: 10px; position: relative; }
+.timeline .event::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--mark, var(--muted)); }
+.timeline li:not(:last-child) .event::after { content: ''; position: absolute; left: 3px; top: calc(50% + 7px); width: 1px; height: 30px; background: var(--edge); }
+@media (max-width: 850px) {
+  .summary { grid-template-columns: minmax(255px, .85fr) minmax(0, 1.3fr); gap: 16px; }
+  .summary .chart-number { font-size: clamp(42px, 6vw, 56px); }
+  .book-grid { column-gap: 22px; }
+  .book .statement-table :is(th, td) { padding: 9px 10px; }
+  .holdings .coin-name { display: none; }
+}
+@media (max-width: 680px) {
+  .book { gap: 19px; }
+  .summary, .book-grid { grid-template-columns: minmax(0, 1fr); }
+  .summary { padding: 15px var(--pad) 12px; }
+  .summary-chart { border-left: 0; border-top: 1px solid var(--edge); padding: 10px 0 0; }
+  .summary .chart-number { font-size: clamp(44px, 12.5vw, 66px); margin-bottom: 14px; }
+  .summary-notes { max-width: none; }
+  .book .holdings { min-width: 640px; }
+  .book .section-head h2 { font-size: 16px; }
+  .book-grid { gap: 20px; }
+  .book .balances { font-size: 12px; }
+  .book .balances :is(th, td) { padding: 9px 7px; }
+  .ladder > div { min-height: 36px; }
+}

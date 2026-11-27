@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Demo Bank</title>
+  <link rel="stylesheet" href="floor.css">
+  <link rel="stylesheet" href="account-physical-bank.css">
+  <script src="../src/base.js" defer></script>
+  <script src="floor.js" defer></script>
+  <script src="account-physical-bank.js" defer></script>
+  <script src="account-bank.js" defer></script>
+</head>
+<body data-page="account-bank" data-nav="accounts">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame detail account-detail bank-detail">
+    <section class="detail-head" aria-labelledby="account-title">
+      <div>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <ol>
+            <li><a href="accounts.html">Accounts</a><span class="separator" aria-hidden="true">/</span></li>
+            <li><a href="accounts.html#cash">Cash &amp; savings</a><span class="separator" aria-hidden="true">/</span></li>
+            <li><span aria-current="page">Demo Bank</span></li>
+          </ol>
+        </nav>
+        <h1 id="account-title">Demo Bank</h1>
+      </div>
+      <div class="detail-status action">
+        <p><i class="lamp" aria-hidden="true"></i>BankID · Required</p>
+        <span class="mono consent" title="PSD2 consent expires 20 Dec 2026">PSD2 · <time datetime="2026-12-20">23 d</time> left</span>
+      </div>
+    </section>
+    <div class="account-grid">
+      <section class="tile chart-tile account-history" aria-labelledby="balance-title">
+        <div class="chart-tile-head">
+          <div>
+            <h2 class="label" id="balance-title">Balance</h2>
+            <p class="number chart-number"><span id="bank-value"></span><span class="unit">SEK</span></p>
+          </div>
+          <dl class="account-secondary">
+            <dt class="label">Interest · YTD</dt>
+            <dd class="number credit" id="bank-interest"></dd>
+          </dl>
+        </div>
+        <div class="chart-subhead account-chart-controls">
+          <h3>History</h3>
+          <div class="series-key" id="pocket-key" aria-label="Currency series"></div>
+          <div class="segments ranges" role="group" aria-label="History range">
+            <button type="button" data-months="12" aria-pressed="true">1Y</button>
+            <button type="button" data-months="36" aria-pressed="false">3Y</button>
+          </div>
+        </div>
+        <div class="plot account-plot" id="account-history" role="group" tabindex="0"
+          aria-label="Monthly balances by currency in SEK. Arrow keys explore months. Escape closes details.">
+          <svg aria-hidden="true"></svg>
+          <div class="tooltip" role="status" hidden></div>
+        </div>
+      </section>
+      <section class="account-pockets" aria-labelledby="pockets-title">
+        <div class="statement-head account-section-head">
+          <h2 id="pockets-title">Pockets</h2>
+          <span class="label">Held · <time datetime="2026-11-18">18 Nov</time></span>
+        </div>
+        <div class="statement-scroll account-table-wrap">
+          <table class="statement-table account-table pockets-table" aria-labelledby="pockets-title">
+            <thead>
+              <tr>
+                <th scope="col">CCY</th>
+                <th scope="col">Native</th>
+                <th scope="col" title="SEK per unit of native currency">FX</th>
+                <th scope="col">SEK</th>
+              </tr>
+            </thead>
+            <tbody id="pocket-rows"></tbody>
+            <tfoot id="pocket-total"></tfoot>
+          </table>
+        </div>
+      </section>
+      <section class="account-movements" aria-labelledby="movements-title">
+        <div class="statement-head account-section-head">
+          <h2 id="movements-title">Movements</h2>
+          <span class="label">November</span>
+        </div>
+        <div class="statement-scroll account-table-wrap">
+          <table class="statement-table account-table movements-table" aria-labelledby="movements-title" role="table">
+            <thead>
+              <tr>
+                <th scope="col">Movement</th>
+                <th scope="col">Date</th>
+                <th class="text-cell" scope="col">Type</th>
+                <th scope="col">Native</th>
+                <th scope="col">SEK</th>
+              </tr>
+            </thead>
+            <tbody id="movement-rows" role="rowgroup"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

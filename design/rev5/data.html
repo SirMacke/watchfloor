@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Data</title>
+  <link rel="stylesheet" href="floor.css">
+  <link rel="stylesheet" href="flow-plan-data.css">
+  <script src="../src/base.js" defer></script>
+  <script src="floor.js" defer></script>
+  <script src="data.js" defer></script>
+</head>
+<body data-page="data">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame detail workspace">
+    <header class="detail-head"><h1>Data</h1><span class="period mono">27 Nov 2026</span></header>
+    <div class="data-grid">
+      <section class="tile source-panel" aria-labelledby="sources-title">
+        <div class="section-line"><h2 id="sources-title">Sources</h2><span class="micro mono">10 sources</span></div>
+        <table class="source-table"><thead><tr><th scope="col">Source</th><th scope="col">Method</th><th scope="col">Updated</th><th scope="col"><span class="sr">Action</span></th></tr></thead><tbody id="sources"></tbody></table>
+        <ul class="source-legend" id="source-legend" aria-label="Source status"></ul>
+      </section>
+      <section class="close-panel" aria-labelledby="close-title">
+        <div class="section-line"><h2 id="close-title">Monthly close</h2><span class="micro mono">Nov 2026</span></div>
+        <div class="close-summary"><div><strong class="number" id="close-count"></strong><span class="reconciled">reconciled</span></div><span class="status-item stale" id="month-state"><i class="lamp"></i>Open</span></div>
+        <div class="close-track" aria-hidden="true" id="close-track"></div>
+        <div class="section-line coverage-heading"><h3>Coverage</h3><select aria-label="Coverage year" id="coverage-year" class="year-select"></select></div>
+        <div class="matrix-scroll" tabindex="0" aria-label="Account coverage and current close"><table class="matrix"><thead id="months"></thead><tbody id="accounts"></tbody></table></div>
+        <div class="map-foot"><ul class="map-key" id="map-key"></ul><button type="button" class="action-button" id="close-month" disabled>Close month</button></div>
+      </section>
+    </div>
+    <dialog id="source-dialog"><form method="dialog" class="dialog-head"><h2 id="dialog-title"></h2><button aria-label="Close" class="dismiss">×</button></form><div id="dialog-content"></div></dialog>
+  </main>
+</body>
+</html>

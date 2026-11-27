@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Demo Broker · ISK</title>
+  <link rel="stylesheet" href="floor.css">
+  <link rel="stylesheet" href="accounts.css">
+  <script src="../src/base.js" defer></script>
+  <script src="floor.js" defer></script>
+  <script src="accounts.js" defer></script>
+</head>
+<body data-page="account-broker" data-nav="accounts">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame detail broker">
+    <div class="detail-head">
+      <div>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <ol>
+            <li><a href="accounts.html">Accounts</a><span class="separator" aria-hidden="true">/</span></li>
+            <li><a href="accounts.html#brokerage">Brokerage</a><span class="separator" aria-hidden="true">/</span></li>
+            <li><span aria-current="page">Demo Broker · ISK</span></li>
+          </ol>
+        </nav>
+        <h1>Demo Broker · ISK</h1>
+      </div>
+      <div class="detail-status ok">
+        <p><i class="lamp" aria-hidden="true"></i>Demo Broker · API</p>
+        <time class="mono" data-snapshot datetime="2026-11-27T14:20:00+01:00"></time>
+      </div>
+    </div>
+    <div class="broker-layout">
+      <div class="broker-main">
+        <section class="tile chart-tile broker-history" aria-labelledby="broker-value-title">
+          <div class="chart-tile-head">
+            <div>
+              <h2 class="label" id="broker-value-title">Value</h2>
+              <p class="number chart-number"><span id="broker-value"></span><span class="unit">SEK</span></p>
+              <p class="change"><span class="delta" id="broker-change"></span><span>12M</span></p>
+            </div>
+            <div class="segments ranges" role="group" aria-label="History range">
+              <button type="button" data-broker-range="12" aria-pressed="false">1Y</button>
+              <button type="button" data-broker-range="36" aria-pressed="true">3Y</button>
+              <button type="button" data-broker-range="60" aria-pressed="false">5Y</button>
+            </div>
+          </div>
+          <div class="chart-subhead"><h3>History</h3><p class="mono broker-open-key"><i class="swatch" aria-hidden="true"></i>Open</p></div>
+          <div class="plot detail-plot" id="broker-history" role="group" tabindex="0"
+            aria-label="Monthly ISK value in SEK. Use arrow keys to explore and Escape to dismiss.">
+            <svg aria-hidden="true"></svg>
+            <div class="tooltip" role="status" hidden></div>
+          </div>
+        </section>
+        <section class="broker-holdings" aria-labelledby="holdings-title">
+          <div class="statement-head"><h2 id="holdings-title">Holdings</h2><p class="label">SEK</p></div>
+          <div class="statement-scroll" role="region" aria-labelledby="holdings-title" tabindex="0">
+            <table class="statement-table" id="broker-holdings">
+              <thead><tr><th scope="col">Holding</th><th scope="col">Units</th><th scope="col">Price</th><th scope="col">Value</th><th scope="col">Share</th><th scope="col">Return</th></tr></thead>
+              <tbody></tbody>
+              <tfoot></tfoot>
+            </table>
+          </div>
+        </section>
+      </div>
+      <div class="tile broker-activity">
+        <section aria-labelledby="broker-tax-title">
+          <div class="statement-head"><h2 id="broker-tax-title">ISK tax</h2><p class="label">2026 · YTD</p></div>
+          <div class="tax-hero">
+            <p class="number"><span id="tax-estimate"></span><span class="unit">SEK</span></p>
+            <p class="label">Estimate</p>
+          </div>
+          <table class="statement-table broker-taxes" aria-label="Quarterly schablon inputs in SEK">
+            <thead><tr><th scope="col">Quarter</th><th scope="col">Opening</th><th scope="col">Deposits</th></tr></thead>
+            <tbody id="tax-quarters"></tbody>
+          </table>
+          <dl class="tax-inputs" id="tax-inputs"></dl>
+        </section>
+        <section class="broker-flows" aria-labelledby="broker-flows-title">
+          <div class="statement-head"><h2 id="broker-flows-title">Flows</h2><p class="label">SEK</p></div>
+          <table class="statement-table" aria-labelledby="broker-flows-title">
+            <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Detail</th><th scope="col">Amount</th></tr></thead>
+            <tbody id="broker-flows"></tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Accounts</title>
+  <link rel="stylesheet" href="floor.css">
+  <link rel="stylesheet" href="accounts.css">
+  <script src="../src/base.js" defer></script>
+  <script src="floor.js" defer></script>
+  <script src="accounts.js" defer></script>
+</head>
+<body data-page="accounts">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame detail accounts">
+    <div class="detail-head accounts-head">
+      <h1>Accounts</h1>
+      <dl class="accounts-total">
+        <dt class="label">Assets</dt>
+        <dd class="number"><span id="assets-total"></span><span class="unit">SEK</span></dd>
+      </dl>
+    </div>
+    <div class="tile account-register">
+      <div class="account-grid register-labels" aria-hidden="true">
+        <span>Account</span><span>Institution</span><span>SEK</span><span>Share</span><span>12M</span><span>Freshness</span>
+        <span class="register-mobile">SEK · Share</span>
+      </div>
+      <div id="account-groups"></div>
+    </div>
+  </main>
+</body>
+</html>

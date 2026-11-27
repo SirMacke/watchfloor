@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Demo P2P</title>
+  <link rel="stylesheet" href="floor.css">
+  <link rel="stylesheet" href="crypto-p2p.css">
+  <script defer src="../src/base.js"></script>
+  <script defer src="floor.js"></script>
+  <script defer src="crypto-p2p.js"></script>
+</head>
+<body data-page="account-p2p" data-nav="accounts">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame detail book">
+    <header class="detail-head">
+      <div>
+        <nav class="breadcrumb" aria-label="Breadcrumb"><ol>
+          <li><a href="accounts.html">Accounts</a><span class="separator" aria-hidden="true">/</span></li>
+          <li><a href="accounts.html#p2p">P2P</a><span class="separator" aria-hidden="true">/</span></li>
+          <li aria-current="page">Demo P2P</li>
+        </ol></nav>
+        <h1>Demo P2P</h1>
+      </div>
+      <div class="detail-status stale">
+        <p><i class="lamp"></i>Stale · statement</p>
+        <time class="mono" data-snapshot datetime="2026-11-23T17:00:00+01:00"></time>
+      </div>
+    </header>
+    <section class="tile summary" aria-label="Loan book valuation">
+      <div class="summary-value">
+        <h2 class="label">Book value</h2>
+        <p class="number chart-number"><span id="value"></span><span class="unit">SEK</span></p>
+        <dl class="summary-notes">
+          <div><dt>Liquid <small>· cash only</small></dt><dd id="liquid"></dd></div>
+          <div><dt>Overdue <small>· excluded</small></dt><dd id="overdue"></dd></div>
+        </dl>
+      </div>
+      <div class="summary-chart">
+        <div class="section-head"><h2>Interest received</h2><span class="meta">Dec ’25 – Nov ’26 · SEK</span></div>
+        <div id="monthly" class="plot" role="group" tabindex="0" aria-label="Monthly interest received in SEK. Use the arrow keys to explore each month.">
+          <svg aria-hidden="true"></svg><div class="tooltip" role="status" hidden></div>
+        </div>
+        <p class="period-total"><span>12M total</span><strong class="mono" id="interest-total"></strong></p>
+      </div>
+    </section>
+    <div class="book-grid">
+      <section aria-labelledby="balances-heading">
+        <div class="section-head"><h2 id="balances-heading">Balances</h2><span class="meta" id="fx"></span></div>
+        <div class="statement-scroll">
+          <table class="statement-table balances">
+            <thead><tr><th scope="col">Balance</th><th scope="col">SEK</th><th scope="col">EUR</th><th scope="col">Total · SEK</th></tr></thead>
+            <tbody id="balances"></tbody>
+          </table>
+        </div>
+      </section>
+      <section aria-labelledby="maturity-heading">
+        <div class="section-head"><h2 id="maturity-heading">Maturity</h2><span class="meta">Performing · SEK</span></div>
+        <dl class="ladder" id="maturity"></dl>
+      </section>
+      <section aria-labelledby="status-heading">
+        <div class="section-head"><h2 id="status-heading">Status</h2><span class="meta">Outstanding · SEK</span></div>
+        <div class="allocation-bar" id="status-bar" aria-hidden="true"></div>
+        <dl class="status-list" id="statuses"></dl>
+        <p class="recovered-cash"><span>Recovered <small>· in cash</small></span><strong id="recovered-cash"></strong></p>
+      </section>
+      <section aria-labelledby="recovery-heading">
+        <div class="section-head"><h2 id="recovery-heading">Recovery</h2><span class="meta">Demo claim 07 · SEK</span></div>
+        <ol class="timeline" id="recovery"></ol>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

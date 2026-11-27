@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Cash flow</title>
+  <link rel="stylesheet" href="floor.css">
+  <link rel="stylesheet" href="flow-plan-data.css">
+  <script src="../src/base.js" defer></script>
+  <script src="floor.js" defer></script>
+  <script src="cashflow.js" defer></script>
+</head>
+<body data-page="cashflow">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame detail workspace">
+    <header class="detail-head">
+      <h1>Cash flow</h1>
+      <span class="period mono">Nov 2025 – Oct 2026</span>
+    </header>
+    <section class="tile flow-report" aria-labelledby="rate-title">
+      <div class="flow-heading">
+        <div><h2 class="label" id="rate-title">Savings rate</h2><p class="number display-value" id="rate"></p></div>
+        <dl class="flow-stats" aria-label="Trailing twelve-month averages">
+          <div><dt>Income</dt><dd id="income"></dd></div>
+          <div><dt>Spending</dt><dd id="spending"></dd></div>
+          <div><dt>Saved</dt><dd id="saved"></dd></div>
+        </dl>
+      </div>
+      <div class="section-line flow-chart-head">
+        <div><h2>Monthly</h2><span class="micro mono">SEK</span></div>
+        <div class="series-key"><span><i class="swatch income-key"></i>Income</span><span><i class="swatch spend-key"></i>Spending</span></div>
+        <div class="tag-control"><i class="hatch"></i><select id="tag" aria-label="Spending tag"><option value="">Spending tags</option><option value="motorcycle" selected>Motorcycle</option><option value="holiday">Holiday 2025</option></select></div>
+      </div>
+      <div class="plot flow-chart" id="flow-chart" tabindex="0" role="group" aria-label="Monthly income and spending. Use arrow keys for details."><svg aria-hidden="true"></svg><div class="tooltip" role="status" hidden></div></div>
+      <div class="chart-caption"><span class="micro mono" id="chart-window"></span><span class="tag-sum" id="tag-sum" aria-live="polite"></span></div>
+    </section>
+    <div class="flow-bottom">
+      <section class="tile lower-section" aria-labelledby="categories-title">
+        <div class="section-line"><h2 id="categories-title">Categories</h2><span class="micro mono">SEK / month · 12M</span></div>
+        <div class="category-list" id="categories"></div>
+      </section>
+      <section class="lower-section basis" aria-labelledby="basis-title">
+        <div class="section-line"><h2 id="basis-title">Projection inputs</h2><a class="quiet-link" href="planning.html">Planning ↗</a></div>
+        <dl class="basis-list">
+          <div><dt>Window</dt><dd>12 closed months</dd></div>
+          <div><dt>Income</dt><dd>Own-company salary, bonus, refund</dd></div>
+          <div><dt>Excluded</dt><dd>Own transfers, dividends,<br>contribution repayments</dd></div>
+        </dl>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

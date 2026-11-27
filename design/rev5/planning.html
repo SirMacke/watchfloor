@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Planning</title>
+  <link rel="stylesheet" href="floor.css">
+  <link rel="stylesheet" href="flow-plan-data.css">
+  <script src="../src/base.js" defer></script>
+  <script src="floor.js" defer></script>
+  <script src="planning.js" defer></script>
+</head>
+<body data-page="planning">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame detail workspace">
+    <header class="detail-head">
+      <h1>Planning</h1>
+      <div class="segments" aria-label="Projection units" role="group"><button aria-pressed="true" data-unit="real">Real</button><button aria-pressed="false" data-unit="nominal">Nominal</button></div>
+    </header>
+    <div class="plan-grid">
+      <section class="tile forecast" aria-labelledby="fi-title">
+        <h2 class="label" id="fi-title">Financial independence</h2>
+        <div class="fi-pair">
+          <div><p id="base-fi" class="number fi-value"></p><span class="key-item"><i class="base-line"></i>Baseline</span></div>
+          <div><p id="case-fi" class="number case-value"></p><span class="key-item"><i class="case-line"></i>80% pay from 2028</span></div>
+        </div>
+        <div class="section-line rule"><h2>Projection</h2><span class="micro mono" id="projection-unit"></span></div>
+        <div class="plot plan-chart" id="plan-chart" tabindex="0" role="group" aria-label="Projected net worth. Use arrow keys for yearly details."><svg aria-hidden="true"></svg><div class="tooltip" role="status" hidden></div></div>
+        <div class="chart-caption"><span class="key-item"><i class="band-key"></i>Downside – upside</span><span class="micro mono">2026 – 2040</span></div>
+        <div class="section-line rule"><h2>2040</h2><span class="micro mono">Net worth · SEK</span></div>
+        <dl id="endpoints" class="endpoints"></dl>
+      </section>
+      <section class="assumptions" aria-labelledby="assumptions-title">
+        <div class="section-line"><h2 id="assumptions-title">Assumptions</h2><button type="button" id="reset" class="quiet-link">Reset</button></div>
+        <div id="inputs"></div>
+      </section>
+    </div>
+    <footer class="page-foot"><span>Opening close <b>Oct 2026</b></span><a href="cashflow.html">Cash flow <b>Nov 2025 – Oct 2026 ↗</b></a></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Digital portfolio</title>
+  <link rel="stylesheet" href="floor.css">
+  <link rel="stylesheet" href="crypto-p2p.css">
+  <script defer src="../src/base.js"></script>
+  <script defer src="floor.js"></script>
+  <script defer src="crypto-p2p.js"></script>
+</head>
+<body data-page="account-crypto" data-nav="accounts">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame detail book">
+    <header class="detail-head">
+      <div>
+        <nav class="breadcrumb" aria-label="Breadcrumb"><ol>
+          <li><a href="accounts.html">Accounts</a><span class="separator" aria-hidden="true">/</span></li>
+          <li><a href="accounts.html#crypto">Crypto</a><span class="separator" aria-hidden="true">/</span></li>
+          <li aria-current="page">Digital portfolio</li>
+        </ol></nav>
+        <h1>Digital portfolio</h1>
+      </div>
+      <div class="detail-status ok">
+        <p><i class="lamp"></i>Current</p>
+        <time class="mono" data-snapshot datetime="2026-11-27T14:32:00+01:00"></time>
+      </div>
+    </header>
+    <section class="tile summary" aria-label="Portfolio valuation">
+      <div class="summary-value">
+        <h2 class="label">Market value</h2>
+        <p class="number chart-number"><span id="value"></span><span class="unit">SEK</span></p>
+        <div class="summary-notes"><p><span>Unrealised</span><strong class="delta" id="gain"></strong></p></div>
+      </div>
+      <div class="summary-chart">
+        <div class="section-head">
+          <h2>History</h2>
+          <div class="segments ranges" role="group" aria-label="History range">
+            <button type="button" data-range="12" aria-pressed="false">1Y</button>
+            <button type="button" data-range="36" aria-pressed="true">3Y</button>
+            <button type="button" data-range="60" aria-pressed="false">5Y</button>
+          </div>
+        </div>
+        <div id="monthly" class="plot" role="group" tabindex="0" aria-label="Monthly value by coin in SEK. Use the arrow keys to explore each month.">
+          <svg aria-hidden="true"></svg><div class="tooltip" role="status" hidden></div>
+        </div>
+        <div class="series-key"><span><i class="swatch btc"></i>BTC</span><span><i class="swatch eth"></i>ETH</span><span class="series-unit">SEK</span></div>
+      </div>
+    </section>
+    <section class="ledger" aria-labelledby="holdings-heading">
+      <div class="section-head"><h2 id="holdings-heading">Holdings</h2><span class="meta">SEK</span></div>
+      <div class="statement-scroll" tabindex="0" role="region" aria-label="Holdings by coin">
+        <table class="statement-table holdings">
+          <thead><tr><th scope="col">Coin</th><th scope="col">Units</th><th scope="col">Price</th><th scope="col">Value</th><th scope="col">Share</th><th scope="col">Avg. cost / unit</th><th scope="col">Unrealised</th></tr></thead>
+          <tbody id="holdings"></tbody>
+        </table>
+      </div>
+    </section>
+    <div class="book-grid">
+      <section aria-labelledby="locations-heading">
+        <div class="section-head"><h2 id="locations-heading">Locations</h2><span class="meta">SEK</span></div>
+        <ul class="entries" id="locations"></ul>
+      </section>
+      <section aria-labelledby="movements-heading">
+        <div class="section-head"><h2 id="movements-heading">Movements</h2><span class="meta">Nov 2026</span></div>
+        <ul class="entries" id="movements"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

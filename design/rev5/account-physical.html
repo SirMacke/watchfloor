@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Equipment</title>
+  <link rel="stylesheet" href="floor.css">
+  <link rel="stylesheet" href="account-physical-bank.css">
+  <script src="../src/base.js" defer></script>
+  <script src="floor.js" defer></script>
+  <script src="account-physical-bank.js" defer></script>
+  <script src="account-physical.js" defer></script>
+</head>
+<body data-page="account-physical" data-nav="accounts">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame detail account-detail physical-detail">
+    <section class="detail-head" aria-labelledby="account-title">
+      <div>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <ol>
+            <li><a href="accounts.html">Accounts</a><span class="separator" aria-hidden="true">/</span></li>
+            <li><a href="accounts.html#physical">Physical</a><span class="separator" aria-hidden="true">/</span></li>
+            <li><span aria-current="page">Equipment</span></li>
+          </ol>
+        </nav>
+        <h1 id="account-title">Equipment</h1>
+      </div>
+      <div class="detail-status">
+        <p>Manual</p>
+        <time class="mono" data-snapshot datetime="2026-11-27T14:32:00+01:00"></time>
+      </div>
+    </section>
+    <div class="account-grid">
+      <section class="tile chart-tile account-history" aria-labelledby="value-title">
+        <div class="chart-tile-head">
+          <div>
+            <h2 class="label" id="value-title">Value</h2>
+            <p class="number chart-number"><span id="asset-value"></span><span class="unit">SEK</span></p>
+          </div>
+          <dl class="account-secondary">
+            <dt class="label">Cost</dt>
+            <dd class="number" id="asset-cost"></dd>
+          </dl>
+        </div>
+        <div class="chart-subhead account-chart-controls">
+          <h3>History</h3>
+          <div class="series-key" aria-label="Value series">
+            <span><i class="series-line value-key" aria-hidden="true"></i>Value</span>
+            <span><i class="series-line cost-key" aria-hidden="true"></i>Cost</span>
+          </div>
+          <div class="segments ranges" role="group" aria-label="History range">
+            <button type="button" data-months="12" aria-pressed="false">1Y</button>
+            <button type="button" data-months="60" aria-pressed="true">All</button>
+          </div>
+        </div>
+        <div class="plot account-plot" id="account-history" role="group" tabindex="0"
+          aria-label="Monthly owned value and cost in SEK. Arrow keys explore months. Escape closes details.">
+          <svg aria-hidden="true"></svg>
+          <div class="tooltip" role="status" hidden></div>
+        </div>
+      </section>
+      <section class="account-register" aria-labelledby="register-title">
+        <div class="statement-head account-section-head">
+          <h2 id="register-title">Register</h2>
+          <span class="label">Owned · SEK</span>
+        </div>
+        <div class="statement-scroll account-table-wrap">
+          <table class="statement-table account-table register-table" aria-labelledby="register-title" role="table">
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col">Qty</th>
+                <th scope="col">Share</th>
+                <th scope="col">Bought</th>
+                <th scope="col">Cost</th>
+                <th class="text-cell" scope="col">Method</th>
+                <th scope="col">Value</th>
+              </tr>
+            </thead>
+            <tbody id="register-rows" role="rowgroup"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="account-events" aria-labelledby="events-title">
+        <div class="statement-head account-section-head">
+          <h2 id="events-title">Events</h2>
+          <span class="label">Owned · SEK</span>
+        </div>
+        <ol class="event-list" id="event-list"></ol>
+      </section>
+      <section class="account-comps" id="comps" aria-labelledby="comps-title" tabindex="-1">
+        <div class="statement-head account-section-head">
+          <h2 id="comps-title">Comps</h2>
+          <span class="label">RTX 3080 · SEK/GPU</span>
+        </div>
+        <div class="statement-scroll account-table-wrap">
+          <table class="statement-table account-table comps-table" aria-labelledby="comps-title">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th class="text-cell" scope="col">Platform</th>
+                <th scope="col">Price</th>
+              </tr>
+            </thead>
+            <tbody id="comps-rows"></tbody>
+            <tfoot id="comps-median"></tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
