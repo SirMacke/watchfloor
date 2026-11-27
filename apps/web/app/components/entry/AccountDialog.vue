@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { LIQUIDITY_TIERS, REPORTING_CLASSES, type CreatedResponse, type EntryAccount, type EntryContext, type ReportingClass } from '#shared/types/write'
 
-/** Create or edit an account. Holder and institution can be added inline. */
+/** Create or edit an account. Holder, institution and (for a company account) the company can be added inline. */
 const props = defineProps<{ context: EntryContext }>()
 const emit = defineEmits<{ saved: [id: string] }>()
 
@@ -26,7 +26,12 @@ const form = reactive({
   name: '', holderId: '', newHolder: '', newHolderKind: 'person' as 'person' | 'company', institution: '', reportingClass: 'cash' as ReportingClass,
   type: 'current', currencies: 'SEK', mode: 'total' as 'total' | 'components', liquidityTier: 'immediate', freshnessDays: 45,
   openedOn: '', maturityDate: '', closedOn: '',
+  // Company accounts: the company whose shares the account holds ('' none, 'new' a new one) and the holder's share of it.
+  companyId: '', newCompany: '', share: '100' as string | number,
 })
+const companies = computed(() => props.context.entities.filter(e => e.kind === 'company' && e.id !== form.holderId))
+const knownShare = (holderId: string, companyId: string) =>
+  props.context.ownership.find(o => o.holderId === holderId && o.companyId === companyId)?.percent ?? '100'
 
 function open(account: EntryAccount | null = null) {
   editing.value = account
@@ -36,13 +41,22 @@ function open(account: EntryAccount | null = null) {
   Object.assign(form, account
     ? { name: account.name, holderId: account.holderId, institution: account.institution, reportingClass: account.reportingClass, type: account.type,
         currencies: account.pockets.map(p => p.currency).join(', '), mode: account.mode, liquidityTier: account.liquidityTier,
-        freshnessDays: account.freshnessDays, openedOn: account.openedOn, maturityDate: account.maturityDate ?? '', closedOn: account.closedOn ?? '' }
+        freshnessDays: account.freshnessDays, openedOn: account.openedOn, maturityDate: account.maturityDate ?? '', closedOn: account.closedOn ?? '',
+        companyId: account.companyId ?? '' }
     : { name: '', holderId: person?.id ?? 'new', institution: '', reportingClass: 'cash', type: 'current', currencies: props.context.baseCurrency,
-        mode: 'total', liquidityTier: 'immediate', freshnessDays: 45, openedOn: new Date().toISOString().slice(0, 10), maturityDate: '', closedOn: '' },
-    { newHolder: '', newHolderKind: 'person' })
+        mode: 'total', liquidityTier: 'immediate', freshnessDays: 45, openedOn: new Date().toISOString().slice(0, 10), maturityDate: '', closedOn: '',
+        companyId: '' },
+    { newHolder: '', newHolderKind: 'person', newCompany: '' })
+  form.share = knownShare(form.holderId, form.companyId)
   dialog.value?.showModal()
 }
 defineExpose({ open })
+
+// The share belongs to the holder and the company: show the stored one when either changes.
+watch(() => [form.holderId, form.companyId], ([holderId, companyId]) => {
+  if (companyId && companyId === holderId) form.companyId = ''
+  else form.share = knownShare(holderId!, companyId!)
+})
 
 watch(() => form.reportingClass, (cls, before) => {
   if (editing.value || cls === before) return
@@ -67,11 +81,18 @@ async function save() {
     if (!created.ok) return fail(created.error.message, 'holderId')
     holderId = created.data.id
   }
+  let companyId = form.reportingClass === 'company' && form.companyId ? form.companyId : null
+  if (companyId === 'new') {
+    if (!form.newCompany.trim()) return fail('Company name', 'companyId')
+    const created = await send<CreatedResponse>('POST', '/api/entities', { name: form.newCompany, kind: 'company' })
+    if (!created.ok) return fail(created.error.message, 'companyId')
+    companyId = created.data.id
+  }
   const known = props.context.institutions.find(i => i.name.toLowerCase() === form.institution.trim().toLowerCase())
   const body: Record<string, unknown> = {
     name: form.name, type: form.type, holderId, reportingClass: form.reportingClass, liquidityTier: form.liquidityTier,
     freshnessDays: Number(form.freshnessDays), openedOn: form.openedOn, mode: form.mode,
-    maturityDate: form.maturityDate || null,
+    maturityDate: form.maturityDate || null, companyId,
     ...(known ? { institutionId: known.id } : { institutionName: form.institution }),
   }
   const result = editing.value
@@ -84,6 +105,10 @@ async function save() {
       const pocket = await send('POST', `/api/accounts/${editing.value.id}/pockets`, { currency })
       if (!pocket.ok) return fail(pocket.error.message, 'currencies')
     }
+  }
+  if (companyId && Number(form.share) !== Number(knownShare(holderId, companyId))) {
+    const share = await send('PUT', `/api/entities/${companyId}/ownership`, { holderId, percent: String(form.share) })
+    if (!share.ok) return fail(share.error.message, 'percent')
   }
   busy.value = false
   dialog.value?.close()
@@ -131,6 +156,19 @@ const bad = (field: string) => invalid.value === field
             </div>
           </template>
         </EntryField>
+        <template v-if="form.reportingClass === 'company'">
+          <EntryField label="Company" for="acc-company" :invalid="bad('companyId')">
+            <select id="acc-company" v-model="form.companyId">
+              <option value="">—</option>
+              <option v-for="e in companies" :key="e.id" :value="e.id">{{ e.name }}</option>
+              <option value="new">New…</option>
+            </select>
+            <input v-if="form.companyId === 'new'" v-model="form.newCompany" placeholder="Name" aria-label="Company name" maxlength="120">
+          </EntryField>
+          <EntryField v-if="form.companyId" label="Share" for="acc-share" :invalid="bad('percent')">
+            <input id="acc-share" v-model="form.share" type="number" min="0.0001" max="100" step="any" required class="amount short"><span class="micro">%</span>
+          </EntryField>
+        </template>
         <EntryField label="Institution" for="acc-inst" :invalid="bad('institutionId')">
           <input id="acc-inst" v-model="form.institution" list="acc-institutions" required maxlength="120" autocomplete="off">
           <datalist id="acc-institutions"><option v-for="i in context.institutions" :key="i.id" :value="i.name" /></datalist>

@@ -7,6 +7,8 @@ const props = defineProps<{ inspected: NamedInspectResponse; accounts: EntryAcco
 const mapping = defineModel<Record<string, string>>('mapping', { required: true })
 const linkTransfers = defineModel<boolean>('linkTransfers', { required: true })
 const reconstruct = defineModel<boolean>('reconstruct', { required: true })
+/** Wise and PayPal: the owner's names, comma-separated; a transfer to or from one of them is between own accounts. */
+const ownNames = defineModel<string>('ownNames', { default: '' })
 const emit = defineEmits<{ newAccount: [key: string] }>()
 
 const range = (from: string | null, to: string | null) => from && to ? (from === to ? from : `${from} – ${to}`) : '—'
@@ -50,6 +52,9 @@ const mapped = computed(() => props.inspected.sources.filter(s => mapping.value[
       </tbody>
     </table>
     <div class="fields">
+      <EntryField v-if="inspected.ownNames" label="Names" for="i-names">
+        <input id="i-names" v-model="ownNames" maxlength="600" autocomplete="off" placeholder="—"><span class="micro">Transfers to these names are your own</span>
+      </EntryField>
       <EntryField label="Transfers" for="i-link">
         <input id="i-link" v-model="linkTransfers" type="checkbox"><span class="micro">Link both legs of a transfer between own accounts</span>
       </EntryField>

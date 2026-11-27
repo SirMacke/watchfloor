@@ -23,7 +23,8 @@ const result = ref<ImportResult | null>(null)
 const mode = ref<'generic' | 'named'>('generic')
 const files = ref<{ fileName: string; content: string }[]>([])
 const inspectedNamed = ref<NamedInspectResponse | null>(null)
-const named = reactive({ format: '', mapping: {} as Record<string, string>, linkTransfers: true, reconstruct: true })
+/** `ownNames`: the owner's names, comma-separated (Wise, PayPal); null when the format does not use them. */
+const named = reactive({ format: '', mapping: {} as Record<string, string>, linkTransfers: true, reconstruct: true, ownNames: null as string | null })
 const anchors = ref<Record<string, { date: string; amount: string }>>({})
 const namedPreview = ref<NamedImportPreview | null>(null)
 const namedResult = ref<NamedImportResult | null>(null)
@@ -72,7 +73,7 @@ async function pick(list: FileList | File[] | null | undefined) {
     if (sniff.data.format) {
       inspectedNamed.value = sniff.data
       mode.value = 'named'
-      Object.assign(named, { format: sniff.data.format, linkTransfers: true, reconstruct: true,
+      Object.assign(named, { format: sniff.data.format, linkTransfers: true, reconstruct: true, ownNames: sniff.data.ownNames?.join(', ') ?? null,
         mapping: Object.fromEntries(sniff.data.sources.map(s => [s.key, s.rememberedAccountId ?? s.suggestedAccountId ?? ''])) })
       anchors.value = {}
       busy.value = false
@@ -107,6 +108,7 @@ const namedRequest = computed(() => {
     format: named.format, linkTransfers: named.linkTransfers, reconstruct: named.reconstruct,
     mapping: Object.fromEntries(Object.entries(named.mapping).filter(([, id]) => id)),
     anchors: Object.entries(anchors.value).filter(([, a]) => a.date && a.amount.trim()).map(([key, a]) => ({ key, date: a.date, amount: a.amount.trim() })),
+    ...(named.ownNames === null ? {} : { ownNames: named.ownNames.split(',').map(n => n.trim()).filter(Boolean) }),
   }
   return archived.value ? { archiveId: archived.value.id, named: options } : { files: files.value, named: options }
 })
@@ -148,9 +150,9 @@ async function reparse(id: string) {
   archived.value = { id, parser: r.data.parser, options: r.data.options }
   fileName.value = r.data.fileNames.join(', ')
   if (r.data.parser === 'named') {
-    const o = r.data.options as { format: string; mapping: Record<string, string | null>; linkTransfers?: boolean; reconstruct?: boolean }
+    const o = r.data.options as { format: string; mapping: Record<string, string | null>; linkTransfers?: boolean; reconstruct?: boolean; ownNames?: string[] }
     mode.value = 'named'
-    Object.assign(named, { format: o.format, linkTransfers: o.linkTransfers ?? true, reconstruct: o.reconstruct ?? true,
+    Object.assign(named, { format: o.format, linkTransfers: o.linkTransfers ?? true, reconstruct: o.reconstruct ?? true, ownNames: o.ownNames?.join(', ') ?? null,
       mapping: Object.fromEntries(Object.entries(o.mapping).map(([k, v]) => [k, v ?? ''])) })
     namedPreview.value = r.data.preview as NamedImportPreview
   } else {
@@ -246,7 +248,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
 
       <form v-else-if="step === 1 && mode === 'named' && inspectedNamed" class="rows" @submit.prevent="runNamedPreview">
         <ImportMapping v-model:mapping="named.mapping" v-model:link-transfers="named.linkTransfers" v-model:reconstruct="named.reconstruct"
-          :inspected="inspectedNamed" :accounts="accounts" @new-account="newAccount" />
+          :own-names="named.ownNames ?? ''" :inspected="inspectedNamed" @update:own-names="named.ownNames = $event" :accounts="accounts" @new-account="newAccount" />
         <div class="actions">
           <EntryNote tone="error" :text="error" />
           <button type="button" class="ghost" @click="restart">Back</button>
