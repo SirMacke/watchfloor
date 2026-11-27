@@ -107,7 +107,7 @@ importers:
         specifier: ^0.7.3
         version: 0.7.3
       jszip:
-        specifier: 3.10.2
+        specifier: ^3.10.2
         version: 3.10.2
 
   packages/market: {}
