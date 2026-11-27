@@ -1,43 +1,112 @@
-# Generic self-hosted stack: the web app and its Postgres database, reachable only
-# through a Cloudflare Tunnel that sits behind Cloudflare Access. See README.md.
+# Generic self-hosted stack: the web app, a one-shot migration job and Postgres 17, reachable
+# only through a Cloudflare Tunnel that sits behind Cloudflare Access. See README.md.
 #
 #   cp .env.example .env    # then fill it in
 #   docker compose up -d --build
 #
+# Start order: db (healthy) → migrate (runs once, exits 0) → web (healthy).
 # Nothing here publishes a host port. The only way in is the external tunnel network.
 name: watchfloor
 
 x-hardening: &hardening
-  restart: unless-stopped
   read_only: true
+  init: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
-  pids_limit: 256
   logging:
     driver: json-file
-    options: { max-size: 10m, max-file: "3" }
+    options: { max-size: 10m, max-file: "5" }
+
+x-image: &image
+  # One image for web and migrate. The web service builds it (`up --build`); without --build an
+  # image already loaded under this name (README, "Prebuilt image") is used as is.
+  image: ${WATCHFLOOR_IMAGE:-watchfloor}:${WATCHFLOOR_VERSION:-local}
 
 services:
-  web:
+  db:
     <<: *hardening
+    # Postgres 17, pinned by digest. Debian variant: the postgres user is UID/GID 999.
+    image: ${POSTGRES_IMAGE:-postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7}
+    restart: unless-stopped
+    # Runs as the image's unprivileged user from the start, so no capabilities are needed.
+    # A new named volume takes its ownership from the image. A bind mount must be an empty
+    # directory owned by 999:999 with mode 0700.
+    user: "999:999"
+    environment:
+      # The bootstrap role is the schema owner and the migration role. The app connects as a
+      # separate, non-owner role that migrate creates (WATCHFLOOR_APP_DB_USER).
+      POSTGRES_USER: ${POSTGRES_USER:-watchfloor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a database password}
+      POSTGRES_DB: ${POSTGRES_DB:-watchfloor}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --data-checksums
+      TZ: ${TZ:-Europe/Stockholm}
+    volumes:
+      - ${WATCHFLOOR_PGDATA:-db-data}:/var/lib/postgresql/data
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/run/postgresql:size=1m,uid=999,gid=999,mode=0775
+    shm_size: 128m
+    mem_limit: 1g
+    pids_limit: 200
+    stop_grace_period: 60s
+    networks:
+      db: {}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+
+  migrate:
+    <<: [*hardening, *image]
+    # One-shot: applies migrations with the migration role, provisions the app role, exits.
+    # Re-run by hand with `docker compose run --rm migrate`.
+    # Never pulled: the image is the one web builds (or one loaded locally).
+    pull_policy: never
+    restart: "no"
+    user: "1000:1000"
+    command: ["node", "migrate/migrate.mjs"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-watchfloor}:${POSTGRES_PASSWORD:?set a database password}@db:5432/${POSTGRES_DB:-watchfloor}
+      WATCHFLOOR_APP_DB_USER: ${WATCHFLOOR_APP_DB_USER:-watchfloor_app}
+      WATCHFLOOR_APP_DB_PASSWORD: ${WATCHFLOOR_APP_DB_PASSWORD:?set the app role password}
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    mem_limit: 256m
+    pids_limit: 64
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      db: {}
+
+  web:
+    <<: [*hardening, *image]
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: watchfloor-web:${WATCHFLOOR_VERSION:-local}
-    user: node
+    restart: unless-stopped
+    user: "1000:1000"
     environment:
       AUTH_MODE: cloudflare
       CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:?set the Access team domain}
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:?set the Access application audience tag}
       WATCHFLOOR_ORIGINS: ${WATCHFLOOR_ORIGINS:?set the public origins}
-      DATABASE_URL: postgres://${POSTGRES_USER:-watchfloor}:${POSTGRES_PASSWORD:?set a database password}@db:5432/${POSTGRES_DB:-watchfloor}
+      # Runtime role: rows only, no DDL. Never the migration role.
+      DATABASE_URL: postgres://${WATCHFLOOR_APP_DB_USER:-watchfloor_app}:${WATCHFLOOR_APP_DB_PASSWORD:?set the app role password}@db:5432/${POSTGRES_DB:-watchfloor}
       TZ: ${TZ:-Europe/Stockholm}
     tmpfs:
       - /tmp:size=64m,mode=1777
     mem_limit: 512m
+    pids_limit: 128
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks:
       db: {}
       tunnel:
@@ -50,33 +119,6 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 3
-
-  db:
-    <<: *hardening
-    image: postgres:17
-    # Runs as the image's unprivileged user from the start, so no capabilities are needed.
-    # A new named volume takes its ownership from the image. A bind mount must be owned by 999:999.
-    user: postgres
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-watchfloor}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a database password}
-      POSTGRES_DB: ${POSTGRES_DB:-watchfloor}
-      TZ: ${TZ:-Europe/Stockholm}
-    volumes:
-      - db-data:/var/lib/postgresql/data
-    tmpfs:
-      - /tmp:size=64m,mode=1777
-      - /var/run/postgresql:size=1m,mode=1777
-    shm_size: 128m
-    mem_limit: 1g
-    networks:
-      db: {}
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -h 127.0.0.1"]
-      interval: 10s
-      timeout: 5s
-      start_period: 20s
-      retries: 6
 
 networks:
   # Database traffic only. No route to the host or the internet.
