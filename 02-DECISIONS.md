@@ -141,3 +141,14 @@ feature, calmer only where text sits. Revision 3 had confined the dots to tile
 gutters, which in effect removed them: that misread the owner's "a bit too
 visible in some places" as "hide it". Built as design revision 4 (design/rev4/).
 Supersedes the wall-mode parts of the earlier concept and plan §7.
+
+## D-0021 — Dot blobs that drift slowly; chart full width; detail pages for every asset type (2026-11-27)
+
+Owner on revision 4: the dot grid appears only inside a few soft, fading blobs
+that drift very slowly (never fast or strong enough to distract; off under
+reduced motion); masks behind text are rounded and intentional, not harsh
+rectangles; the Overview chart spans the full width with the big numbers in a
+row below (as variant C); every asset type gets a detail view, not just
+companies. Revision 5 sets the shared design system; further pages (accounts
+list, broker/ISK, crypto, P2P, physical assets, bank/cash, cash flow, planning,
+data) are built on it in parallel afterwards.
