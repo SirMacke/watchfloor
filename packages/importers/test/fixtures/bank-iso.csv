@@ -1,0 +1,6 @@
+﻿Date,Description,Counterparty,Debit,Credit,Currency
+2025-04-01,Salary April,Example Employer Ltd,,2850.00,EUR
+2025-04-02,"Groceries, weekly",Example Market,123.45,,EUR
+2025-04-05,Transfer to savings,Own savings account,500.00,,EUR
+2025-04-09,Refund,Example Market,,23.45,EUR
+2025-04-30,Account fee,Example Bank,2.50,,EUR
