@@ -1,0 +1,73 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Demo Konsult AB</title>
+  <link rel="stylesheet" href="floor.css">
+  <script src="../src/base.js" defer></script>
+  <script src="floor.js" defer></script>
+  <script src="company.js" defer></script>
+</head>
+<body data-page="company">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame company">
+    <section class="company-banner" aria-labelledby="company-title">
+      <div class="text-field">
+        <span class="label">Private company</span>
+        <h1 id="company-title">Demo Konsult AB</h1>
+      </div>
+      <div class="company-close text-field">
+        <p><i class="lamp" aria-hidden="true"></i>Preliminary</p>
+        <time class="mono" data-snapshot></time>
+      </div>
+    </section>
+    <div class="company-charts">
+      <section class="tile company-chart" aria-labelledby="equity-title">
+        <div class="company-chart-head">
+          <div class="text-field">
+            <h2 id="equity-title" class="label">Book equity</h2>
+            <p class="number company-number"><span id="book-equity"></span><span class="unit">SEK</span></p>
+          </div>
+          <div class="segments" role="group" aria-label="Equity bridge period">
+            <button type="button" data-bridge="year" aria-pressed="true">2026</button>
+            <button type="button" data-bridge="life" aria-pressed="false">Lifetime</button>
+          </div>
+        </div>
+        <div class="chart-subhead"><h3>Equity bridge</h3><p class="mono">100% owned · <span id="net-share"></span> of net worth</p></div>
+        <div class="plot company-plot" id="bridge"><svg role="img"></svg></div>
+      </section>
+      <section class="tile company-chart" aria-labelledby="result-title">
+        <div class="company-chart-head">
+          <div class="text-field">
+            <h2 id="result-title" class="label">Result · 2026 YTD</h2>
+            <p class="number company-number"><span id="company-profit"></span><span class="unit">SEK</span></p>
+          </div>
+        </div>
+        <div class="chart-subhead">
+          <h3>Profit &amp; loss</h3>
+          <div class="company-legend" aria-label="Profit and loss series">
+            <span><i class="swatch company-color"></i>Revenue</span>
+            <span><i class="swatch cost-color"></i>Costs</span>
+            <span><i class="result-key"></i>Result</span>
+          </div>
+        </div>
+        <div class="plot company-plot" id="profit"><svg role="img"></svg></div>
+      </section>
+    </div>
+    <section class="tile statements" aria-labelledby="books-title">
+      <div class="statement-head">
+        <h2 id="books-title">Statements</h2>
+        <div class="segments" role="group" aria-label="Statement type">
+          <button type="button" data-book="balance" aria-pressed="true">Balance sheet</button>
+          <button type="button" data-book="profit" aria-pressed="false">Profit &amp; loss</button>
+        </div>
+        <span class="label">SEK · 2026</span>
+      </div>
+      <div class="statement-scroll" role="region" aria-label="Monthly statement" tabindex="0">
+        <table id="statement"></table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
