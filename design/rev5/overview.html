@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchfloor · Overview</title>
+  <link rel="stylesheet" href="floor.css">
+  <script src="../src/base.js" defer></script>
+  <script src="floor.js" defer></script>
+  <script src="overview.js" defer></script>
+</head>
+<body data-page="overview">
+  <header class="topbar" id="topbar"></header>
+  <main class="frame overview">
+    <div class="board">
+      <section class="tile wealth" aria-labelledby="wealth-title">
+        <div class="wealth-head">
+          <h1 class="label" id="wealth-title">Net worth</h1>
+          <p class="number hero-number"><span id="net"></span><span class="unit">SEK</span></p>
+          <p class="change"><span class="delta" id="year-change"></span><span>12M</span></p>
+        </div>
+        <div class="chart-head">
+          <h2>History</h2>
+          <div class="chart-key">
+            <p class="key-item"><i class="band-key" aria-hidden="true"></i>Scenario range</p>
+            <p class="key-item" id="tag-key" aria-live="polite" hidden>
+              <i class="hatch" aria-hidden="true"></i><span id="tag-name"></span><strong id="tag-cost"></strong>
+            </p>
+          </div>
+          <div class="chart-controls">
+            <div class="segments ranges" role="group" aria-label="History range">
+              <button type="button" data-range="12">1Y</button>
+              <button type="button" data-range="36">3Y</button>
+              <button type="button" data-range="60">5Y</button>
+            </div>
+            <div class="tag-control">
+              <i class="hatch" aria-hidden="true"></i>
+              <select id="spending-tag" aria-label="Spending tag">
+                <option value="">Spending tags</option>
+                <option value="motorcycle">Motorcycle</option>
+                <option value="holiday">Holiday 2025</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="plot wealth-plot" id="wealth-plot" role="group" tabindex="0"
+          aria-label="Monthly net worth in SEK. Use arrow keys to explore and Escape to dismiss the detail.">
+          <svg aria-hidden="true"></svg>
+          <div class="tooltip" role="status" hidden></div>
+        </div>
+        <div class="allocation" aria-labelledby="allocation-title">
+          <div class="allocation-head">
+            <h2 id="allocation-title">Allocation</h2>
+            <span class="label">Assets</span>
+          </div>
+          <div class="allocation-bar" id="allocation-bar" aria-hidden="true"></div>
+          <ul class="allocation-legend" id="allocation-legend" aria-label="Asset classes and shares"></ul>
+        </div>
+      </section>
+      <aside class="tile metrics" id="metrics" aria-label="Key figures"></aside>
+    </div>
+    <section class="status-strip" aria-label="Data status">
+      <div class="status-summary">
+        <h2>Sources</h2>
+        <ul id="statuses" class="statuses"></ul>
+      </div>
+      <div class="updated"><span class="label">Last updated</span><time class="mono" data-snapshot datetime="2026-11-27T14:32:00+01:00"></time></div>
+    </section>
+  </main>
+</body>
+</html>
