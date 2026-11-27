@@ -7,11 +7,23 @@ specific to one person's setup; substitute your own domain and names.
 ```
 browser ─▶ Cloudflare Access ─▶ Cloudflare Tunnel ─▶ web (Nuxt, :3000) ─▶ db (Postgres 17)
               sign-in + MFA        outbound only        tunnel network       internal network
+                                                                     migrate (one-shot) ─┘
 ```
 
-**Status:** the app currently serves a synthetic demo dataset. The database
-container is part of the stack but nothing reads it yet. Do not load real
-financial data before the checks in [Verify](#4-verify) pass (plan §8).
+**Status:** the app currently serves a synthetic demo dataset. Do not load
+real financial data before the checks in [Verify](#4-verify) pass and a
+restore test has succeeded (plan §8, milestone M1.5).
+
+| File | Purpose |
+|---|---|
+| `docker-compose.yml` | `db` (Postgres 17, pinned by digest), `migrate` (one-shot), `web` |
+| `.env.example` | Every variable the stack reads |
+| `Dockerfile` | The one image for `web` and `migrate` (build context: repository root) |
+| `migrate/migrate.mjs` | Applies `packages/db/migrations`, provisions the app's database role |
+| `build-image.sh` | Builds release images on a workstation and saves them for transfer |
+| `backup/backup.sh` | Nightly encrypted backup set with a restore manifest |
+| `backup/restore-test.sh` | Restores a set into an isolated container and verifies it |
+| `backup/age.Dockerfile` | `age` as a container, for hosts that cannot install it |
 
 ## What the stack guarantees
 
@@ -27,9 +39,15 @@ financial data before the checks in [Verify](#4-verify) pass (plan §8).
   header from `WATCHFLOOR_ORIGINS`.
 - **Nothing private is cached.** Pages and API responses are `no-store`. Only
   the content-hashed build files are cacheable.
-- **Hardened containers.** Non-root users, read-only root filesystems with
-  `tmpfs` scratch space, all capabilities dropped, `no-new-privileges`, memory
-  and process limits. The database network is `internal`.
+- **Two database roles.** `POSTGRES_USER` owns the schema and is used only by
+  the `migrate` job (and by backups). The web app connects as
+  `WATCHFLOOR_APP_DB_USER`, which can read and write rows but cannot create or
+  alter objects and cannot see the migration history.
+- **Hardened containers.** Fixed non-root UIDs (web and migrate 1000, Postgres
+  999), read-only root filesystems with `tmpfs` scratch space, all capabilities
+  dropped, `no-new-privileges`, an init process, memory and process limits, log
+  rotation (10 MiB × 5). The database network is `internal`. Base images are
+  pinned by digest.
 - **Health without a hole.** The healthcheck calls `/_ready`, which answers only
   a client on the container's own loopback interface and returns 404 to
   everything else, so it needs no token and is not reachable through the tunnel.
@@ -47,16 +65,17 @@ enough for one person).
    docker network create cloudflare-tunnel
    ```
 
-2. **Public hostname.** In the tunnel, add a public hostname (for example
-   `wf.example.com`) with service `http://watchfloor:3000`. `watchfloor` is the
-   app's alias on the tunnel network. Add a second hostname the same way if you
-   want a longer alias.
-3. **Access application.** Zero Trust → Access → Applications → add a
-   *self-hosted* application for each hostname (or one application covering
-   both). Create it **before** the hostname serves anything.
+2. **Access application first.** Zero Trust → Access → Applications → add a
+   *self-hosted* application covering every hostname you will use (one
+   application can hold several). Create it **before** any hostname serves
+   anything.
    - Policy: *Allow*, include only your own email address(es).
    - Require a second factor in the policy or at your identity provider.
    - Session duration: your choice; the app re-checks the token on every request.
+3. **Public hostname.** In the tunnel, add a public hostname (for example
+   `wf.example.com`) with service `http://watchfloor:3000`. `watchfloor` is the
+   app's alias on the tunnel network. Add a second hostname the same way if you
+   want a longer alias.
 4. **Collect two values.** The team domain (`<team>.cloudflareaccess.com`) and
    the application's **Audience (AUD) tag** from the application's overview.
 
@@ -73,7 +92,9 @@ cp .env.example .env
 | `CF_ACCESS_AUD` | Audience tag. Comma-separated if each hostname has its own application |
 | `WATCHFLOOR_ORIGINS` | Public origins, comma-separated, e.g. `https://wf.example.com,https://watchfloor.example.com` |
 | `TUNNEL_NETWORK` | Name of the Docker network shared with `cloudflared` |
-| `POSTGRES_PASSWORD` | Long random password for the database |
+| `POSTGRES_PASSWORD` | Schema owner / migration role password (`openssl rand -hex 32`) |
+| `WATCHFLOOR_APP_DB_PASSWORD` | App runtime role password, different from the above |
+| `WATCHFLOOR_PGDATA` | Optional bind-mount path for the database instead of the named volume |
 
 `AUTH_MODE` is fixed to `cloudflare` by the Compose file. The other mode,
 `dev`, skips identity for loopback clients and is refused by a production
@@ -83,12 +104,29 @@ build, so it cannot be enabled here by mistake.
 
 ```sh
 docker compose up -d --build
-docker compose ps        # both services should become "healthy"
+docker compose ps -a     # migrate: Exited (0); db and web: healthy
+docker compose logs migrate
 ```
 
-The build context is the repository root, so run Compose from this folder
-unchanged, or build manually with
-`docker build -f deploy/Dockerfile -t watchfloor-web ..`.
+Start order is enforced by Compose: `db` becomes healthy, `migrate` applies
+the migrations and exits 0, then `web` starts. If `migrate` fails, `web` does
+not start. `docker compose run --rm migrate` re-runs it by hand; it is
+idempotent and prints only the schema revision.
+
+### Prebuilt image
+
+For a host without a registry or build tools, build on a workstation and copy
+the image over:
+
+```sh
+deploy/build-image.sh                 # needs Docker with buildx (e.g. Docker Desktop)
+# → deploy/dist/watchfloor-<sha>.tar.gz and .sha256; prints both image IDs
+```
+
+On the host: check the SHA-256, `gunzip -c watchfloor-<sha>.tar.gz | docker
+load`, compare `docker image inspect -f '{{.Id}}' watchfloor:<sha>` with the
+printed ID, set `WATCHFLOOR_VERSION=<sha>` and run `docker compose up -d`
+(without `--build`).
 
 ## 4. Verify
 
@@ -103,25 +141,83 @@ Run these before trusting the instance with anything real.
 | Same, `curl -i http://watchfloor:3000/_ready` | `404` (readiness is loopback-only) |
 | `docker compose exec web node -e "fetch('http://127.0.0.1:3000/_ready').then(r=>console.log(r.status))"` | `200` |
 | Second hostname, if configured | Loads, and saving a change works from both |
+| A backup and a restore test ([Backups](#backups)) | `restore-test: PASSED` |
 
-The CI workflow runs the same network checks against this Compose file on
-every change (`.github/workflows/ci.yml`, job "Container stack").
+The CI workflow runs the network, hardening, role and backup/restore checks
+against this Compose file on every change (`.github/workflows/ci.yml`, job
+"Container stack").
+
+## Backups
+
+Volume or filesystem snapshots alone are not a tested backup. `backup/`
+produces portable, encrypted sets and tests them.
+
+**Keys.** Create an [age](https://age-encryption.org) key pair *off* the
+server: `age-keygen -o watchfloor-backup.key`. Keep the private file in your
+password manager or another offline place. The server only gets the public
+key (`age1...`). Record a key version label (`BACKUP_KEY_VERSION`, e.g. `v1`)
+and bump it when you rotate.
+
+**Nightly set.**
+
+```sh
+BACKUP_ROOT=/srv/watchfloor/backups \
+AGE_RECIPIENTS=age1... \
+ARCHIVE_DIR=/srv/watchfloor/archives \
+  deploy/backup/backup.sh
+```
+
+- Briefly stops `web` so the database dump and the archive directory are
+  consistent with each other, then starts it again (`QUIESCE=0` skips this).
+- `pg_dump --format=custom` runs inside the `db` container and is streamed
+  straight into `age`; the plaintext never touches disk. Its SHA-256 is taken
+  on the way through.
+- Pipeline failures abort the run (`pipefail`). A set is written as
+  `.<name>.incomplete` and renamed only when complete; failed runs are removed
+  and nothing is published.
+- Keeps the newest 14 successful sets (`BACKUP_RETENTION`). Nothing that does
+  not match the exact set name pattern is ever deleted.
+- Without `age` on the host, build `backup/age.Dockerfile` and set
+  `AGE_IMAGE=<tag>`.
+
+Each set contains `db.dump.age`, `archives.tar.age` (if `ARCHIVE_DIR` is set),
+`manifest.txt` and `SHA256SUMS`. The **restore manifest** records the
+plaintext hashes, the database server version and image (ID and digest), the
+app image, the schema revision (Drizzle migration count and last hash), login
+roles, the archive file count, and the key versions (`BACKUP_KEY_VERSION`,
+`APP_KEY_VERSIONS`). It holds no secrets and no amounts.
+
+Copy the sets off the machine (replication, sync to a second site). Schedule
+the job with cron or a systemd timer before your snapshot schedule.
+
+**Restore test.** Do it once at setup and after every major upgrade (Postgres
+major version, large migrations):
+
+```sh
+AGE_IDENTITY_FILE=/path/to/watchfloor-backup.key \
+BACKUP_ROOT=/srv/watchfloor/backups \
+  deploy/backup/restore-test.sh nightly-YYYYMMDDTHHMMSSZ
+```
+
+It verifies the checksums, decrypts with the private key, checks the dump's
+hash against the manifest, restores into an isolated Postgres 17 container
+with no network and a `tmpfs` data directory, compares the schema revision,
+checks the app role's privileges, runs the recorded app image's migrator
+(which must find nothing to apply) and verifies the archives. Evidence goes to
+`restore-evidence/restore-<id>.txt`. Bring the private key to the host only for
+the test, and delete it afterwards. Close replay and an idempotent re-import
+are part of a full drill but are not automated yet; record them by hand.
 
 ## Operating notes
 
-- **Updating:** `git pull && docker compose up -d --build`. The app container
-  is stateless.
-- **Data location:** the named volume `db-data`. Check where Docker stores
-  volumes on your host; on appliance-style systems the default location can be
-  a small system disk. Move Docker's data root or switch to a bind mount on your
-  data disk (owned by UID/GID 999).
-- **Backups:** not automated yet. The plan (§8) is a nightly encrypted
-  `pg_dump` with a restore manifest and a tested restore; scripts will land in
-  this folder with the first milestone that stores real data. Volume snapshots
-  alone are not a tested backup.
-- **Migrations:** none are applied by this stack yet. When the app starts using
-  the database, the migration step and separate database roles for the app and
-  for migrations will be documented here.
+- **Updating:** `git pull && docker compose up -d --build`. `migrate` runs
+  before the new `web` starts. Take a backup first.
+- **Rollback:** start the previous image tag. Migrations are forward-only, so
+  rolling back across a migration means restoring the backup taken before it.
+- **Data location:** the named volume `db-data` unless `WATCHFLOOR_PGDATA` is
+  set. Check where Docker stores volumes on your host; on appliance-style
+  systems the default location can be a small system disk. A bind mount must
+  be an empty directory owned by UID/GID 999, mode 0700.
 - **Logs:** `docker compose logs -f web`. Denied requests are logged as
   `[access] denied <status> <method> <path>`, without tokens or amounts.
 - **Lost access:** the app has no login of its own. If Access is misconfigured

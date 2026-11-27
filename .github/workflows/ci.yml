@@ -50,7 +50,8 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:17
+        # Same image and digest as deploy/docker-compose.yml.
+        image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
         env:
           # Throwaway credentials for the job's own service container.
           POSTGRES_USER: watchfloor
@@ -73,8 +74,16 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Database tests against Postgres
+      - name: Database tests (DATABASE_URL points at Postgres 17)
         run: pnpm --filter @watchfloor/db test
+      # The migrations and the demo seed on the real server: btree_gist exclusion constraints,
+      # the append-only close trigger, ~10k rows. A second run must insert nothing.
+      - name: Migrations and demo seed on Postgres 17, twice
+        run: |
+          pnpm --filter @watchfloor/db seed:demo | tee "$RUNNER_TEMP/seed1.txt"
+          grep -q 'Demo seed (postgres)' "$RUNNER_TEMP/seed1.txt"
+          pnpm --filter @watchfloor/db seed:demo | tee "$RUNNER_TEMP/seed2.txt"
+          grep -q 'Demo seed (postgres): 0 rows inserted (already loaded)' "$RUNNER_TEMP/seed2.txt"
 
   secrets:
     name: Secret scan (gitleaks)
@@ -104,13 +113,43 @@ jobs:
           fi
           echo "gitleaks flagged the planted key, as it should."
 
-  image:
+  image-build:
+    name: Image build (buildx, linux/amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint deploy scripts
+        run: shellcheck deploy/build-image.sh deploy/backup/*.sh
+      # Builds exactly what deploy/build-image.sh builds for a release, without pushing anywhere.
+      - name: Build the app image
+        run: >-
+          docker buildx build --platform linux/amd64 --load
+          -f deploy/Dockerfile -t watchfloor:ci .
+      - name: Build the age image
+        run: >-
+          docker buildx build --platform linux/amd64 --load
+          -f deploy/backup/age.Dockerfile -t watchfloor-age:ci deploy/backup
+      - name: Image properties
+        run: |
+          docker image inspect -f 'size={{.Size}} user={{.Config.User}} platform={{.Os}}/{{.Architecture}}' watchfloor:ci
+          [ "$(docker image inspect -f '{{.Config.User}}' watchfloor:ci)" = 1000:1000 ]
+          [ "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' watchfloor:ci)" = linux/amd64 ]
+          # No pnpm or workspace sources in the runtime image; migrations and migrator present.
+          docker run --rm --network none --read-only --entrypoint sh watchfloor:ci -c \
+            '! command -v pnpm && test -f /app/server/index.mjs && test -f /app/migrate/migrate.mjs && test -f /app/migrate/migrations/meta/_journal.json && ! test -e /app/packages'
+          # Application files are not writable by the app user.
+          docker run --rm --network none --entrypoint sh watchfloor:ci -c '! test -w /app/server/index.mjs'
+          docker run --rm --network none watchfloor-age:ci age --version
+
+  stack:
     name: Container stack
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       # Values for this job only. The stack itself reads deploy/.env.example.
-      POSTGRES_PASSWORD: ci-throwaway-password
+      POSTGRES_PASSWORD: ci-throwaway-owner-password-0123456789
+      WATCHFLOOR_APP_DB_PASSWORD: ci-throwaway-app-password-0123456789
       TUNNEL_NETWORK: ci-tunnel
     steps:
       - uses: actions/checkout@v4
@@ -119,16 +158,53 @@ jobs:
         run: |
           docker network create "$TUNNEL_NETWORK"
           docker compose --env-file .env.example config --quiet
-          # --wait returns once both healthchecks pass, including the loopback readiness probe.
-          docker compose --env-file .env.example up -d --build --wait --wait-timeout 300
-      - name: Containers are unprivileged and publish no ports
+          docker compose --env-file .env.example up -d --build
+      - name: Wait for migrate to finish and web to become healthy
         working-directory: deploy
         run: |
-          docker compose --env-file .env.example ps
-          [ "$(docker compose --env-file .env.example exec -T web id -u)" != 0 ]
-          [ "$(docker compose --env-file .env.example exec -T db id -u)" != 0 ]
-          [ -z "$(docker compose --env-file .env.example port web 3000 2>/dev/null)" ]
-          [ -z "$(docker compose --env-file .env.example port db 5432 2>/dev/null)" ]
+          dc() { docker compose --env-file .env.example "$@"; }
+          for _ in $(seq 1 120); do
+            web="$(dc ps -q web)"
+            health="$( [ -n "$web" ] && docker inspect -f '{{.State.Health.Status}}' "$web" || echo starting)"
+            [ "$health" = healthy ] && break
+            sleep 2
+          done
+          dc ps -a
+          [ "$health" = healthy ]
+          [ "$(docker inspect -f '{{.State.ExitCode}}' "$(dc ps -a -q migrate)")" = 0 ]
+          dc logs --no-color migrate | grep 'migrate: schema revision applied='
+      - name: Containers are unprivileged, hardened and publish no ports
+        working-directory: deploy
+        run: |
+          dc() { docker compose --env-file .env.example "$@"; }
+          for svc in web db; do
+            id="$(dc ps -q "$svc")"
+            [ "$(dc exec -T "$svc" id -u)" != 0 ]
+            # `docker port` lists only published bindings (Compose's `port` prints :0 instead).
+            [ -z "$(docker port "$id")" ]
+            [ "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$id")" = true ]
+            [ "$(docker inspect -f '{{json .HostConfig.CapDrop}}' "$id")" = '["ALL"]' ]
+            docker inspect -f '{{json .HostConfig.SecurityOpt}}' "$id" | grep -q 'no-new-privileges:true'
+            [ "$(docker inspect -f '{{.HostConfig.Memory}}' "$id")" -gt 0 ]
+            [ "$(docker inspect -f '{{.HostConfig.PidsLimit}}' "$id")" -gt 0 ]
+          done
+          # The database is reachable only on the internal network.
+          db="$(dc ps -q db)"
+          [ "$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$db")" = "watchfloor_db " ]
+      - name: The app role can read and write rows but not change the schema
+        working-directory: deploy
+        run: |
+          app_psql() {
+            docker compose --env-file .env.example exec -T -e PGPASSWORD="$WATCHFLOOR_APP_DB_PASSWORD" db \
+              psql -X -A -t -v ON_ERROR_STOP=1 -h 127.0.0.1 -U watchfloor_app -d watchfloor -c "$1"
+          }
+          app_psql 'select count(*) from close_revision'
+          if app_psql 'create table should_fail (i int)'; then
+            echo "::error::the app role could create a table"; exit 1
+          fi
+          if app_psql 'select count(*) from drizzle.__drizzle_migrations'; then
+            echo "::error::the app role could read the migration history"; exit 1
+          fi
       - name: Requests arriving over the tunnel network are rejected without an assertion
         run: |
           probe() { docker run --rm --network "$TUNNEL_NETWORK" curlimages/curl:8.11.1 -s -o /dev/null -w '%{http_code}' "$1"; }
@@ -136,6 +212,49 @@ jobs:
           [ "$(probe http://watchfloor:3000/api/overview)" = 401 ]
           # The readiness path exists only for the container talking to itself.
           [ "$(probe http://watchfloor:3000/_ready)" = 404 ]
+      # Nightly backup and restore drill with a throwaway key: two sets with retention 1 (one
+      # pruned), then the remaining set restored into an isolated container and verified.
+      - name: Backup and restore test
+        working-directory: deploy
+        run: |
+          dc() { docker compose --env-file .env.example "$@"; }
+          docker buildx build --load -f backup/age.Dockerfile -t watchfloor-age:ci backup
+          t="$RUNNER_TEMP/wf"
+          mkdir -p "$t/backups" "$t/archives/2026" "$t/evidence"
+          printf 'synthetic,1\n' >"$t/archives/2026/import-a.csv"
+          printf 'synthetic,2\n' >"$t/archives/import-b.csv"
+          docker run --rm --network none watchfloor-age:ci age-keygen >"$t/key.txt" 2>/dev/null
+          chmod 600 "$t/key.txt"
+          recipient="$(docker run --rm -i --network none watchfloor-age:ci age-keygen -y <"$t/key.txt")"
+          export DB_CONTAINER="$(dc ps -q db)" WEB_CONTAINER="$(dc ps -q web)"
+          export BACKUP_ROOT="$t/backups" AGE_RECIPIENTS="$recipient" AGE_IMAGE=watchfloor-age:ci
+          export ARCHIVE_DIR="$t/archives" BACKUP_RETENTION=1 APP_KEY_VERSIONS=none
+          bash backup/backup.sh
+          sleep 1
+          bash backup/backup.sh
+          ls -la "$t/backups"
+          [ "$(find "$t/backups" -mindepth 1 -maxdepth 1 -type d -name 'nightly-*' | wc -l)" = 1 ]
+          set_name="$(basename "$(find "$t/backups" -mindepth 1 -maxdepth 1 -type d -name 'nightly-*')")"
+          cat "$t/backups/$set_name/manifest.txt"
+          # No plaintext dump header anywhere in the set.
+          if grep -rl PGDMP "$t/backups"; then echo "::error::plaintext dump in the backup set"; exit 1; fi
+          # The web container came back after the quiesced backup.
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' "$WEB_CONTAINER")" = healthy ] && break
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' "$WEB_CONTAINER")" = healthy ]
+          AGE_IDENTITY_FILE="$t/key.txt" EVIDENCE_DIR="$t/evidence" bash backup/restore-test.sh "$set_name"
+          cat "$t"/evidence/restore-*.txt
+          grep -q '^app_migrator_noop=passed$' "$t"/evidence/restore-*.txt
+          grep -q '^archives=passed (2 files)$' "$t"/evidence/restore-*.txt
+          # A tampered set must fail the test.
+          cp -a "$t/backups/$set_name" "$t/backups/nightly-20000101T000000Z"
+          chmod -R u+w "$t/backups/nightly-20000101T000000Z"
+          printf 'x' >>"$t/backups/nightly-20000101T000000Z/db.dump.age"
+          if AGE_IDENTITY_FILE="$t/key.txt" EVIDENCE_DIR="$t/evidence" bash backup/restore-test.sh nightly-20000101T000000Z; then
+            echo "::error::restore-test accepted a tampered set"; exit 1
+          fi
       - name: Logs on failure
         if: failure()
         working-directory: deploy
