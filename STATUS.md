@@ -28,19 +28,23 @@ with cash-flow layer (D-0015), own-company money rules (D-0016), darker/calmer
 design picked from variants (D-0017), merge of B and C (D-0018),
 milestones plus spending tags with cost on the chart (D-0019).
 
-## Build in flight (2026-11-27, batch 1, Codex, shared checkout, folder ownership)
+## Build (2026-11-27)
 
-| Owner folder | Work |
+Round 1 done and committed: `packages/domain` (engine, 40 tests),
+`packages/db` (schema, migrations, demo seed, 9 tests), `packages/importers`
+(CSV mapper, SIE4, 72 tests), `apps/web` (Nuxt app on rev5, fixture-backed
+API, Access JWT gate, 26 tests), CI with gitleaks, `deploy/`. TypeScript is
+pinned to 5.9 workspace-wide (vue-tsc does not support TS 7).
+
+Round 2 in flight (Claude agents, shared checkout, folder ownership, the
+orchestrator commits):
+
+| Owner area | Work |
 |---|---|
-| `packages/domain/**` | Valuation engine: month-end resolution, close revisions, waterfall, depreciation, cash flow, projection, M1 adversarial tests |
-| `packages/db/**` | Drizzle schema + migrations, PGlite/Postgres client, repo functions, deterministic demo seed |
-| `packages/importers/**` | Generic CSV mapper, SIE4 parser with monthly statements and equity bridge |
-| `apps/web/**`, `.github/**`, `deploy/**` | Nuxt app on the rev5 design (fixture-backed API), Access JWT middleware, CI with gitleaks, Dockerfile + compose |
-| `watchfloor-private/deploy/` | Read-only homelab deploy plan |
-
-Batch 2 (after merge): wire API routes to db + domain, manual entry and monthly
-close, CSV/SIE import UI, then deploy to the home server and load real data.
-Rules: agents never commit; the orchestrator reviews, runs tests, commits.
+| `apps/web/server/services`, GET routes | Read path on real DB + engine; projection server-side |
+| non-GET routes, `server/write`, entry UI | Accounts, manual values, CSV/SIE import wizard, monthly close + corrections, tags/milestones |
+| `packages/importers/src/named`, `packages/market` | Avanza, SaveLend, Wise, PayPal, eToro parsers; Riksbank/ECB FX; Kraken price archives |
+| `deploy/`, `.github/`, homelab branch `watchfloor-stack` | Hardening, backups, CI image build, NAS stack draft (no deploy) |
 
 ## Design status (2026-11-27)
 
