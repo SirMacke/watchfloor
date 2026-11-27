@@ -1,3 +1,3 @@
-import { getMeta } from '../fixtures'
+import { getMeta } from '../services'
 
 export default defineEventHandler(() => getMeta())

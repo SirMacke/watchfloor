@@ -22,6 +22,7 @@ const trendLabel = (row: AccountRow) => '12-month value · ' + accounts.value.hi
   <main class="frame detail accounts">
     <div class="detail-head accounts-head">
       <h1>Accounts</h1>
+      <NuxtLink to="/entry/accounts?new" class="quiet-link">New</NuxtLink>
       <dl class="accounts-total">
         <dt class="label">Assets</dt>
         <dd class="number"><span>{{ fmt(accounts.total) }}</span><span class="unit">SEK</span></dd>

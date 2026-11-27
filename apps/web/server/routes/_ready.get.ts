@@ -1,8 +1,14 @@
+import { databaseAnswers } from '../services/db'
+
 /**
  * Container-local readiness probe. The security middleware admits this path
  * only for a direct loopback client and answers 404 to everyone else, so it
  * needs no Access token and is not reachable through the tunnel.
  *
- * When the API moves to Postgres, check database connectivity here.
+ * Ready means the database answers a query (PGlite or Postgres).
  */
-export default defineEventHandler(() => ({ status: 'ok' }))
+export default defineEventHandler(async (event) => {
+  if (await databaseAnswers()) return { status: 'ok' }
+  setResponseStatus(event, 503)
+  return { status: 'unavailable' }
+})

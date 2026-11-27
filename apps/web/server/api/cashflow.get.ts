@@ -1,3 +1,3 @@
-import { getCashflow } from '../fixtures'
+import { getCashflow } from '../services'
 
 export default defineEventHandler(() => getCashflow())

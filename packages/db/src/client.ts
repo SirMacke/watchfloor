@@ -17,10 +17,27 @@ export interface Client {
   close(): Promise<void>
 }
 
-const migrationsFolder = fileURLToPath(new URL('../migrations/', import.meta.url))
-const defaultDirectory = fileURLToPath(new URL('../../../.pglite', import.meta.url))
+// Resolved lazily: when this package is bundled (the Nitro server), import.meta.url is not this
+// file, so callers pass `migrationsFolder` / `dataDir` (or set the env vars) instead.
+function packagePath(relative: string): string | undefined {
+  try {
+    return fileURLToPath(new URL(relative, import.meta.url))
+  } catch {
+    return undefined
+  }
+}
 
-export function createClient(options: { memory?: boolean, databaseUrl?: string, dataDir?: string } = {}): Client {
+export interface ClientOptions {
+  memory?: boolean
+  databaseUrl?: string
+  dataDir?: string
+  /** Folder with the drizzle SQL migrations; default `WATCHFLOOR_MIGRATIONS_DIR`, else this package's `migrations/`. */
+  migrationsFolder?: string
+}
+
+export function createClient(options: ClientOptions = {}): Client {
+  const folder = options.migrationsFolder ?? (process.env.WATCHFLOOR_MIGRATIONS_DIR || packagePath('../migrations/'))
+  const migrationsFolder = folder ?? 'migrations'
   const url = options.databaseUrl ?? process.env.DATABASE_URL
   if (url && !options.memory) {
     const connection = postgres(url)
@@ -29,7 +46,7 @@ export function createClient(options: { memory?: boolean, databaseUrl?: string, 
   }
   const directory = options.dataDir ?? process.env.WATCHFLOOR_PGLITE_DIR
   const inMemory = options.memory ?? (!directory && process.env.NODE_ENV === 'test')
-  const connection = new PGlite(inMemory ? 'memory://' : directory || defaultDirectory, { extensions: { btree_gist } })
+  const connection = new PGlite(inMemory ? 'memory://' : directory || packagePath('../../../.pglite') || '.pglite', { extensions: { btree_gist } })
   const db = localDrizzle(connection, { schema })
   return { db, driver: 'pglite', migrate: () => migrateLocal(db, { migrationsFolder }), close: () => connection.close() }
 }

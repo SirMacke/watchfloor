@@ -1,0 +1,124 @@
+<script setup lang="ts">
+import type { EntryContext, ValueResult } from '#shared/types/write'
+
+useHead({ title: 'Value · Entry' })
+const { data } = await useFetch<EntryContext>('/api/entry/context', { key: 'entry-context' })
+if (!data.value) throw createError({ statusCode: 503, statusMessage: 'Entry data unavailable', fatal: true })
+const context = computed(() => data.value!)
+const route = useRoute()
+
+const open = computed(() => context.value.accounts.filter(a => !a.closedOn))
+const accountId = ref(String(route.query.account ?? open.value[0]?.id ?? ''))
+const month = ref(String(route.query.month ?? previousMonth(context.value.currentMonth)))
+const account = computed(() => context.value.accounts.find(a => a.id === accountId.value))
+const date = ref('')
+const balance = ref('')
+const currency = ref('')
+const pockets = ref<{ currency: string; amount: string }[]>([])
+const holdings = ref<{ symbol: string; quantity: string; price: string; priceCurrency: string }[]>([])
+const complete = ref(true)
+const note = ref('')
+const busy = ref(false)
+const outcome = ref<{ tone: 'ok' | 'error' | 'stale', text: string } | null>(null)
+const invalid = ref<string | undefined>()
+
+function reset() {
+  const a = account.value
+  balance.value = ''
+  currency.value = a?.pockets[0]?.currency ?? context.value.baseCurrency
+  pockets.value = a?.mode === 'components' && a.reportingClass !== 'crypto' ? (a.pockets.length ? a.pockets : [{ currency: context.value.baseCurrency }])
+    .map(p => ({ currency: p.currency, amount: '' })) : []
+  holdings.value = a?.mode === 'components' && ['crypto', 'broker'].includes(a.reportingClass)
+    ? [{ symbol: '', quantity: '', price: '', priceCurrency: context.value.baseCurrency }] : []
+  outcome.value = null
+}
+watch(accountId, reset, { immediate: true })
+watch(month, () => { date.value = '' })
+const defaultDate = computed(() => month.value === context.value.currentMonth ? new Date().toISOString().slice(0, 10) : lastDay(month.value))
+
+async function save() {
+  if (!account.value) return
+  busy.value = true
+  outcome.value = null
+  invalid.value = undefined
+  const body: Record<string, unknown> = { month: month.value, ...(date.value ? { date: date.value } : {}), ...(note.value ? { note: note.value } : {}) }
+  if (account.value.mode === 'total') Object.assign(body, { balance: balance.value, currency: currency.value })
+  else Object.assign(body, {
+    complete: complete.value,
+    pockets: pockets.value.filter(p => p.currency && p.amount !== ''),
+    holdings: holdings.value.filter(h => h.symbol && h.quantity !== '').map(h => ({ symbol: h.symbol, quantity: h.quantity,
+      ...(h.price ? { price: h.price, priceCurrency: h.priceCurrency } : {}), kind: account.value!.reportingClass === 'crypto' ? 'token' : 'security' })),
+  })
+  const result = await send<ValueResult>('POST', `/api/accounts/${account.value.id}/values`, body)
+  busy.value = false
+  if (!result.ok) {
+    invalid.value = result.error.field?.split('.')[0]
+    outcome.value = { tone: 'error', text: result.error.message }
+    return
+  }
+  const r = result.data
+  outcome.value = r.inserted === 0 && r.prices === 0 ? { tone: 'stale', text: 'No change' }
+    : { tone: 'ok', text: r.corrections ? 'Corrected' : 'Saved' }
+}
+</script>
+
+<template>
+  <main class="frame detail workspace entry">
+    <EntryHead title="Value" />
+    <section class="tile entry-panel entry-split" aria-label="Manual value">
+      <div class="fields">
+        <EntryField label="Account" for="v-account">
+          <select id="v-account" v-model="accountId">
+            <option v-for="a in open" :key="a.id" :value="a.id">{{ a.name }}</option>
+          </select>
+        </EntryField>
+        <EntryField label="Month" for="v-month" :invalid="invalid === 'month'">
+          <input id="v-month" v-model="month" type="month" :max="context.currentMonth" required>
+        </EntryField>
+        <EntryField label="Date" for="v-date" :invalid="invalid === 'date'">
+          <input id="v-date" v-model="date" type="date" :min="month + '-01'" :max="defaultDate" :placeholder="defaultDate">
+        </EntryField>
+        <EntryField label="Note" for="v-note" :invalid="invalid === 'note'">
+          <input id="v-note" v-model="note" maxlength="300" placeholder="Evidence" autocomplete="off">
+        </EntryField>
+      </div>
+
+      <form v-if="account" class="rows" @submit.prevent="save">
+        <template v-if="account.mode === 'total'">
+          <div class="fields">
+            <EntryField :label="account.reportingClass === 'liability' ? 'Owed' : 'Balance'" for="v-balance" :invalid="invalid === 'balance'">
+              <input id="v-balance" v-model="balance" class="amount" inputmode="decimal" required autocomplete="off" placeholder="0">
+              <select v-model="currency" aria-label="Currency" class="short">
+                <option v-for="c in [...new Set([...account.pockets.map(p => p.currency), context.baseCurrency])]" :key="c" :value="c">{{ c }}</option>
+              </select>
+            </EntryField>
+          </div>
+        </template>
+        <template v-else>
+          <div class="entry-line"><h2>Pockets</h2><button type="button" class="add" @click="pockets.push({ currency: '', amount: '' })">Add</button></div>
+          <div v-for="(p, i) in pockets" :key="'p' + i" class="row-input" :class="{ invalid: invalid === 'pockets' }">
+            <input v-model="p.currency" aria-label="Currency" maxlength="10" placeholder="SEK" class="mono">
+            <input v-model="p.amount" aria-label="Amount" class="amount" inputmode="decimal" placeholder="0">
+            <button type="button" class="remove" aria-label="Remove" @click="pockets.splice(i, 1)">×</button>
+          </div>
+          <div class="entry-line rule"><h2>Holdings</h2><button type="button" class="add" @click="holdings.push({ symbol: '', quantity: '', price: '', priceCurrency: context.baseCurrency })">Add</button></div>
+          <div v-for="(h, i) in holdings" :key="'h' + i" class="row-input holding">
+            <input v-model="h.symbol" aria-label="Symbol" maxlength="30" placeholder="Symbol" class="mono">
+            <input v-model="h.quantity" aria-label="Quantity" class="amount" inputmode="decimal" placeholder="Quantity">
+            <input v-model="h.price" aria-label="Price" class="amount" inputmode="decimal" placeholder="Price">
+            <select v-model="h.priceCurrency" aria-label="Price currency">
+              <option v-for="c in [...new Set([context.baseCurrency, 'SEK', 'EUR', 'USD'])]" :key="c" :value="c">{{ c }}</option>
+            </select>
+            <button type="button" class="remove" aria-label="Remove" @click="holdings.splice(i, 1)">×</button>
+          </div>
+          <label class="note"><input v-model="complete" type="checkbox"> Complete</label>
+        </template>
+        <div class="actions">
+          <EntryNote :tone="outcome?.tone" :text="outcome?.text" />
+          <button type="submit" class="primary" :disabled="busy">Save</button>
+        </div>
+      </form>
+      <p v-else class="micro">No open accounts · <NuxtLink to="/entry/accounts?new" class="quiet-link">New</NuxtLink></p>
+    </section>
+  </main>
+</template>

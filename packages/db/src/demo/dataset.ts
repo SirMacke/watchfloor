@@ -247,6 +247,31 @@ export function buildDemoDataset(): DemoDataset {
     observe(p, 'student_loan', { amount: money(p.loan), unit: SEK })
   }
 
+  // ─── ISK holdings (design/rev5/account-broker.js) ────────────────────────────
+  // Informational positions on the ISK, which stays in `total` mode: the account total remains the valued
+  // figure and the positions explain it. Prices a year apart give each holding's one-year return.
+  const ISK_POSITIONS: [id: string, name: string, kind: 'fund' | 'stock', symbol: string, units: number, price: number, change: number, currency: string][] = [
+    ['ins_global_a', 'Global Index Fund A', 'fund', 'GIFA', 1880, 312.48, .482, SEK],
+    ['ins_nordic', 'Nordic Index Fund', 'fund', 'NOIF', 1557, 188.92, .315, SEK],
+    ['ins_demo_industri', 'Demo Industri AB', 'stock', 'DIND', 840, 246.50, .660, SEK],
+    ['ins_nordtech', 'Nordtech AB', 'stock', 'NTEC', 580, 298, -.083, SEK],
+    ['ins_emerging', 'Emerging Markets Fund', 'fund', 'EMMF', 980, 141.07, .124, SEK],
+    ['ins_exempel_fast', 'Exempel Fastigheter AB', 'stock', 'EXFA', 1385, 87.35, .217, SEK],
+    ['ins_demo_health', 'Demo Health Corp', 'stock', 'DHC', 170, 64.20, .359, 'USD'],
+    ['ins_short_bond', 'Short Bond Fund', 'fund', 'SBFD', 655, 104.66, .031, SEK],
+  ]
+  for (const [id, name, kind, symbol, units, price, change, currency] of ISK_POSITIONS) {
+    d.instrument.push({ id, name, kind, symbol, quoteUnit: currency })
+    for (const [date, amount] of [['2025-11-28', price / (1 + change)], [LATEST_DATE, price]] as const) {
+      d.price.push({ id: hashId('px', symbol, date), instrumentId: id, effectiveDate: date, provider: 'demo-market-data', unit: currency,
+        amount: dec(amount, 4), recordedAt: at(date, '17:30:00') })
+    }
+    const fingerprint = `acc_isk:2026-11:position:${symbol}`
+    d.observation.push({ id: hashId('obs', fingerprint, ''), accountId: 'acc_isk', scope: 'position', instrumentId: id, effectiveDate: LATEST_DATE,
+      recordedAt: at(LATEST_DATE), quantity: dec(units, 10), unit: symbol, sourceKind: 'api', sourceScope: DEMO_SOURCE_SCOPE,
+      sourceFingerprint: fingerprint, snapshotSetId: 'snap:acc_isk:2026-11', complete: true })
+  }
+
   // ─── P2P loan book ───────────────────────────────────────────────────────────
   for (const p of persona) {
     if (p.gap?.key === 'p2p') continue

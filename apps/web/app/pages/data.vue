@@ -68,7 +68,7 @@ const complete = computed(() => reconciled.value.size === board.value.accounts.l
 
 <template>
   <main class="frame detail workspace">
-    <header class="detail-head"><h1>Data</h1><span class="period mono">{{ snapshotDate(board.updatedAt) }}</span></header>
+    <header class="detail-head"><h1>Data</h1><EntryLinks /><span class="period mono">{{ snapshotDate(board.updatedAt) }}</span></header>
     <div class="data-grid">
       <section class="tile source-panel" aria-labelledby="sources-title">
         <div class="section-line"><h2 id="sources-title">Sources</h2><span class="micro mono">{{ sources.length }} sources</span></div>

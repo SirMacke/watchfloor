@@ -1,0 +1,57 @@
+/**
+ * The write API, one entry per route file under `server/api`. Route files are one line each
+ * (`export default writeRoute('POST /api/accounts')`), so tests exercise exactly these handlers.
+ */
+import { addPocket, closeAccount, createAccount, createEntity, reopenAccount, updateAccount } from './accounts'
+import { closeMonthHandler, correctionHandler } from './close'
+import type { WriteHandler } from './context'
+import { commitHandler, inspectHandler, previewHandler } from './imports'
+import { contextHandler, movementsHandler } from './reads'
+import { createMilestoneHandler, createTagHandler, deleteMilestoneHandler, setMovementTagsHandler } from './tags'
+import { enterValue } from './values'
+
+export const WRITE_ROUTES = {
+  'GET /api/entry/context': contextHandler,
+  'GET /api/entry/movements': movementsHandler,
+  'POST /api/entities': createEntity,
+  'POST /api/accounts': createAccount,
+  'PATCH /api/accounts/:id': updateAccount,
+  'POST /api/accounts/:id/close': closeAccount,
+  'POST /api/accounts/:id/reopen': reopenAccount,
+  'POST /api/accounts/:id/pockets': addPocket,
+  'POST /api/accounts/:id/values': enterValue,
+  'POST /api/imports/inspect': inspectHandler,
+  'POST /api/imports/preview': previewHandler,
+  'POST /api/imports': commitHandler,
+  'POST /api/closes': closeMonthHandler,
+  'POST /api/closes/corrections': correctionHandler,
+  'POST /api/tags': createTagHandler,
+  'PUT /api/movements/:id/tags': setMovementTagsHandler,
+  'POST /api/milestones': createMilestoneHandler,
+  'DELETE /api/milestones/:id': deleteMilestoneHandler,
+} satisfies Record<string, WriteHandler>
+
+export type WriteRoute = keyof typeof WRITE_ROUTES
+
+/**
+ * Second CSRF layer behind the gate's Origin check: mutations must be JSON. A cross-site HTML form cannot send
+ * `application/json` without a CORS preflight, which this server never grants.
+ */
+export function mutationRejection(method: string, contentType: string | undefined): { status: 415, message: string } | null {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return null
+  if (method === 'DELETE' && !contentType) return null
+  return /^application\/json\s*(;|$)/i.test(contentType ?? '') ? null : { status: 415, message: 'Expected application/json' }
+}
+
+/** Matches a concrete method and path against the table; returns the handler and path params. */
+export function matchRoute(method: string, path: string) {
+  for (const key of Object.keys(WRITE_ROUTES) as WriteRoute[]) {
+    const [m, pattern] = key.split(' ') as [string, string]
+    if (m !== method) continue
+    const names: string[] = []
+    const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, name: string) => { names.push(name); return '([^/]+)' }) + '$')
+    const hit = re.exec(path)
+    if (hit) return { key, handler: WRITE_ROUTES[key] as WriteHandler, params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(hit[i + 1]!)])) }
+  }
+  return null
+}

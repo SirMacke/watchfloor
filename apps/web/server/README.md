@@ -2,7 +2,7 @@
 
 ## API routes
 
-All routes are read-only `GET`s today. Response types live in
+Read routes are listed here. Response types live in
 [`shared/types/dashboard.ts`](../shared/types/dashboard.ts) and are the contract
 between UI and server.
 
@@ -13,8 +13,14 @@ between UI and server.
 | `/api/accounts` | `AccountsResponse` | `/accounts` |
 | `/api/accounts/:id` | `AccountDetail` (union by `kind`) | `/accounts/:id` |
 | `/api/cashflow` | `CashflowResponse` | `/cashflow` |
-| `/api/planning` | `PlanningResponse` | `/planning` |
+| `/api/planning` | `PlanningResponse` (404 until a plan and a closed month exist) | `/planning` |
+| `/api/planning/projection` | `Record<ProjectionCase, ProjectionPath>` (cases `base`, `part`, `low`, `high`) (`services/simulate.ts`); query overrides any `PlanningInputs` key, 400 on invalid input | `/planning` |
 | `/api/data` | `DataResponse` | `/data` |
+
+Detail ids: `bank`, `crypto`, `p2p` and `physical` are the class roll-ups;
+`broker` is the ISK (else the largest brokerage account) and `company` the
+company with the most revenue in its latest year; any account id (`acc_…`)
+gives that account alone in its class layout. The accounts list links to these.
 
 Contract rules:
 
@@ -30,34 +36,74 @@ Contract rules:
 
 ## Where the data comes from
 
-Routes call the functions in [`fixtures/index.ts`](fixtures/index.ts) and
-nothing else. That file is the seam:
+Every GET route calls one function in [`services/index.ts`](services/index.ts)
+and nothing else:
 
 ```
-server/api/*.get.ts  ─▶  fixtures/index.ts  ─▶  fixtures/{persona,dashboard,details}.ts   (today)
-                                             ─▶  @watchfloor/db + @watchfloor/domain       (next)
+server/api/*.get.ts ─▶ services/index.ts ─▶ services/{dashboard,details,flows,forecast}.ts
+                                         ─▶ services/model.ts (read model, one per data version)
+                                         ─▶ @watchfloor/db (rows, close revisions) + @watchfloor/domain (engine)
 ```
 
-Everything under `fixtures/` is one invented person (60 month-ends, fixed
-seed), ported from the approved design mockups so the pages agree with each
-other. It contains no real data.
-
-To switch a route to real storage, re-implement its function in
-`fixtures/index.ts` (then rename the folder) with the same return type:
-
-| Function | Replace with |
+| File | Does |
 |---|---|
-| `getOverview` | latest close revisions per month, projection and scenario paths from the domain engine, milestones, tags, source health |
-| `getAccounts` | accounts grouped by reporting group with twelve month-end values each |
-| `getAccountDetail` | per-kind queries: holdings, pockets, loan book, asset register and events, company statements |
-| `getCashflow` | classified movements aggregated per month, coverage intervals |
-| `getPlanning` | last complete close and versioned assumptions |
-| `getData` | connections, coverage map, open-month checklist |
-| `getMeta` | `demo` from instance configuration |
+| `db.ts` | Client lifecycle: open, migrate, seed the demo when empty; `/_ready` asks it whether the DB answers |
+| `model.ts` | Loads all rows (`loadSnapshot`), maps them with `loadValuationData` and `closePolicy` (the same mapping and policy the close routes use), memoises `valueMonth` per month; month totals, account values, gap resolution |
+| `dashboard.ts` | Overview, Accounts, Cash flow, Planning, Data, Meta |
+| `details.ts` | `AccountDetail` per kind (holdings, pockets, loan book, register via `valueAsset`, statements, P2P income via `buildWaterfall`) |
+| `flows.ts` | `cashFlow` per closed month, averages over the last 12, `tagCostSeries` tags, milestones |
+| `forecast.ts` | Overview forecast and scenario range on the engine's `project` |
+| `simulate.ts` | Planning projection (pure; also imported by `app/utils/projection.ts` so inputs respond instantly) |
+| `assumptions.ts`, `sources.ts`, `clock.ts` | Versioned plan rows, source health per institution, "now" |
 
-Still computed in the browser and due to move behind the API with M5:
-the Planning projection (`app/utils/projection.ts`) and the monthly-close
-checklist state on the Data page (no write routes exist yet).
+Where each number comes from:
+
+- **Closed months** show the latest close revision's published results
+  (`results.classes`, `liabilities`, `state`, `gaps`; both the demo seed and the
+  engine closes store that summary). `revised` = revision number > 1.
+- **The open month** and every **per-account figure** come from `valueMonth`
+  over the live rows. Each month gets only the rows that can still win selection
+  (latest per account component, the newest complete snapshot sets, latest price
+  and FX per series, transfer groups that straddle the cutoff): the same result,
+  about 50× faster, because the engine resolves dates through `Intl` on every
+  comparison.
+- **Forecast**: the engine's `project` from the open month with the stored base,
+  downside and upside assumptions. State-dependent rules (April dividend capped
+  at half of equity with 80 % after tax, P2P wind-down, amortisation from the
+  surplus) are pre-computed as dated events. Amortisation and wind-down are the
+  averages of the last 12 closed months' flows.
+- **Cash flow**: personal cash accounts, coverage from complete
+  `coverage_interval` rows; a month with a partial feed is `incomplete` with
+  `spending: null`. Income shown is disposable income (a tax refund counts).
+- **Company statements**: `company_statement_line` uses natural signs (balance
+  lines positive in their normal direction; P&L revenue positive, costs
+  negative). Statement rows keep those signs, so expenses show negative and the
+  P&L rows add up to the result. In `results`, `revenue` is revenue plus positive
+  non-revenue P&L lines (e.g. a holding's securities result) and `costs` is the
+  negative lines as a positive figure. The bridge's dividends are the equity
+  change not explained by result and paid-in capital.
+- **Physical register**: whole-lot events are mapped to engine events
+  (valuation amounts become unit values for the quantity held; comps multiply by
+  `unitsPerRig`); cost is the engine's FIFO acquisition basis × owner share.
+- **Company accounts** are matched to their company entity by name (the schema
+  has no explicit link yet) and valued from their equity observations.
+
+The read model is rebuilt when the database fingerprint changes (row counts and
+latest recorded-at, `dataFingerprint`), after any successful non-GET request in
+this process (`plugins/db.ts`), or when the month turns.
+
+Environment:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `DATABASE_URL` | unset | Postgres; otherwise PGlite |
+| `WATCHFLOOR_PGLITE_DIR` | `<workspace>/.pglite` | PGlite data directory |
+| `WATCHFLOOR_MIGRATIONS_DIR` | `packages/db/migrations` in the workspace, else `./migrate/migrations` | SQL migrations folder (the bundled server cannot find the package's own) |
+| `WATCHFLOOR_MIGRATE_ON_START` | on for PGlite and outside production | `1`/`0`; in production the migrate job owns the schema |
+| `WATCHFLOOR_DEMO` | `1` unless `NODE_ENV=production` | Seed the synthetic demo dataset into an empty database; `MetaResponse.demo` |
+| `WATCHFLOOR_NOW` | demo: `2026-11-27T14:32:00+01:00`; else the clock | "Now" for the open month, ages and input cutoffs |
+
+Still local to the browser: the monthly-close checklist state on the Data page.
 
 ## Request gate
 
@@ -78,8 +124,8 @@ After identity, any non-GET request needs an `Origin` header listed in
 Other behaviour:
 
 - `/_ready` is the container healthcheck. It answers only a direct loopback
-  client without proxy headers, and is a 404 for everyone else. When the API
-  moves to Postgres, check database connectivity there.
+  client without proxy headers, and is a 404 for everyone else. It returns 200
+  only when the database answers a query, else 503.
 - Server-side rendering calls API routes in-process. Those calls are admitted
   because they carry the context of an already-admitted request, not because of
   any header.

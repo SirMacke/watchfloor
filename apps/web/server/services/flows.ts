@@ -1,0 +1,136 @@
+/**
+ * Cash flow (plan §15.1), spending tags and milestones (§15.5, D-0019) on the domain engine.
+ */
+import { Num, cashFlow, tagCostSeries, type CashFlowMonth, type CoverageInterval } from '@watchfloor/domain'
+import type { Milestone, SpendingTag } from '../../shared/types/dashboard'
+import { loadAssumptions } from './assumptions'
+import { amount, closedMonths, type Model } from './model'
+
+export interface FlowMonthInfo {
+  month: string
+  engine: CashFlowMonth
+  /** Disposable income: income plus signed tax lines (a refund counts). */
+  income: InstanceType<typeof Num>
+  /** Null when the spending feed is incomplete: never shown as low spending. */
+  spending: InstanceType<typeof Num> | null
+  salary: InstanceType<typeof Num>
+  other: InstanceType<typeof Num>
+  otherLabel?: string
+  amortization: InstanceType<typeof Num>
+}
+
+export interface FlowSummary {
+  months: FlowMonthInfo[]
+  /** The averaging window: the last twelve closed months. */
+  window: FlowMonthInfo[]
+  income: InstanceType<typeof Num>
+  spending: InstanceType<typeof Num>
+  saved: InstanceType<typeof Num>
+  rate: number
+  salaryShare: number
+  amortization: InstanceType<typeof Num>
+  /** Average monthly net withdrawal from P2P accounts in the window (wind-down). */
+  p2pWindDown: InstanceType<typeof Num>
+  categories: { label: string; monthly: InstanceType<typeof Num> }[]
+}
+
+const cache = new WeakMap<Model, FlowSummary>()
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+const mean = (values: InstanceType<typeof Num>[]) => values.length
+  ? values.reduce((sum, value) => sum.plus(value), new Num(0)).div(values.length) : new Num(0)
+
+/**
+ * Monthly flows for every closed month. The boundary is the personal cash accounts; coverage comes
+ * from `coverage_interval` (complete intervals only) for the accounts that have any, so a month
+ * with a partial feed is incomplete rather than cheap.
+ */
+export function flowSummary(model: Model): FlowSummary {
+  const cached = cache.get(model)
+  if (cached) return cached
+  const closed = closedMonths(model)
+  const cashIds = new Set(model.accounts.filter(a => a.cls === 'cash').map(a => a.row.id))
+  const coverageRows = model.rows.coverageInterval.filter(c => cashIds.has(c.accountId))
+  const coverage: CoverageInterval[] = coverageRows.filter(c => c.complete)
+    .map(c => ({ accountId: c.accountId, from: c.from.slice(0, 7), to: c.to.slice(0, 7) }))
+  const required = [...new Set(coverageRows.map(c => c.accountId))]
+  const engine = closed.length ? cashFlow({
+    movements: model.movements.filter(m => cashIds.has(m.accountId)), from: closed[0]!, to: closed.at(-1)!,
+    accounts: model.data.accounts.filter(a => cashIds.has(a.id)), fxRates: model.data.fxRates, policy: model.reportingPolicy,
+    coverage, requiredAccountIds: required.length ? required : undefined,
+  }) : []
+  const rowsIn = (month: string) => [...model.movementRows.values()].filter(m => cashIds.has(m.accountId) && m.effectiveDate.startsWith(month))
+  const months = engine.map((row): FlowMonthInfo => {
+    const income = new Num(row.disposableIncome)
+    const lines = rowsIn(row.month)
+    const salary = lines.filter(m => m.flowType === 'income' && /salary/i.test(m.description))
+      .reduce((sum, m) => sum.plus(m.amount), new Num(0))
+    const other = income.minus(salary)
+    const largestOther = lines.filter(m => (m.flowType === 'income' && !/salary/i.test(m.description)) || (m.flowType === 'tax' && Number(m.amount) > 0))
+      .sort((a, b) => Number(b.amount) - Number(a.amount))[0]
+    const incomplete = row.suppressed.includes('inadequateCoverage') || row.suppressed.includes('missingFx')
+    return {
+      month: row.month, engine: row, income, spending: incomplete ? null : new Num(row.consumption), salary, other,
+      otherLabel: other.isZero() || !largestOther ? undefined : largestOther.flowType === 'tax' ? 'Tax refund' : largestOther.description,
+      amortization: new Num(row.debtPrincipal),
+    }
+  })
+  const window = months.slice(-12)
+  const usable = window.filter(m => m.spending !== null)
+  const income = mean(window.map(m => m.income)), spending = mean(usable.map(m => m.spending!))
+  const p2pIds = new Set(model.accounts.filter(a => a.cls === 'p2p').map(a => a.row.id))
+  const windowMonths = new Set(window.map(m => m.month))
+  const p2pOut = [...model.movementRows.values()].filter(m => p2pIds.has(m.accountId) && m.flowType === 'transfer'
+    && windowMonths.has(m.effectiveDate.slice(0, 7))).reduce((sum, m) => sum.minus(m.amount), new Num(0))
+  const totalIncome = window.reduce((sum, m) => sum.plus(m.income), new Num(0))
+  const categories = Object.keys(usable[0]?.engine.byCategory ?? {}).map(key => ({
+    label: capital(key), monthly: mean(usable.map(m => new Num(m.engine.byCategory[key as keyof CashFlowMonth['byCategory']]))),
+  })).filter(c => !c.monthly.isZero()).sort((a, b) => b.monthly.comparedTo(a.monthly))
+  const summary: FlowSummary = {
+    months, window, income, spending, saved: income.minus(spending),
+    rate: income.isZero() ? 0 : income.minus(spending).div(income).toNumber(),
+    salaryShare: totalIncome.isZero() ? 0 : window.reduce((sum, m) => sum.plus(m.salary), new Num(0)).div(totalIncome).toNumber(),
+    amortization: mean(window.map(m => m.amortization)),
+    p2pWindDown: window.length ? p2pOut.div(window.length) : new Num(0),
+    categories,
+  }
+  cache.set(model, summary)
+  return summary
+}
+
+/** URL-safe tag id from its name ("Holiday 2025" → "holiday-2025"). */
+export const tagSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+
+/** Spending tags with their cost per month (`tagCostSeries`), plus planned purchases linked through a milestone. */
+export function spendingTags(model: Model, includePlanned: boolean): SpendingTag[] {
+  const assumptions = loadAssumptions(model)
+  const to = model.currentMonth
+  const tags = model.rows.tag.map((tag) => {
+    const series = tagCostSeries({ movements: model.movements, tag: tag.id, to, fxRates: model.data.fxRates, policy: model.reportingPolicy })
+    const tagged = series.movementIds.map(id => model.movementRows.get(id)!).filter(Boolean)
+    const counts = new Map<string, number>()
+    for (const row of tagged) if (row.category) counts.set(row.category, (counts.get(row.category) ?? 0) + 1)
+    const category = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? 'other'
+    const entries: SpendingTag['entries'] = series.series.filter(point => !new Num(point.cost).isZero()).map(point => ({
+      month: point.month,
+      label: tagged.filter(row => row.effectiveDate.startsWith(point.month)).map(row => row.description).join(' & ') || tag.name,
+      amount: amount(point.cost),
+    }))
+    if (includePlanned) {
+      for (const milestone of model.rows.milestone.filter(m => m.planned && m.tagId === tag.id)) {
+        const event = assumptions?.events.find(e => e.milestone === milestone.id)
+        if (event && event.cash < 0) entries.push({ month: milestone.date.slice(0, 7), label: milestone.label, amount: amount(-event.cash), planned: true })
+      }
+    }
+    return { id: tagSlug(tag.name), label: tag.name, category: capital(category), entries }
+  }).filter(tag => tag.entries.length)
+  return tags.sort((a, b) => (b.entries[0]?.month ?? '').localeCompare(a.entries[0]?.month ?? '') || a.label.localeCompare(b.label))
+}
+
+export function milestones(model: Model): Milestone[] {
+  const tags = new Map(model.rows.tag.map(tag => [tag.id, tagSlug(tag.name)]))
+  return [...model.rows.milestone].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)).map(row => ({
+    month: row.date.slice(0, 7), label: row.label,
+    ...(row.planned ? { planned: true } : {}),
+    ...(row.tagId && !row.planned && tags.has(row.tagId) ? { tagId: tags.get(row.tagId) } : {}),
+  }))
+}
