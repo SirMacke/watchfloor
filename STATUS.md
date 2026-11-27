@@ -52,14 +52,21 @@ image artifact on main, company-account link, closes include assets and
 companies; policy version watchfloor-2. 244 tests pass. App screenshots in
 `design/app-screenshots/`.
 
-## Next: deploy (M1.5), then real data (M2)
+## Deployed (M1.5 done, 2026-11-27)
 
-1. Owner approvals and owner-only steps (see private deploy plan): NAS stack,
-   datasets, snapshots/replication, hostnames; Cloudflare Access app + tunnel
-   hostnames; archive master key and backup age key stored off the NAS.
-2. Merge homelab branch `watchfloor-stack`, deliver the image from the CI
-   artifact, start the stack, restore test, acceptance checks.
-3. Backfill real history via the import wizard (private backfill plan).
+The owner's instance runs on the home server behind Cloudflare Access (owner
+only) at commit fcd5ae6. Exposure checks passed (unauthenticated and forged
+tokens rejected, readiness loopback-only), nightly encrypted backups,
+snapshots and off-site replication are scheduled, and a restore test passed.
+Instance details: the owner's homelab repo and `watchfloor-private/deploy/`.
+
+## Next: real data (M2)
+
+1. Owner signs in and checks the empty instance.
+2. Backfill real history through the import wizard (private backfill plan):
+   companies (SIE4), Avanza, eToro, SaveLend, Wise, PayPal, then manual
+   anchors for PDF-only banks; FX backfill job.
+3. Owner review of pages with real data; design and feature revisions.
 
 Known gaps: SaveLend "Forward flow" rows import as other; Avanza AF account
 has no CSV rows; "Parts" value entry is plain; detail-page heroes don't
