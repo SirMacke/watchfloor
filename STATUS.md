@@ -43,16 +43,27 @@ Wise, PayPal, eToro) and `packages/market` (Riksbank/ECB FX, Kraken prices),
 deploy hardening (migrator role, backups + restore drill, CI image build),
 homelab draft on local branch `watchfloor-stack`. 217 tests pass.
 
-Round 3 in flight (Claude):
+Round 3 done and committed (f645d23): named-format imports (Avanza,
+SaveLend, Wise, PayPal, eToro xlsx) with remembered account mapping, encrypted
+raw archive (WATCHFLOOR_MASTER_KEY), FX/price jobs, reconstruction; UI polish
+(server-side planning, empty state, entry screens, + menu, smaller KPIs);
+PG* credentials (GitGuardian false positive removed), CI db tests on Postgres 17,
+image artifact on main, company-account link, closes include assets and
+companies; policy version watchfloor-2. 244 tests pass. App screenshots in
+`design/app-screenshots/`.
 
-| Area | Work |
-|---|---|
-| deploy, CI, packages/db, services, closes | PG* env instead of URL-with-password (GitGuardian), CI db tests on Postgres, image artifact on main (no Docker Desktop needed), company-account link, closes include assets + companies |
-| imports | Named formats + eToro xlsx in the wizard, account mapping, encrypted raw archive, FX/price backfill jobs, reconstruction |
-| UI (Fable) | Planning uses server projection, regressions vs rev5 with real data, empty state, entry screens in the design language, a11y |
+## Next: deploy (M1.5), then real data (M2)
 
-Then: build image (CI artifact), deploy to the NAS (owner approvals), backfill
-real data.
+1. Owner approvals and owner-only steps (see private deploy plan): NAS stack,
+   datasets, snapshots/replication, hostnames; Cloudflare Access app + tunnel
+   hostnames; archive master key and backup age key stored off the NAS.
+2. Merge homelab branch `watchfloor-stack`, deliver the image from the CI
+   artifact, start the stack, restore test, acceptance checks.
+3. Backfill real history via the import wizard (private backfill plan).
+
+Known gaps: SaveLend "Forward flow" rows import as other; Avanza AF account
+has no CSV rows; "Parts" value entry is plain; detail-page heroes don't
+auto-shrink; worker process and PSD2/API connectors are M4.
 
 ## Design status (2026-11-27)
 
