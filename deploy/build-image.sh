@@ -11,9 +11,11 @@
 # Builds for linux/amd64, tags both images with the commit's short SHA:
 #   watchfloor:<sha>      web + migrate (deploy/Dockerfile)
 #   watchfloor-age:<sha>  age for backups on hosts without it (deploy/backup/age.Dockerfile)
-# and writes <output-dir>/watchfloor-<sha>.tar.gz with its SHA-256 next to it. Transfer both
-# files, then on the target: verify the hash, `docker load`, and compare the image IDs printed
-# here with `docker image inspect -f '{{.Id}}' watchfloor:<sha>`.
+# and writes <output-dir>/watchfloor-<sha>.tar.gz with its SHA-256 (.sha256) and the commit and
+# image IDs (.txt) next to it. Transfer the files, then on the target: verify the hash,
+# `docker load`, and compare the image IDs with `docker image inspect -f '{{.Id}}' watchfloor:<sha>`.
+# CI runs this script on every push to main and uploads the three files as a workflow artifact
+# (deploy/README.md, "Prebuilt image").
 set -Eeuo pipefail
 
 repo="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
@@ -58,9 +60,15 @@ mv -f "${archive}.partial" "$archive"
 if command -v sha256sum >/dev/null; then hasher=(sha256sum); else hasher=(shasum -a 256); fi
 ( cd "$out" && "${hasher[@]}" "$(basename "$archive")" >"$(basename "$archive").sha256" )
 
+# The same facts as a file next to the archive (CI uploads all three), for checking on the target.
+info="${out}/watchfloor-${sha}.txt"
+{
+  echo "commit         ${full_sha}"
+  echo "app image      ${app}  $(docker image inspect -f '{{.Id}}' "$app")"
+  echo "age image      ${age_img}  $(docker image inspect -f '{{.Id}}' "$age_img")"
+  echo "archive        $(basename "$archive")"
+  echo "sha256         $(cut -d' ' -f1 "${archive}.sha256")"
+} >"$info"
 echo
-echo "commit         ${full_sha}"
-echo "app image      ${app}  $(docker image inspect -f '{{.Id}}' "$app")"
-echo "age image      ${age_img}  $(docker image inspect -f '{{.Id}}' "$age_img")"
-echo "archive        ${archive}"
-echo "sha256         $(cut -d' ' -f1 "${archive}.sha256")"
+cat "$info"
+echo "info file      ${info}"

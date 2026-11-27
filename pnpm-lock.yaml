@@ -35,6 +35,9 @@ importers:
       '@watchfloor/importers':
         specifier: workspace:*
         version: link:../../packages/importers
+      '@watchfloor/market':
+        specifier: workspace:*
+        version: link:../../packages/market
       decimal.js:
         specifier: ^10.6.0
         version: 10.6.0

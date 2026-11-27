@@ -30,7 +30,7 @@ const native = (currency: string, value: string) => currency === 'SEK' ? fmt(val
           </div>
           <dl class="account-secondary">
             <dt class="label">Interest · YTD</dt>
-            <dd class="number credit"><span>{{ signed(detail.interestYtd) }}</span><span class="unit">SEK</span></dd>
+            <dd class="number" :class="{ credit: Number(detail.interestYtd) > 0 }"><span>{{ signed(detail.interestYtd) }}</span><span class="unit">SEK</span></dd>
           </dl>
         </div>
         <div class="chart-subhead account-chart-controls">

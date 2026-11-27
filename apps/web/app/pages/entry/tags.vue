@@ -47,8 +47,12 @@ watch(month, () => reload())
 <template>
   <main class="frame detail workspace entry">
     <EntryHead title="Tags" />
-    <section class="tile entry-panel entry-split" aria-label="Tags and milestones">
-      <div class="rows">
+    <div class="entry-grid">
+      <section class="tile entry-panel" aria-label="Tags and milestones">
+        <div class="entry-line"><h2>Tags</h2><span class="micro mono">{{ context.tags.length }}</span></div>
+        <div v-if="context.tags.length" class="chips" aria-label="Tags">
+          <span v-for="t in context.tags" :key="t.id" class="chip">{{ t.name }}</span>
+        </div>
         <form class="fields" @submit.prevent="addTag">
           <EntryField label="Tag" for="t-name">
             <input id="t-name" v-model="tagName" maxlength="60" required placeholder="Name" autocomplete="off">
@@ -56,11 +60,8 @@ watch(month, () => reload())
           </EntryField>
         </form>
         <EntryNote :tone="note?.tone" :text="note?.text" />
-        <div class="chips" aria-label="Tags">
-          <span v-for="t in context.tags" :key="t.id" class="chip">{{ t.name }}</span>
-        </div>
 
-        <h2 style="margin-top: 22px">Milestones</h2>
+        <div class="entry-line rule"><h2>Milestones</h2><span class="micro mono">{{ context.milestones.length }}</span></div>
         <form class="fields" @submit.prevent="addMilestone">
           <EntryField label="Date" for="m-date"><input id="m-date" v-model="milestone.date" type="date" required></EntryField>
           <EntryField label="Label" for="m-label"><input id="m-label" v-model="milestone.label" maxlength="80" required autocomplete="off"></EntryField>
@@ -70,38 +71,43 @@ watch(month, () => reload())
           </EntryField>
         </form>
         <EntryNote :tone="msNote?.tone" :text="msNote?.text" />
-        <table v-if="context.milestones.length" class="entry-table" aria-label="Milestones">
-          <tbody>
-            <tr v-for="m in [...context.milestones].reverse()" :key="m.id">
-              <td class="mono muted">{{ m.date }}</td><td>{{ m.label }}</td><td class="muted">{{ tagLabel(m.tagId) }}</td>
-              <td class="num"><button type="button" class="remove" :aria-label="'Delete ' + m.label" @click="removeMilestone(m.id)">×</button></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+        <ul v-if="context.milestones.length" class="event-list" aria-label="Milestones">
+          <li v-for="m in [...context.milestones].reverse()" :key="m.id">
+            <time :datetime="m.date">{{ shortDate(m.date) }}</time>
+            <span class="event-point" aria-hidden="true" />
+            <span><b class="event-title">{{ m.label }}</b><span v-if="tagLabel(m.tagId)" class="event-item">{{ tagLabel(m.tagId) }}</span></span>
+            <button type="button" class="remove" :aria-label="'Delete ' + m.label" @click="removeMilestone(m.id)">×</button>
+          </li>
+        </ul>
+      </section>
 
-      <div class="rows">
+      <section class="entry-side" aria-labelledby="movements-title">
         <div class="entry-line">
-          <input v-model="month" type="month" aria-label="Month" :max="context.currentMonth">
-          <label class="note"><input v-model="spendingOnly" type="checkbox"> Spending</label>
+          <h2 id="movements-title">Movements</h2>
+          <div class="actions">
+            <label class="note"><input v-model="spendingOnly" type="checkbox"> Spending</label>
+            <input v-model="month" type="month" aria-label="Month" :max="context.currentMonth">
+          </div>
         </div>
-        <table v-if="shown.length" class="entry-table" aria-label="Movements">
-          <tbody>
-            <tr v-for="m in shown" :key="m.id">
-              <td class="mono muted">{{ m.date.slice(5) }}</td>
-              <td>{{ m.description }}<br><span class="micro">{{ m.account }}</span></td>
-              <td class="num">{{ decimal(m.amount) }} <span class="micro">{{ m.currency }}</span></td>
-              <td>
-                <div class="chips">
-                  <button v-for="t in context.tags" :key="t.id" type="button" class="chip" :aria-pressed="m.tagIds.includes(t.id)"
-                    @click="toggle(m, t.id)">{{ t.name }}</button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div v-if="shown.length" class="entry-surface">
+          <table class="entry-table movement-list" aria-label="Movements">
+            <tbody>
+              <tr v-for="m in shown" :key="m.id">
+                <td class="mono muted">{{ dayOfMonth(m.date) }}</td>
+                <td>{{ m.description }}<br><span class="micro">{{ m.account }}</span></td>
+                <td class="num">{{ decimal(m.amount) }} <span class="micro">{{ m.currency }}</span></td>
+                <td>
+                  <div class="chips">
+                    <button v-for="t in context.tags" :key="t.id" type="button" class="chip" :aria-pressed="m.tagIds.includes(t.id)"
+                      @click="toggle(m, t.id)">{{ t.name }}</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p v-else class="micro">No movements</p>
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
 </template>

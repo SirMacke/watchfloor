@@ -1,0 +1,4 @@
+ALTER TABLE "account" ADD COLUMN "company_entity_id" text;--> statement-breakpoint
+ALTER TABLE "account" ADD CONSTRAINT "account_company_entity_id_entity_id_fk" FOREIGN KEY ("company_entity_id") REFERENCES "public"."entity"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "account" ADD CONSTRAINT "company_link_class" CHECK ("account"."company_entity_id" is null or "account"."reporting_class" = 'company');--> statement-breakpoint
+ALTER TABLE "account" ADD CONSTRAINT "company_link_not_holder" CHECK ("account"."company_entity_id" is distinct from "account"."holder_entity_id");

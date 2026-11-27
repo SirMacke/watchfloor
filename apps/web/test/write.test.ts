@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { allCloseRevisions, companyStatement, createClient, revisionFromRow, schema, type Client } from '@watchfloor/db'
+import { allCloseRevisions, companyStatement, createTestClient, revisionFromRow, schema, type Client } from '@watchfloor/db'
 import { replay } from '@watchfloor/domain'
 import type {
   CloseResult, CorrectionResult, CreatedResponse, EntryContext, ImportPreview, ImportResult, InspectResponse, MovementsResponse, ValueResult,
@@ -52,7 +52,7 @@ const ok = async <T>(method: string, url: string, body?: unknown) => {
 }
 
 beforeAll(async () => {
-  client = createClient({ memory: true })
+  client = await createTestClient()
   await client.migrate()
 }, 120_000)
 afterAll(() => client?.close())

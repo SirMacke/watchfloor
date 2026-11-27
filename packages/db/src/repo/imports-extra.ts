@@ -1,0 +1,199 @@
+// Additive helpers for named imports, the raw-file archive, transfer linking, reconstruction and market-data jobs.
+// Validation and authorisation happen in the caller; these functions only touch the database.
+import { and, desc, eq, gte, inArray, isNull, like, lte, min, ne, or, sql } from 'drizzle-orm'
+import type { Database } from '../client'
+import { account, entity, fxRate, importFile, institution, instrument, movement, observation, pocket, price } from '../schema'
+
+// ─── Import files and the archive ────────────────────────────────────────────
+
+/** Records where the encrypted raw file lives (relative to the archive directory) and which master key wrapped it. */
+export async function setImportArchive(db: Database, importId: string, archivedPath: string, keyVersion: string) {
+  await db.update(importFile).set({ archivedPath, keyVersion }).where(eq(importFile.id, importId))
+}
+
+export const getImportFile = async (db: Database, id: string) =>
+  (await db.select().from(importFile).where(eq(importFile.id, id)).limit(1))[0]
+
+export const listImportFiles = (db: Database, limit = 50) =>
+  db.select().from(importFile).orderBy(desc(importFile.createdAt), desc(importFile.id)).limit(limit)
+
+// ─── Remembered source mappings ──────────────────────────────────────────────
+
+/**
+ * Which Watchfloor account earlier imports put each source into. Named imports store the source account ref in
+ * `source_scope` (`<scopePrefix><ref>`), so the mapping is derived from evidence and needs no separate table.
+ */
+export async function importedSourceAccounts(db: Database, scopePrefix: string) {
+  const pattern = scopePrefix.replace(/[\\%_]/g, '\\$&') + '%'
+  const [moves, obs] = await Promise.all([
+    db.selectDistinct({ accountId: movement.accountId, sourceScope: movement.sourceScope, unit: movement.unit }).from(movement)
+      .where(like(movement.sourceScope, pattern)),
+    db.selectDistinct({ accountId: observation.accountId, sourceScope: observation.sourceScope, unit: observation.unit }).from(observation)
+      .where(and(like(observation.sourceScope, pattern), ne(observation.scope, 'position'))),
+  ])
+  const seen = new Set<string>()
+  return [...moves, ...obs].filter(r => {
+    const key = `${r.accountId}|${r.sourceScope}|${r.unit}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+// ─── Transfers ───────────────────────────────────────────────────────────────
+
+/** Stored movements of the accounts keyed by source fingerprint, with their transfer group. */
+export async function movementsByFingerprint(db: Database, accountIds: string[], fingerprints: string[]) {
+  if (!accountIds.length || !fingerprints.length) return []
+  const rows: { id: string, accountId: string, sourceFingerprint: string, transferGroup: string | null, sourceScope: string }[] = []
+  for (let i = 0; i < fingerprints.length; i += 500) {
+    rows.push(...await db.select({ id: movement.id, accountId: movement.accountId, sourceFingerprint: movement.sourceFingerprint,
+      transferGroup: movement.transferGroup, sourceScope: movement.sourceScope }).from(movement)
+      .where(and(inArray(movement.accountId, accountIds), inArray(movement.sourceFingerprint, fingerprints.slice(i, i + 500)))))
+  }
+  return rows
+}
+
+/** Movements without a transfer group in a currency and date range: candidates for the other leg of a transfer. */
+export const unlinkedMovements = (db: Database, unit: string, from: string, to: string) =>
+  db.select({ id: movement.id, accountId: movement.accountId, effectiveDate: movement.effectiveDate, amount: movement.amount,
+    unit: movement.unit, flowType: movement.flowType, description: movement.description, sourceFingerprint: movement.sourceFingerprint })
+    .from(movement)
+    .where(and(eq(movement.unit, unit), isNull(movement.transferGroup), gte(movement.effectiveDate, from), lte(movement.effectiveDate, to),
+      inArray(movement.flowType, ['transfer', 'income', 'spending'])))
+    .orderBy(movement.effectiveDate, movement.id)
+
+/**
+ * Links transfer legs: sets the group and marks each leg a transfer (not income or spending). Legs that already
+ * belong to a group are left alone, so linking twice changes nothing. Returns the number of legs updated.
+ */
+export async function linkTransferLegs(db: Database, links: { group: string, ids: string[] }[]) {
+  let updated = 0
+  for (const link of links) {
+    if (!link.ids.length) continue
+    const rows = await db.update(movement).set({ transferGroup: link.group, flowType: 'transfer', category: null })
+      .where(and(inArray(movement.id, link.ids), isNull(movement.transferGroup))).returning({ id: movement.id })
+    updated += rows.length
+  }
+  return updated
+}
+
+// ─── Reconstruction inputs ───────────────────────────────────────────────────
+
+/** Non-position observations of the accounts, with the pocket currency, for anchors and precedence checks. */
+export const observationsForAccounts = (db: Database, accountIds: string[]) => accountIds.length
+  ? db.select({ id: observation.id, accountId: observation.accountId, scope: observation.scope, currency: pocket.currency,
+    effectiveDate: observation.effectiveDate, amount: observation.amount, unit: observation.unit, status: observation.status,
+    sourceKind: observation.sourceKind, recordedAt: observation.recordedAt })
+    .from(observation).leftJoin(pocket, eq(pocket.id, observation.pocketId))
+    .where(and(inArray(observation.accountId, accountIds), ne(observation.scope, 'position')))
+  : Promise.resolve([])
+
+export const movementsForAccounts = (db: Database, accountIds: string[]) => accountIds.length
+  ? db.select({ accountId: movement.accountId, effectiveDate: movement.effectiveDate, amount: movement.amount, unit: movement.unit,
+    flowType: movement.flowType, sourceFingerprint: movement.sourceFingerprint, sourceScope: movement.sourceScope })
+    .from(movement).where(inArray(movement.accountId, accountIds))
+  : Promise.resolve([])
+
+export const accountsById = (db: Database, ids: string[]) => ids.length
+  ? db.select().from(account).where(inArray(account.id, ids))
+  : Promise.resolve([])
+
+// ─── Market data ─────────────────────────────────────────────────────────────
+
+/**
+ * Currency codes the data uses: pockets, non-position observation units, movements, instrument quote units and
+ * price units. The caller filters to the currencies it can fetch.
+ */
+export async function currenciesInUse(db: Database) {
+  const [pockets, obs, moves, instruments, prices] = await Promise.all([
+    db.selectDistinct({ unit: pocket.currency }).from(pocket),
+    db.selectDistinct({ unit: observation.unit }).from(observation).where(ne(observation.scope, 'position')),
+    db.selectDistinct({ unit: movement.unit }).from(movement),
+    db.selectDistinct({ unit: instrument.quoteUnit }).from(instrument),
+    db.selectDistinct({ unit: price.unit }).from(price),
+  ])
+  return [...new Set([...pockets, ...obs, ...moves, ...instruments, ...prices].map(r => r.unit))].sort()
+}
+
+/** Earliest dated evidence (observation or movement), or null for an empty database. */
+export async function earliestEvidenceDate(db: Database) {
+  const [[o], [m]] = await Promise.all([
+    db.select({ d: min(observation.effectiveDate) }).from(observation),
+    db.select({ d: min(movement.effectiveDate) }).from(movement),
+  ])
+  const dates = [o?.d, m?.d].filter((d): d is string => !!d).sort()
+  return dates[0] ?? null
+}
+
+/** Latest stored fix per base currency into `quote`, any provider. */
+export async function latestFxDates(db: Database, quote: string) {
+  const rows = await db.select({ base: fxRate.base, latest: sql<string>`max(${fxRate.effectiveDate})` }).from(fxRate)
+    .where(eq(fxRate.quote, quote)).groupBy(fxRate.base)
+  return new Map(rows.map(r => [r.base, String(r.latest).slice(0, 10)]))
+}
+
+type NewFx = typeof fxRate.$inferInsert
+type NewPrice = typeof price.$inferInsert
+
+/**
+ * Inserts FX fixes that are not stored yet for the same pair, provider and date (the first stored value is kept,
+ * so re-running a backfill inserts nothing). Returns inserted and skipped counts.
+ */
+export async function insertFxRates(db: Database, rows: Omit<NewFx, 'id'>[]) {
+  if (!rows.length) return { inserted: 0, skipped: 0 }
+  const dates = rows.map(r => r.effectiveDate).sort()
+  const existing = await db.select({ base: fxRate.base, quote: fxRate.quote, provider: fxRate.provider, date: fxRate.effectiveDate }).from(fxRate)
+    .where(and(inArray(fxRate.quote, [...new Set(rows.map(r => r.quote))]), inArray(fxRate.base, [...new Set(rows.map(r => r.base))]),
+      gte(fxRate.effectiveDate, dates[0]!), lte(fxRate.effectiveDate, dates.at(-1)!)))
+  const key = (r: { base: string, quote: string, provider: string, date: string }) => `${r.base}|${r.quote}|${r.provider}|${r.date}`
+  const seen = new Set(existing.map(key))
+  const fresh = rows.filter(r => {
+    const k = key({ ...r, date: r.effectiveDate })
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  for (let i = 0; i < fresh.length; i += 500) await db.insert(fxRate).values(fresh.slice(i, i + 500))
+  return { inserted: fresh.length, skipped: rows.length - fresh.length }
+}
+
+/** Inserts prices not stored yet for the same instrument, unit, provider and date. */
+export async function insertPrices(db: Database, rows: Omit<NewPrice, 'id'>[]) {
+  if (!rows.length) return { inserted: 0, skipped: 0 }
+  const dates = rows.map(r => r.effectiveDate).sort()
+  const existing = await db.select({ instrumentId: price.instrumentId, unit: price.unit, provider: price.provider, date: price.effectiveDate })
+    .from(price).where(and(inArray(price.instrumentId, [...new Set(rows.map(r => r.instrumentId))]),
+      gte(price.effectiveDate, dates[0]!), lte(price.effectiveDate, dates.at(-1)!)))
+  const key = (r: { instrumentId: string, unit: string, provider: string, date: string }) => `${r.instrumentId}|${r.unit}|${r.provider}|${r.date}`
+  const seen = new Set(existing.map(key))
+  const fresh = rows.filter(r => {
+    const k = key({ ...r, date: r.effectiveDate })
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  for (let i = 0; i < fresh.length; i += 500) await db.insert(price).values(fresh.slice(i, i + 500))
+  return { inserted: fresh.length, skipped: rows.length - fresh.length }
+}
+
+/** Instruments with a symbol, any quote unit (a coin may be quoted in several currencies). */
+export const instrumentsBySymbol = (db: Database, symbols: string[]) => symbols.length
+  ? db.select().from(instrument).where(or(...symbols.map(s => eq(instrument.symbol, s))))
+  : Promise.resolve([])
+
+/** Id of the movement with this source identity (named imports always use source kind `import`). */
+export async function movementIdBySource(db: Database, accountId: string, sourceScope: string, fingerprint: string) {
+  const [row] = await db.select({ id: movement.id }).from(movement).where(and(eq(movement.accountId, accountId),
+    eq(movement.sourceKind, 'import'), eq(movement.sourceScope, sourceScope), eq(movement.sourceFingerprint, fingerprint))).limit(1)
+  return row?.id
+}
+
+/** Names of person entities (an importer may recognise transfers to the owner by name). */
+export const personNames = async (db: Database) =>
+  (await db.select({ name: entity.name }).from(entity).where(eq(entity.kind, 'person'))).map(r => r.name)
+
+/** Open accounts with their institution's name. */
+export const openAccountsWithInstitution = async (db: Database) =>
+  db.select({ id: account.id, name: account.name, institution: institution.name }).from(account)
+    .innerJoin(institution, eq(institution.id, account.institutionId)).where(isNull(account.closedOn))

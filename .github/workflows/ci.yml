@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Re-run by hand, e.g. to rebuild the deployable image artifact after it expired.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -43,19 +45,24 @@ jobs:
       # rejected, the readiness probe is loopback-only, every page renders under the CSP.
       - name: Production smoke test
         run: pnpm --filter @watchfloor/web smoke
+        env:
+          # A production build serves an empty database unless told otherwise; the smoke checks the
+          # synthetic demo dataset in a fresh PGlite directory.
+          WATCHFLOOR_DEMO: "1"
+          WATCHFLOOR_PGLITE_DIR: ${{ runner.temp }}/smoke-pglite
 
   database:
     name: Database tests (Postgres 17)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         # Same image and digest as deploy/docker-compose.yml.
         image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
         env:
-          # Throwaway credentials for the job's own service container.
+          # The job's own service container; the password exists only for this run.
           POSTGRES_USER: watchfloor
-          POSTGRES_PASSWORD: watchfloor
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
           POSTGRES_DB: watchfloor_test
         ports:
           - 5432:5432
@@ -65,7 +72,12 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     env:
-      DATABASE_URL: postgres://watchfloor:watchfloor@localhost:5432/watchfloor_test
+      # Separate libpq variables, as in the Compose stack (no connection string).
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: watchfloor
+      PGPASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      PGDATABASE: watchfloor_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -74,8 +86,18 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Database tests (DATABASE_URL points at Postgres 17)
+      # With PGHOST set, every test file gets its own throwaway database on the server
+      # (createTestClient), so files run in parallel; without it the same tests use PGlite.
+      - name: Database tests on Postgres 17
         run: pnpm --filter @watchfloor/db test
+      - name: Web service and write tests on Postgres 17
+        run: pnpm --filter @watchfloor/web test
+      - name: No test database left behind
+        run: |
+          left="$(docker exec "${{ job.services.postgres.id }}" psql -X -A -t -U watchfloor -d watchfloor_test \
+            -c "select count(*) from pg_database where datname like 'watchfloor\_test\_%'")"
+          echo "test databases left: ${left}"
+          [ "$left" = 0 ] || { echo "::error::${left} test databases were not dropped"; exit 1; }
       # The migrations and the demo seed on the real server: btree_gist exclusion constraints,
       # the append-only close trigger, ~10k rows. A second run must insert nothing.
       - name: Migrations and demo seed on Postgres 17, twice
@@ -116,20 +138,37 @@ jobs:
   image-build:
     name: Image build (buildx, linux/amd64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Lint deploy scripts
         run: shellcheck deploy/build-image.sh deploy/backup/*.sh
-      # Builds exactly what deploy/build-image.sh builds for a release, without pushing anywhere.
-      - name: Build the app image
-        run: >-
-          docker buildx build --platform linux/amd64 --load
-          -f deploy/Dockerfile -t watchfloor:ci .
-      - name: Build the age image
-        run: >-
-          docker buildx build --platform linux/amd64 --load
-          -f deploy/backup/age.Dockerfile -t watchfloor-age:ci deploy/backup
+      # The release build itself: both images tagged with the commit, saved with `docker save | gzip`,
+      # SHA-256 and image IDs next to the archive. Nothing is pushed to a registry.
+      - name: Build and save the release images
+        id: release
+        run: |
+          deploy/build-image.sh "$RUNNER_TEMP/dist"
+          sha="$(git rev-parse --short=12 HEAD)"
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+          docker tag "watchfloor:$sha" watchfloor:ci
+          docker tag "watchfloor-age:$sha" watchfloor-age:ci
+          ( cd "$RUNNER_TEMP/dist" && sha256sum -c "watchfloor-$sha.tar.gz.sha256" )
+      # Deployable without Docker on the workstation: `gh run download <run-id> -n watchfloor-image-<sha>`
+      # (deploy/README.md, "Prebuilt image"). Only builds of main are kept.
+      - name: Upload the image archive (main only)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v4
+        with:
+          name: watchfloor-image-${{ steps.release.outputs.sha }}
+          path: |
+            ${{ runner.temp }}/dist/watchfloor-${{ steps.release.outputs.sha }}.tar.gz
+            ${{ runner.temp }}/dist/watchfloor-${{ steps.release.outputs.sha }}.tar.gz.sha256
+            ${{ runner.temp }}/dist/watchfloor-${{ steps.release.outputs.sha }}.txt
+          # Already gzip-compressed; re-compressing only costs time.
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
       - name: Image properties
         run: |
           docker image inspect -f 'size={{.Size}} user={{.Config.User}} platform={{.Os}}/{{.Architecture}}' watchfloor:ci
@@ -147,12 +186,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      # Values for this job only. The stack itself reads deploy/.env.example.
-      POSTGRES_PASSWORD: ci-throwaway-owner-password-0123456789
-      WATCHFLOOR_APP_DB_PASSWORD: ci-throwaway-app-password-0123456789
+      # Values for this job only, generated per run. The stack itself reads deploy/.env.example.
+      POSTGRES_PASSWORD: ci-owner-${{ github.run_id }}-${{ github.run_attempt }}-throwaway
+      WATCHFLOOR_APP_DB_PASSWORD: ci-app-${{ github.run_id }}-${{ github.run_attempt }}-throwaway
       TUNNEL_NETWORK: ci-tunnel
     steps:
       - uses: actions/checkout@v4
+      - name: Generate a throwaway archive key for this run
+        run: echo "WATCHFLOOR_MASTER_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
       - name: Start the Compose stack as documented
         working-directory: deploy
         run: |

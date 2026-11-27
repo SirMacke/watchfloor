@@ -1,7 +1,5 @@
 /**
- * The Planning projection lives on the server (`server/services/simulate.ts`, served by
- * `GET /api/planning/projection`). The page re-uses the same pure function here so inputs respond
- * instantly while typing; there is one implementation.
+ * Types of the Planning projection. The projection itself runs on the server
+ * (`server/services/simulate.ts`) and the page reads it from `GET /api/planning/projection`.
  */
-export { simulate } from '../../server/services/simulate'
 export type { ProjectionCase, ProjectionPath, ProjectionPoint } from '../../server/services/simulate'

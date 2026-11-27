@@ -1,8 +1,8 @@
 // Commit side of the import pipeline (plan §6): idempotent inserts keyed by source identity, statement lines
 // replaced per company and month, and the import_file record, all in one transaction.
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import type { Database } from '../client'
-import { companyStatementLine, importFile, movement, observation, shareholderContribution, type NewObservation } from '../schema'
+import { account, companyStatementLine, importFile, movement, observation, shareholderContribution, type NewObservation } from '../schema'
 
 type NewMovement = typeof movement.$inferInsert
 type NewStatementLine = Omit<typeof companyStatementLine.$inferInsert, 'importRef'>
@@ -53,6 +53,8 @@ export interface ImportCommit {
 /**
  * Commits approved candidates. Re-committing the same file inserts nothing: rows are keyed by source identity,
  * unchanged statement lines are left alone, and the import_file row is reused.
+ * A company's statement imported together with equity observations for one `company` account links that account to
+ * the company (`account.company_entity_id`) if it has no link yet; an existing link is never changed.
  */
 export async function commitImport(db: Database, input: ImportCommit) {
   return db.transaction(async tx => {
@@ -83,6 +85,11 @@ export async function commitImport(db: Database, input: ImportCommit) {
 
     if (input.statement) {
       const { companyEntityId, lines } = input.statement
+      const accountIds = [...new Set(observations.map(o => o.accountId))]
+      if (accountIds.length === 1) {
+        await tx.update(account).set({ companyEntityId }).where(and(eq(account.id, accountIds[0]!), eq(account.reportingClass, 'company'),
+          isNull(account.companyEntityId), ne(account.holderEntityId, companyEntityId)))
+      }
       const months = [...new Set(lines.map(l => l.periodMonth))]
       const stored = await statementLinesFor(tx as unknown as Database, companyEntityId, months)
       const byKey = new Map(stored.map(l => [lineKey(l), l]))

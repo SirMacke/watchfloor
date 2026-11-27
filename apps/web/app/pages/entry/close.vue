@@ -48,8 +48,12 @@ async function correct() {
 <template>
   <main class="frame detail workspace entry">
     <EntryHead title="Close" />
-    <section class="tile entry-panel entry-split" aria-label="Monthly close">
-      <div class="rows">
+    <div class="entry-grid">
+      <section class="tile entry-panel" aria-label="Monthly close">
+        <div>
+          <p class="label status-item" :class="closed.has(month) ? 'ok' : 'stale'"><i class="lamp" aria-hidden="true" />{{ closed.has(month) ? 'Closed' : 'Open' }}</p>
+          <p class="number figure-text">{{ monthLabel(month) }}</p>
+        </div>
         <form class="fields" @submit.prevent="closeMonth">
           <EntryField label="Month" for="c-month">
             <input id="c-month" v-model="month" type="month" :max="context.currentMonth" required>
@@ -57,28 +61,31 @@ async function correct() {
           </EntryField>
         </form>
         <EntryNote :tone="closeNote?.tone" :text="closeNote?.text" />
-        <form class="fields" style="margin-top: 22px" @submit.prevent="correct">
+        <form class="fields" @submit.prevent="correct">
           <EntryField label="Reason" for="c-reason">
             <input id="c-reason" v-model="reason" minlength="3" maxlength="300" required placeholder="Why" autocomplete="off">
             <button type="submit" class="secondary" :disabled="busy || reason.trim().length < 3 || !context.closes.length">Correct</button>
           </EntryField>
         </form>
         <EntryNote :tone="fixNote?.tone" :text="fixNote?.text" />
-      </div>
-      <div>
-        <table v-if="context.closes.length" class="entry-table" aria-label="Closed months">
-          <thead><tr><th scope="col">Month</th><th scope="col">Rev</th><th class="num" scope="col">Net worth</th><th scope="col">Reason</th></tr></thead>
-          <tbody>
-            <tr v-for="c in context.closes.slice(0, 24)" :key="c.month">
-              <td><span class="status-item" :class="STATE[c.state] ?? 'stale'"><i class="lamp" :title="c.state" />{{ monthLabel(c.month) }}</span></td>
-              <td class="mono muted">{{ c.revision }}</td>
-              <td class="num">{{ c.net === null ? '—' : fmt(c.net) }}</td>
-              <td class="muted">{{ c.reason }}</td>
-            </tr>
-          </tbody>
-        </table>
+      </section>
+      <section class="entry-side" aria-labelledby="closes-title">
+        <div class="entry-line"><h2 id="closes-title">Closed</h2><span class="micro mono">{{ context.closes.length }} months · SEK</span></div>
+        <div v-if="context.closes.length" class="entry-surface" tabindex="0" role="region" aria-label="Closed months">
+          <table class="entry-table" aria-label="Closed months">
+            <thead><tr><th scope="col">Month</th><th scope="col">Rev</th><th class="num" scope="col">Net worth</th><th scope="col">Reason</th></tr></thead>
+            <tbody>
+              <tr v-for="c in context.closes.slice(0, 24)" :key="c.month">
+                <td><span class="status-item" :class="STATE[c.state] ?? 'stale'"><i class="lamp" :title="c.state" />{{ monthLabel(c.month) }}</span></td>
+                <td class="mono muted">{{ c.revision }}</td>
+                <td class="num">{{ c.net === null ? '—' : fmt(c.net) }}</td>
+                <td class="muted">{{ c.reason }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p v-else class="micro">No closes yet</p>
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
 </template>

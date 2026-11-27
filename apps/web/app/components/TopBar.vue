@@ -12,8 +12,45 @@ const route = useRoute()
 const { data: meta } = useFetch<MetaResponse>('/api/meta', { key: 'meta' })
 
 // A detail page marks its section as current without claiming to be the page itself.
+// The entry screens belong to Data.
 const current = (to: string) => route.path === to ? 'page'
-  : to !== '/' && route.path.startsWith(to + '/') ? 'true' : undefined
+  : to !== '/' && route.path.startsWith(to + '/') ? 'true'
+    : to === '/data' && route.path.startsWith('/entry/') ? 'true' : undefined
+
+/** Entry screens, reached from one "+" so the bar keeps its five destinations. */
+const ADD = [
+  { to: '/entry/accounts?new', label: 'Account' },
+  { to: '/entry/value', label: 'Value' },
+  { to: '/entry/import', label: 'Import' },
+  { to: '/entry/close', label: 'Close' },
+  { to: '/entry/tags', label: 'Tags' },
+]
+const adder = ref<HTMLElement | null>(null)
+const adding = ref(false)
+const items = () => [...adder.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []]
+async function openMenu(focus: 'first' | 'last' | null = null) {
+  adding.value = true
+  await nextTick()
+  if (focus) items().at(focus === 'first' ? 0 : -1)?.focus()
+}
+function closeMenu(restore = false) {
+  if (!adding.value) return
+  adding.value = false
+  if (restore) adder.value?.querySelector('button')?.focus()
+}
+function onMenuKey(event: KeyboardEvent) {
+  const list = items(), at = list.indexOf(document.activeElement as HTMLElement)
+  const to = event.key === 'ArrowDown' ? (at + 1) % list.length : event.key === 'ArrowUp' ? (at - 1 + list.length) % list.length
+    : event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1 : -1
+  if (event.key === 'Escape') closeMenu(true)
+  else if (event.key === 'Tab') closeMenu()
+  else if (to >= 0) {
+    event.preventDefault()
+    list[to]?.focus()
+  }
+}
+const onOutside = (event: PointerEvent) => { if (!adder.value?.contains(event.target as Node)) closeMenu() }
+watch(() => route.fullPath, () => closeMenu())
 
 const dial = ref('')
 const zone = ref('')
@@ -33,8 +70,12 @@ onMounted(() => {
   }
   tick()
   timer = setInterval(tick, 1000)
+  document.addEventListener('pointerdown', onOutside)
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  document.removeEventListener('pointerdown', onOutside)
+})
 </script>
 
 <template>
@@ -52,6 +93,17 @@ onBeforeUnmount(() => clearInterval(timer))
       </nav>
       <div class="header-meta">
         <span v-if="meta?.demo" class="demo" title="Synthetic data">Demo</span>
+        <div ref="adder" class="quick" @keydown="onMenuKey">
+          <button type="button" class="quick-button" aria-label="Add" aria-haspopup="menu" aria-controls="quick-menu" :aria-expanded="adding"
+            @click="adding ? closeMenu() : openMenu()" @keydown.down.prevent.stop="openMenu('first')" @keydown.up.prevent.stop="openMenu('last')">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" /></svg>
+          </button>
+          <ul v-show="adding" id="quick-menu" class="quick-menu" role="menu" aria-label="Add">
+            <li v-for="item in ADD" :key="item.to" role="none">
+              <NuxtLink :to="item.to" role="menuitem" tabindex="-1" @click="closeMenu()">{{ item.label }}</NuxtLink>
+            </li>
+          </ul>
+        </div>
         <time class="clock mono" :datetime="stamp"><b>{{ dial }}</b><small>{{ zone }}</small></time>
       </div>
     </div>

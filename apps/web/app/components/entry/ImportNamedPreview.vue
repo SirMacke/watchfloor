@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import type { NamedImportPreview } from '#shared/types/imports'
+
+/** Preview of a named import: per-account counts, transfer links and reconstructed month ends (with anchors to enter). */
+defineProps<{ preview: NamedImportPreview; busy?: boolean }>()
+const anchors = defineModel<Record<string, { date: string; amount: string }>>('anchors', { required: true })
+const emit = defineEmits<{ recalculate: [] }>()
+
+const SOURCE: Record<string, string> = { statement: 'Statement', manual_override: 'Override', import: 'Import', api: 'API', psd2: 'Bank API', derived: 'Derived', entered: 'Entered' }
+function anchor(key: string) {
+  anchors.value[key] ??= { date: '', amount: '' }
+  return anchors.value[key]!
+}
+</script>
+
+<template>
+  <div class="rows">
+    <table class="entry-table" aria-label="Accounts">
+      <thead><tr><th scope="col">Account</th><th scope="col">From</th><th class="num" scope="col">Movements</th><th class="num" scope="col">Balances</th></tr></thead>
+      <tbody>
+        <tr v-for="a in preview.accounts" :key="a.accountId"><td>{{ a.account }}</td><td class="muted">{{ a.sources.join(', ') }}</td>
+          <td class="num">{{ fmt(a.movements) }}</td><td class="num">{{ fmt(a.observations) }}</td></tr>
+        <tr v-for="s in preview.skippedSources" :key="s" class="closed"><td>Skipped</td><td class="muted">{{ s }}</td><td /><td /></tr>
+      </tbody>
+    </table>
+
+    <template v-if="preview.links.length">
+      <h2>Transfers</h2>
+      <table class="entry-table" aria-label="Transfers">
+        <thead><tr><th scope="col">Date</th><th scope="col">Account</th><th class="num" scope="col">Amount</th><th scope="col">Other leg</th></tr></thead>
+        <tbody>
+          <tr v-for="(l, i) in preview.links" :key="i"><td class="mono muted">{{ l.date }}</td><td>{{ l.account }}</td>
+            <td class="num">{{ decimal(l.amount) }} <span class="micro">{{ l.currency }}</span></td>
+            <td>{{ l.other.account }} <span class="micro mono">{{ l.other.date }}{{ l.other.stored ? ' · stored' : '' }}</span></td></tr>
+        </tbody>
+      </table>
+    </template>
+
+    <template v-if="preview.reconstruction.length">
+      <h2>Month ends</h2>
+      <table class="entry-table" aria-label="Reconstructed month ends">
+        <thead><tr><th scope="col">Account</th><th scope="col">From balance</th><th scope="col">Months</th><th scope="col">Kept</th></tr></thead>
+        <tbody>
+          <tr v-for="r in preview.reconstruction" :key="r.key">
+            <td>{{ r.account }} <span class="micro">{{ r.currency }}</span></td>
+            <td>
+              <span v-if="r.anchor" class="mono">{{ decimal(r.anchor.amount) }} <span class="micro">{{ r.anchor.date }} · {{ SOURCE[r.anchor.source] ?? r.anchor.source }}</span></span>
+              <div v-else-if="r.reason?.startsWith('No balance')" class="field-control">
+                <input v-model="anchor(r.key).date" type="date" :aria-label="'Balance date for ' + r.account">
+                <input v-model="anchor(r.key).amount" class="amount short" inputmode="decimal" placeholder="0" :aria-label="'Balance for ' + r.account">
+              </div>
+              <span v-else class="muted">—</span>
+            </td>
+            <td>
+              <span v-if="r.months.length" class="mono">{{ r.months.length }} · {{ r.months[0]!.month }}{{ r.months.length > 1 ? ' – ' + r.months.at(-1)!.month : '' }}</span>
+              <span v-else class="muted">{{ r.reason }}</span>
+            </td>
+            <td class="muted mono">{{ r.kept.length ? r.kept.length + ' with a value' : '' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="actions">
+        <span class="micro">Rebuilt values are marked reconstructed and never replace a manual or statement value.</span>
+        <button v-if="preview.reconstruction.some(r => !r.anchor && r.reason?.startsWith('No balance'))" type="button" class="secondary" :disabled="busy" @click="emit('recalculate')">Recalculate</button>
+      </div>
+    </template>
+    <ul v-if="preview.notes.length" class="warn-list"><li v-for="n in preview.notes" :key="n">{{ n }}</li></ul>
+  </div>
+</template>

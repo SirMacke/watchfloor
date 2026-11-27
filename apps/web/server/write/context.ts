@@ -19,7 +19,7 @@ export type WriteHandler<T = unknown> = (ctx: WriteContext) => Promise<T>
 /** Reporting policy for closes. Version it whenever a default that changes numbers changes. */
 export function closePolicy(): ReportingPolicy {
   return {
-    version: 'watchfloor-1',
+    version: 'watchfloor-2',
     baseCurrency: process.env.WATCHFLOOR_BASE_CURRENCY || 'SEK',
     timezone: process.env.WATCHFLOOR_TIMEZONE || 'Europe/Stockholm',
   }

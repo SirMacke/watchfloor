@@ -20,7 +20,7 @@ restore test has succeeded (plan §8, milestone M1.5).
 | `.env.example` | Every variable the stack reads |
 | `Dockerfile` | The one image for `web` and `migrate` (build context: repository root) |
 | `migrate/migrate.mjs` | Applies `packages/db/migrations`, provisions the app's database role |
-| `build-image.sh` | Builds release images on a workstation and saves them for transfer |
+| `build-image.sh` | Builds release images and saves them for transfer (CI runs it on every push to `main`) |
 | `backup/backup.sh` | Nightly encrypted backup set with a restore manifest |
 | `backup/restore-test.sh` | Restores a set into an isolated container and verifies it |
 | `backup/age.Dockerfile` | `age` as a container, for hosts that cannot install it |
@@ -43,6 +43,10 @@ restore test has succeeded (plan §8, milestone M1.5).
   the `migrate` job (and by backups). The web app connects as
   `WATCHFLOOR_APP_DB_USER`, which can read and write rows but cannot create or
   alter objects and cannot see the migration history.
+- **No passwords in connection strings.** Each service gets its role as separate
+  libpq variables (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`),
+  which the app and the migrator read directly. Passwords live only in the env
+  file. (`DATABASE_URL` still works for development, but the stack never builds one.)
 - **Hardened containers.** Fixed non-root UIDs (web and migrate 1000, Postgres
   999), read-only root filesystems with `tmpfs` scratch space, all capabilities
   dropped, `no-new-privileges`, an init process, memory and process limits, log
@@ -94,6 +98,10 @@ cp .env.example .env
 | `TUNNEL_NETWORK` | Name of the Docker network shared with `cloudflared` |
 | `POSTGRES_PASSWORD` | Schema owner / migration role password (`openssl rand -hex 32`) |
 | `WATCHFLOOR_APP_DB_PASSWORD` | App runtime role password, different from the above |
+| `POSTGRES_USER`, `POSTGRES_DB`, `WATCHFLOOR_APP_DB_USER` | Role and database names (defaults `watchfloor`, `watchfloor`, `watchfloor_app`) |
+
+Compose hands these to the containers as `PGUSER`/`PGPASSWORD`/`PGDATABASE`
+with `PGHOST=db`: the migration role to `migrate`, the app role to `web`.
 | `WATCHFLOOR_PGDATA` | Optional bind-mount path for the database instead of the named volume |
 
 `AUTH_MODE` is fixed to `cloudflare` by the Compose file. The other mode,
@@ -115,18 +123,38 @@ idempotent and prints only the schema revision.
 
 ### Prebuilt image
 
-For a host without a registry or build tools, build on a workstation and copy
-the image over:
+For a host without a registry or build tools. The archive holds
+`watchfloor:<sha>` (web and migrate) and `watchfloor-age:<sha>` (backups),
+`<sha>` being the commit's 12-character short SHA; next to it are
+`watchfloor-<sha>.tar.gz.sha256` and `watchfloor-<sha>.txt` (commit and both
+image IDs).
+
+**From CI (no Docker needed on the workstation).** Every push to `main` runs
+`build-image.sh` in the CI job "Image build" and uploads the three files as the
+workflow artifact `watchfloor-image-<sha>`, kept for 7 days (re-run the
+workflow by hand, *Run workflow* on `main`, to build it again):
+
+```sh
+gh run list -R <owner>/watchfloor -w CI -b main -L 5      # pick the run of the commit to deploy
+gh run download <run-id> -R <owner>/watchfloor -n watchfloor-image-<sha> -D watchfloor-<sha>
+sha256sum -c watchfloor-<sha>/watchfloor-<sha>.tar.gz.sha256
+```
+
+Check that the commit in the `.txt` file is the one you reviewed. The image is
+built by GitHub's runner from that commit, so trusting it means trusting the
+repository's workflow and GitHub Actions.
+
+**On a workstation.** Build it yourself from a clean checkout:
 
 ```sh
 deploy/build-image.sh                 # needs Docker with buildx (e.g. Docker Desktop)
-# → deploy/dist/watchfloor-<sha>.tar.gz and .sha256; prints both image IDs
+# → deploy/dist/watchfloor-<sha>.tar.gz, .sha256 and .txt; prints both image IDs
 ```
 
-On the host: check the SHA-256, `gunzip -c watchfloor-<sha>.tar.gz | docker
-load`, compare `docker image inspect -f '{{.Id}}' watchfloor:<sha>` with the
-printed ID, set `WATCHFLOOR_VERSION=<sha>` and run `docker compose up -d`
-(without `--build`).
+**On the host:** check the SHA-256, `gunzip -c watchfloor-<sha>.tar.gz | docker
+load`, compare `docker image inspect -f '{{.Id}}' watchfloor:<sha>` with the ID
+in the `.txt` file, set `WATCHFLOOR_VERSION=<sha>` and run `docker compose up
+-d` (without `--build`).
 
 ## 4. Verify
 

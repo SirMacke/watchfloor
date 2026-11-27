@@ -1,2 +1,3 @@
 *.csv binary
 *.json -text
+*.xlsx binary

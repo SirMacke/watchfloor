@@ -12,6 +12,8 @@ export * from './savelend.js'
 export * from './wise.js'
 export * from './paypal.js'
 export * from './etoro.js'
+export * from './xlsx.js'
+export * from './run.js'
 
 export const namedParsers: readonly NamedParserInfo[] = [
   avanzaParser, savelendParser, wiseParser, paypalParser, etoroActivityParser, etoroClosedPositionsParser,

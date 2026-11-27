@@ -41,9 +41,12 @@ const stats = computed(() => [
   <main class="frame detail workspace">
     <header class="detail-head">
       <h1>Cash flow</h1>
-      <span class="period mono">{{ flow.period[0] }} – {{ flow.period[1] }}</span>
+      <span v-if="flow.history.length" class="period mono">{{ flow.period[0] }} – {{ flow.period[1] }}</span>
     </header>
-    <section class="tile flow-report" aria-labelledby="rate-title">
+    <section v-if="!flow.history.length" class="tile empty-tile" aria-label="Cash flow">
+      <EmptyState title="No movements" :actions="[{ label: 'Import', to: '/entry/import' }]" />
+    </section>
+    <section v-if="flow.history.length" class="tile flow-report" aria-labelledby="rate-title">
       <div class="flow-heading">
         <div><h2 id="rate-title" class="label">Savings rate</h2><p class="number display-value">{{ percent(flow.averages.rate, 1) }}</p></div>
         <dl class="flow-stats" aria-label="Trailing twelve-month averages">
@@ -72,7 +75,7 @@ const stats = computed(() => [
         </span>
       </div>
     </section>
-    <div class="flow-bottom">
+    <div v-if="flow.history.length" class="flow-bottom">
       <section class="tile lower-section" aria-labelledby="categories-title">
         <div class="section-line"><h2 id="categories-title">Categories</h2><span class="micro mono">SEK / month · 12M</span></div>
         <div class="category-list">

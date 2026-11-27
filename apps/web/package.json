@@ -18,6 +18,7 @@
     "@watchfloor/db": "workspace:*",
     "@watchfloor/domain": "workspace:*",
     "@watchfloor/importers": "workspace:*",
+    "@watchfloor/market": "workspace:*",
     "decimal.js": "^10.6.0",
     "jose": "^6.2.18",
     "nuxt": "^4.7.0",

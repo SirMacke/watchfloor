@@ -1,9 +1,12 @@
 // One-shot schema migration for the container image: `node migrate/migrate.mjs`.
 //
-// Connects with the MIGRATION role (DATABASE_URL), applies packages/db/migrations with
+// Connects with the MIGRATION role, applies packages/db/migrations with
 // Drizzle's migrator (same journal and history table as `@watchfloor/db`), then, when
 // WATCHFLOOR_APP_DB_USER is set, creates or updates the app's runtime role so it can read and
 // write rows but never change the schema. Idempotent: running it again changes nothing.
+//
+// Connection: the libpq variables PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE (what the Compose
+// stack sets; postgres-js reads them itself), or DATABASE_URL if set.
 //
 // Prints only the schema revision, never connection strings or passwords.
 import postgres from 'postgres'
@@ -11,9 +14,9 @@ import { drizzle } from 'drizzle-orm/postgres-js'
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import { fileURLToPath } from 'node:url'
 
-const url = process.env.DATABASE_URL
-if (!url) {
-  console.error('migrate: DATABASE_URL (migration role) is not set')
+const url = process.env.DATABASE_URL || ''
+if (!url && !process.env.PGHOST) {
+  console.error('migrate: set PGHOST, PGUSER, PGPASSWORD and PGDATABASE (migration role), or DATABASE_URL')
   process.exit(2)
 }
 const appUser = process.env.WATCHFLOOR_APP_DB_USER || ''
@@ -27,7 +30,8 @@ if (appUser && appPassword.length < 24) {
   process.exit(2)
 }
 
-const sql = postgres(url, { max: 1, onnotice: () => {}, connect_timeout: 30 })
+const options = { max: 1, onnotice: () => {}, connect_timeout: 30 }
+const sql = url ? postgres(url, options) : postgres(options)
 try {
   const [{ current_user: migrator }] = await sql`select current_user`
   if (appUser && appUser === migrator) {

@@ -377,9 +377,11 @@ not covered. Details types not listed above import as `other`.
 ### eToro statement (`parseEtoroStatement`, ids `etoro-statement/account-activity` and `…/closed-positions`)
 
 The source is the account statement workbook
-(`etoro-account-statement-<from>-<to>.xlsx`). This package has no xlsx reader.
-The caller extracts the sheets to rows (first row = header) and passes
-`{ accountActivity, closedPositions?, accountSummary? }`.
+(`etoro-account-statement-<from>-<to>.xlsx`). `readEtoroWorkbook(bytes)` reads it
+with ExcelJS (offline, 32 MiB and 200 000 rows at most) and returns
+`{ accountActivity, closedPositions?, accountSummary? }`: sheets found by name, else
+by header row; rich text and hyperlinks become text, formulas their cached result.
+Callers with rows already extracted pass that object to `parseEtoroStatement`.
 
 - **Cells:** numbers, text or `Date`s. `sheetDecimal` accepts doubles (rounded
   to 15 significant digits), `1,234.56`, `(12.34)`, `-` and `12 %`. Dates are
@@ -426,3 +428,20 @@ The caller extracts the sheets to rows (first row = header) and passes
   the eToro API's daily snapshots or a manual anchor.
 - The Dividends sheet (withholding tax) and the Financial Summary are not
   parsed.
+
+### Running a named import (`src/named/run.ts`)
+
+- `detectNamedFile({ fileName, bytes })` sniffs a file: an xlsx with an eToro Account
+  Activity sheet, or a CSV whose header row (`;`, `,` or tab) matches a named parser.
+  `format: null` means the generic CSV mapper (or SIE4).
+- `runNamedImport(format, files, { ownNames })` runs the parser over one or more files of
+  that format (Wise: one per currency; SaveLend: one per portfolio, named from the file name
+  by `savelendPortfolioFromFileName`; Avanza and PayPal files are concatenated and Avanza
+  transfers paired across files) and lists `sources`: one per source account (Avanza
+  account number, SaveLend portfolio, eToro) or per currency balance (Wise, PayPal), keyed
+  `ref` or `ref|CUR`, with rows, range and Avanza's account type. The web app maps each
+  source key onto a Watchfloor account.
+- `NAMED_FORMAT_INFO` gives each format's label, institution and parser version.
+
+`test/named/fixtures/etoro-account-statement.xlsx` is the JSON fixture written as a
+workbook by the generator (its bytes differ per run because the zip stores timestamps).

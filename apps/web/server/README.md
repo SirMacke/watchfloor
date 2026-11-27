@@ -48,7 +48,7 @@ server/api/*.get.ts ─▶ services/index.ts ─▶ services/{dashboard,details,
 | File | Does |
 |---|---|
 | `db.ts` | Client lifecycle: open, migrate, seed the demo when empty; `/_ready` asks it whether the DB answers |
-| `model.ts` | Loads all rows (`loadSnapshot`), maps them with `loadValuationData` and `closePolicy` (the same mapping and policy the close routes use), memoises `valueMonth` per month; month totals, account values, gap resolution |
+| `model.ts` | Loads all rows (`loadSnapshot`), maps them with `loadValuationData` and `valuationPolicy` (`write/close.ts`; the same mapping and policy the close routes use), memoises `valueMonth` per month; month totals, account values, gap resolution |
 | `dashboard.ts` | Overview, Accounts, Cash flow, Planning, Data, Meta |
 | `details.ts` | `AccountDetail` per kind (holdings, pockets, loan book, register via `valueAsset`, statements, P2P income via `buildWaterfall`) |
 | `flows.ts` | `cashFlow` per closed month, averages over the last 12, `tagCostSeries` tags, milestones |
@@ -82,11 +82,20 @@ Where each number comes from:
   non-revenue P&L lines (e.g. a holding's securities result) and `costs` is the
   negative lines as a positive figure. The bridge's dividends are the equity
   change not explained by result and paid-in capital.
-- **Physical register**: whole-lot events are mapped to engine events
-  (valuation amounts become unit values for the quantity held; comps multiply by
-  `unitsPerRig`); cost is the engine's FIFO acquisition basis × owner share.
-- **Company accounts** are matched to their company entity by name (the schema
-  has no explicit link yet) and valued from their equity observations.
+- **Physical register**: `loadValuationData` maps the register for the month
+  valuation, closes and the Physical page alike (whole-lot events → engine
+  events: valuation amounts become unit values for the quantity held; comps
+  multiply by `unitsPerRig`). A physical account with register items is valued
+  from the register, not its observations. Cost is the engine's FIFO
+  acquisition basis × owner share.
+- **Owner shares**: the policy counts the household only, i.e. the person
+  entities that hold accounts (`reportingOwners`); a co-owner's half of a
+  jointly owned asset is not counted.
+- **Company accounts** are linked to their company by `account.company_entity_id`
+  and valued at book equity × ownership from the latest of the company's
+  monthly statements (equity lines; bridge from the previous month) and the
+  account's equity observations. An unlinked company account has no statements
+  on its page.
 
 The read model is rebuilt when the database fingerprint changes (row counts and
 latest recorded-at, `dataFingerprint`), after any successful non-GET request in
@@ -96,7 +105,8 @@ Environment:
 
 | Variable | Default | Effect |
 |---|---|---|
-| `DATABASE_URL` | unset | Postgres; otherwise PGlite |
+| `DATABASE_URL` | unset | Postgres connection string |
+| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | unset | Postgres from separate variables (what the Compose stack sets); used when `DATABASE_URL` is unset and `PGHOST` is set. Neither set: PGlite |
 | `WATCHFLOOR_PGLITE_DIR` | `<workspace>/.pglite` | PGlite data directory |
 | `WATCHFLOOR_MIGRATIONS_DIR` | `packages/db/migrations` in the workspace, else `./migrate/migrations` | SQL migrations folder (the bundled server cannot find the package's own) |
 | `WATCHFLOOR_MIGRATE_ON_START` | on for PGlite and outside production | `1`/`0`; in production the migrate job owns the schema |

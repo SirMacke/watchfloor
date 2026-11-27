@@ -1,0 +1,144 @@
+/**
+ * Contract for named-format imports, the raw-file archive and market-data jobs. Same rules as `write.ts`:
+ * money is a decimal string, dates are `YYYY-MM-DD`, months `YYYY-MM`, timestamps ISO 8601.
+ */
+import type { DecimalString, ImportFileInput, ImportPreview, ImportResult } from './write'
+
+export type NamedFormatId = 'avanza-transactions' | 'savelend-transactions' | 'wise-statement' | 'paypal-activity' | 'etoro-statement'
+
+// ─── Named imports ───────────────────────────────────────────────────────────
+
+export interface NamedInspectRequest { files: ImportFileInput[] }
+/** A source account, portfolio or currency balance found in the files. */
+export interface NamedSourceInfo {
+  key: string
+  label: string
+  currencies: string[]
+  rows: number
+  from: string | null
+  to: string | null
+  /** Account type when the format tells (Avanza: configured or inferred). */
+  accountType?: string
+  /** Account an earlier import of this source went into. */
+  rememberedAccountId: string | null
+  /** Best guess when nothing is remembered (an account at the same institution). */
+  suggestedAccountId: string | null
+}
+export interface NamedInspectResponse {
+  /** Null when no named format matches: use the generic CSV mapper or SIE4. */
+  format: NamedFormatId | null
+  label: string | null
+  institution: string | null
+  files: { fileName: string; checksum: string }[]
+  sources: NamedSourceInfo[]
+  rows: number
+  warnings: number
+}
+
+export interface NamedAnchor {
+  /** `<accountId>|<currency>`, as in `NamedReconstruction.key`. */
+  key: string
+  date: string
+  amount: DecimalString
+}
+export interface NamedOptions {
+  format: NamedFormatId
+  /** Source key → Watchfloor account id; null or missing skips the source. */
+  mapping: Record<string, string | null>
+  /** Link own-account transfer legs (default true). */
+  linkTransfers?: boolean
+  /** Add reconstructed month-end values where an anchor exists (default true). */
+  reconstruct?: boolean
+  /** Balances entered in the wizard, used as reconstruction anchors. */
+  anchors?: NamedAnchor[]
+}
+export interface NamedImportRequest {
+  /** The uploaded files, or `archiveId` to re-parse an archived import. */
+  files?: ImportFileInput[]
+  archiveId?: string
+  named: NamedOptions
+}
+export interface NamedImportCommitRequest extends NamedImportRequest { token: string }
+
+export interface NamedTransferLink {
+  date: string
+  account: string
+  amount: DecimalString
+  currency: string
+  text: string
+  other: { account: string; date: string; text: string; stored: boolean }
+}
+export interface NamedReconstruction {
+  key: string
+  accountId: string
+  account: string
+  currency: string
+  scope: 'account_total' | 'pocket'
+  anchor: { date: string; amount: DecimalString; source: string } | null
+  /** Month-end values to add (already stored ones excluded). */
+  months: { month: string; amount: DecimalString; stored: boolean }[]
+  /** Months left alone because a manual, statement or imported value exists. */
+  kept: string[]
+  /** Why nothing is reconstructed, when nothing is. */
+  reason?: string
+}
+export interface NamedImportPreview extends Omit<ImportPreview, 'parser' | 'months' | 'company'> {
+  parser: 'named'
+  format: NamedFormatId
+  label: string
+  accounts: { accountId: string; account: string; sources: string[]; movements: number; observations: number }[]
+  skippedSources: string[]
+  links: NamedTransferLink[]
+  reconstruction: NamedReconstruction[]
+  /** Reconstructed month-end values that would be added. */
+  reconstructed: number
+  notes: string[]
+}
+export interface NamedImportResult extends ImportResult {
+  linked: number
+  reconstructed: number
+  archived: boolean
+}
+
+// ─── Archive ─────────────────────────────────────────────────────────────────
+
+export interface ArchivedImport {
+  id: string
+  parser: string
+  parserVersion: string
+  createdAt: string
+  archived: boolean
+  keyVersion: string | null
+}
+export interface ArchiveListResponse { imports: ArchivedImport[] }
+export interface ReparseRequest { importId: string }
+/** The archived request (without file bytes) and a fresh preview from the archived files. */
+export interface ReparseResponse {
+  importId: string
+  parser: 'csv' | 'sie4' | 'named'
+  fileNames: string[]
+  options: unknown
+  preview: ImportPreview | NamedImportPreview
+}
+
+// ─── Market-data jobs ────────────────────────────────────────────────────────
+
+export type JobKind = 'fx-backfill' | 'fx-refresh' | 'kraken-import'
+export interface JobRun {
+  id: string
+  kind: JobKind
+  state: 'running' | 'done' | 'failed'
+  startedAt: string
+  finishedAt: string | null
+  trigger: 'manual' | 'schedule'
+  message: string | null
+  result: Record<string, unknown> | null
+}
+export interface JobsResponse {
+  runs: JobRun[]
+  scheduler: { enabled: boolean; nextRun: string | null; time: string }
+}
+export interface KrakenImportRequest extends ImportFileInput {
+  /** Pair when the file name does not tell, e.g. `XBTEUR`. */
+  pair?: string
+}

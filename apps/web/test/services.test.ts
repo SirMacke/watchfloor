@@ -1,9 +1,9 @@
 import { buildPersona } from '@watchfloor/db'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type {
   BankDetail, BrokerDetail, CompanyDetail, CryptoDetail, P2PDetail, PhysicalDetail,
 } from '../shared/types/dashboard'
-import { simulate } from '../app/utils/projection'
+import { simulate } from '../server/services/simulate'
 import { closeDatabase, initDatabase } from '../server/services/db'
 import {
   getAccountDetail, getAccounts, getCashflow, getData, getMeta, getOverview, getPlanning, getProjection,
@@ -17,10 +17,13 @@ const sum = (values: (string | number | null)[]) => values.reduce<number>((total
 const near = (actual: string | number, expected: number, tolerance = 1) => expect(Math.abs(Number(actual) - expected)).toBeLessThanOrEqual(tolerance)
 const KEYS = ['cash', 'broker', 'company', 'p2p', 'physical', 'crypto'] as const
 
+// Read-model builds and closes over ~10k demo rows take seconds; more with parallel files or a real server.
+vi.setConfig({ testTimeout: 60_000 })
+
 beforeAll(async () => {
   process.env.WATCHFLOOR_DEMO = '1'
   delete process.env.WATCHFLOOR_NOW
-  await initDatabase({ memory: true, demo: true })
+  await initDatabase({ ephemeral: true, demo: true })
 }, 120_000)
 afterAll(() => closeDatabase())
 
@@ -253,5 +256,54 @@ describe('data and meta', () => {
     const at = new Date('2026-11-27T14:32:00+01:00')
     const [a, b] = [await buildModel(client, at), await buildModel(client, at)]
     expect(a.valuation('2026-11').totals).toEqual(b.valuation('2026-11').totals)
+  })
+})
+
+// Physical accounts are valued from the asset register and company accounts from their linked company's statements,
+// by the same mapping in the read model and in closes, so a close publishes what the detail pages show.
+describe('closes and live values use the register and the company statements', () => {
+  it('values a past month from the register and the books', async () => {
+    const { useDatabase } = await import('../server/services/db')
+    const { companyStatement } = await import('@watchfloor/db')
+    const client = await useDatabase()
+    const model = await buildModel(client, new Date('2026-11-27T14:32:00+01:00'))
+    for (const id of ['acc_rigs', 'acc_camera', 'acc_resale']) {
+      const valued = model.accountValuation('2026-06', id)!
+      expect(valued.components.length, id).toBeGreaterThan(0)
+      expect(valued.components.every(c => c.kind === 'asset'), id).toBe(true)
+    }
+    for (const [accountId, entityId] of [['acc_holding', 'ent_holding'], ['acc_konsult', 'ent_konsult']] as const) {
+      const lines = await companyStatement(client.db, entityId, '2026-06', '2026-06')
+      const equity = lines.filter(l => l.basAccount.startsWith('20')).reduce((total, l) => total + Number(l.amount), 0)
+      expect(Number(model.accountValuation('2026-06', accountId)!.value), accountId).toBe(equity)
+    }
+  })
+
+  it('publishes the detail pages\' physical and company values when the open month is closed', async () => {
+    const { useDatabase } = await import('../server/services/db')
+    const { allCloseRevisions } = await import('@watchfloor/db')
+    const { closeMonthHandler } = await import('../server/write/close')
+    const client = await useDatabase()
+    const [physical, holding, konsult] = await Promise.all([
+      getAccountDetail('physical'), getAccountDetail('acc_holding'), getAccountDetail('acc_konsult'),
+    ])
+    const result = await closeMonthHandler({ db: client.db, actor: 'test', params: {}, query: {}, body: { month: '2026-11' },
+      now: () => new Date('2026-11-27T14:32:00+01:00') })
+    expect(result).toMatchObject({ month: '2026-11', revision: 1 })
+    const stored = (await allCloseRevisions(client.db)).filter(r => r.month.startsWith('2026-11')).at(-1)!
+    const results = stored.results as { classes: Record<string, number>, valuation: { accounts: { accountId: string, value: string | null,
+      components: { kind: string }[], provenance: { statementIds: string[] } }[] } }
+    expect(results.classes.physical).toBe(81500)
+    expect(results.classes.company).toBe(817800)
+    expect(String(results.classes.physical)).toBe(physical!.value)
+    const account = (id: string) => results.valuation.accounts.find(a => a.accountId === id)!
+    expect(account('acc_rigs').components.every(c => c.kind === 'asset')).toBe(true)
+    expect(account('acc_konsult').provenance.statementIds).toEqual(['stmt:ent_konsult:2026-11'])
+    expect(Number(account('acc_holding').value)).toBe(Number(holding!.value))
+    expect(Number(account('acc_konsult').value)).toBe(Number(konsult!.value))
+    // The read model now shows the closed month with the same totals.
+    const last = (await getOverview()).history.at(-1)!
+    expect(last.state).toBe('closed')
+    expect([last.assets.physical, last.assets.company]).toEqual(['81500', '817800'])
   })
 })

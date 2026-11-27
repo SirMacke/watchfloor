@@ -1,0 +1,62 @@
+<script setup lang="ts">
+import type { NamedInspectResponse } from '#shared/types/imports'
+import type { EntryAccount } from '#shared/types/write'
+
+/** Mapping step of a named import: which Watchfloor account each source account, portfolio or currency goes into. */
+const props = defineProps<{ inspected: NamedInspectResponse; accounts: EntryAccount[] }>()
+const mapping = defineModel<Record<string, string>>('mapping', { required: true })
+const linkTransfers = defineModel<boolean>('linkTransfers', { required: true })
+const reconstruct = defineModel<boolean>('reconstruct', { required: true })
+const emit = defineEmits<{ newAccount: [key: string] }>()
+
+const range = (from: string | null, to: string | null) => from && to ? (from === to ? from : `${from} – ${to}`) : '—'
+function choose(key: string, value: string) {
+  if (value === '+new') {
+    emit('newAccount', key)
+    return
+  }
+  mapping.value = { ...mapping.value, [key]: value }
+}
+const mapped = computed(() => props.inspected.sources.filter(s => mapping.value[s.key]).length)
+</script>
+
+<template>
+  <div class="rows">
+    <div class="entry-line">
+      <h2>{{ inspected.label }}</h2>
+      <span class="micro mono">{{ fmt(inspected.rows) }} rows · {{ inspected.files.length }} {{ inspected.files.length === 1 ? 'file' : 'files' }}</span>
+    </div>
+    <table class="entry-table" aria-label="Source accounts">
+      <thead>
+        <tr><th scope="col">In the file</th><th scope="col">Currency</th><th class="num" scope="col">Rows</th><th scope="col">Range</th><th scope="col">Watchfloor account</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="s in inspected.sources" :key="s.key">
+          <td>{{ s.label }}<span v-if="s.accountType && s.accountType !== 'unknown'" class="micro"> · {{ s.accountType }}</span></td>
+          <td class="muted mono">{{ s.currencies.join(' ') }}</td>
+          <td class="num">{{ fmt(s.rows) }}</td>
+          <td class="muted mono">{{ range(s.from, s.to) }}</td>
+          <td>
+            <div class="field-control">
+              <select :aria-label="'Account for ' + s.label" :value="mapping[s.key] ?? ''" @change="choose(s.key, ($event.target as HTMLSelectElement).value)">
+                <option value="">Skip</option>
+                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                <option value="+new">New account…</option>
+              </select>
+              <span v-if="s.rememberedAccountId && mapping[s.key] === s.rememberedAccountId" class="micro">as last time</span>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="fields">
+      <EntryField label="Transfers" for="i-link">
+        <input id="i-link" v-model="linkTransfers" type="checkbox"><span class="micro">Link both legs of a transfer between own accounts</span>
+      </EntryField>
+      <EntryField label="Month ends" for="i-rebuild">
+        <input id="i-rebuild" v-model="reconstruct" type="checkbox"><span class="micro">Rebuild month-end balances from a known balance</span>
+      </EntryField>
+    </div>
+    <p class="micro">{{ mapped }} of {{ inspected.sources.length }} mapped. Skipped sources are not imported.</p>
+  </div>
+</template>

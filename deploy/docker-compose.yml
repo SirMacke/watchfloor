@@ -68,7 +68,13 @@ services:
     user: "1000:1000"
     command: ["node", "migrate/migrate.mjs"]
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-watchfloor}:${POSTGRES_PASSWORD:?set a database password}@db:5432/${POSTGRES_DB:-watchfloor}
+      # Migration role, as separate libpq variables (postgres-js reads them); no connection string
+      # holds a password.
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-watchfloor}
+      PGUSER: ${POSTGRES_USER:-watchfloor}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set a database password}
       WATCHFLOOR_APP_DB_USER: ${WATCHFLOOR_APP_DB_USER:-watchfloor_app}
       WATCHFLOOR_APP_DB_PASSWORD: ${WATCHFLOOR_APP_DB_PASSWORD:?set the app role password}
     tmpfs:
@@ -96,8 +102,19 @@ services:
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:?set the Access application audience tag}
       WATCHFLOOR_ORIGINS: ${WATCHFLOOR_ORIGINS:?set the public origins}
       # Runtime role: rows only, no DDL. Never the migration role.
-      DATABASE_URL: postgres://${WATCHFLOOR_APP_DB_USER:-watchfloor_app}:${WATCHFLOOR_APP_DB_PASSWORD:?set the app role password}@db:5432/${POSTGRES_DB:-watchfloor}
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-watchfloor}
+      PGUSER: ${WATCHFLOOR_APP_DB_USER:-watchfloor_app}
+      PGPASSWORD: ${WATCHFLOOR_APP_DB_PASSWORD:?set the app role password}
       TZ: ${TZ:-Europe/Stockholm}
+      # Uploaded statements are kept encrypted (AES-256-GCM per file, data keys wrapped by this key).
+      WATCHFLOOR_MASTER_KEY: ${WATCHFLOOR_MASTER_KEY:?set the archive master key}
+      WATCHFLOOR_MASTER_KEY_VERSION: ${WATCHFLOOR_MASTER_KEY_VERSION:-v1}
+      WATCHFLOOR_ARCHIVE_DIR: /data/archive
+      WATCHFLOOR_RIKSBANK_API_KEY: ${WATCHFLOOR_RIKSBANK_API_KEY:-}
+    volumes:
+      - ${WATCHFLOOR_ARCHIVE:-archive-data}:/data/archive
     tmpfs:
       - /tmp:size=64m,mode=1777
     mem_limit: 512m
@@ -131,3 +148,4 @@ networks:
 
 volumes:
   db-data:
+  archive-data:

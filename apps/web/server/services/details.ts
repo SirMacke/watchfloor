@@ -326,39 +326,16 @@ function p2p(model: Model, infos: AccountInfo[], id: string): P2PDetail {
 /* ── Physical ─────────────────────────────────────────────────────────── */
 const METHOD: Record<string, string> = { straight_line: 'Straight-line', comps: 'Comps', manual: 'Manual', declining_balance: 'Declining balance' }
 
-/** Register rows → engine asset and events. Valuation events hold whole-lot amounts; the engine takes unit values. */
+/**
+ * The register items of these accounts with their engine assets, events and ownership interests: the same mapping
+ * (`loadValuationData` → `registerInputs`) the month valuation and closes use, so the register adds up to the class.
+ */
 function registerInputs(model: Model, infos: AccountInfo[]) {
   const ids = new Set(infos.map(i => i.row.id))
-  const rows = model.rows.asset.filter(a => ids.has(a.accountId))
-  const holder = new Map(infos.map(i => [i.row.id, i.row.holderEntityId]))
-  const assets: (Asset & { row: Row<'asset'> })[] = rows.map((row) => {
-    const rule = (row.depreciationRule ?? {}) as Record<string, unknown>
-    return {
-      row, id: row.id, holderId: holder.get(row.accountId)!, name: row.name, currency: row.unit, accountId: row.accountId,
-      ...(rule.method === 'straight_line' && Number(rule.months) > 0 ? { depreciation: { method: 'straightLine' as const, usefulLifeMonths: Number(rule.months) } } : {}),
-    }
-  })
-  const events: AssetEvent[] = []
-  for (const asset of assets) {
-    const rule = (asset.row.depreciationRule ?? {}) as Record<string, unknown>
-    const own = model.rows.assetEvent.filter(e => e.assetId === asset.id).sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.id.localeCompare(b.id))
-    let held = new Num(0)
-    let claim: string | undefined
-    for (const e of own) {
-      const common = { id: e.id, assetId: e.assetId, effectiveDate: e.effectiveDate, recordedAt: `${e.effectiveDate}T00:00:00Z` }
-      if (e.kind === 'buy') { held = held.plus(e.quantity ?? asset.row.quantity); events.push({ ...common, kind: 'buy', quantity: e.quantity ?? asset.row.quantity, cost: e.amount ?? asset.row.cost }) }
-      else if (e.kind === 'valuation' && e.amount && held.gt(0)) events.push({ ...common, kind: 'valuation', unitValue: num(e.amount).div(held).toFixed() })
-      else if (e.kind === 'comps' && e.amount) events.push({ ...common, kind: 'comps', unitValues: [num(e.amount).times(Number(rule.unitsPerRig ?? 1)).toFixed()] })
-      else if (e.kind === 'sale') { held = held.minus(e.quantity ?? held); events.push({ ...common, kind: 'disposal', ...(e.quantity ? { quantity: e.quantity } : {}), netProceeds: e.amount ?? '0' }) }
-      else if (e.kind === 'write_off') { held = held.minus(e.quantity ?? held); events.push({ ...common, kind: 'writeOff', ...(e.quantity ? { quantity: e.quantity } : {}) }) }
-      else if (e.kind === 'insurance_claim' && e.amount) { claim = e.id; events.push({ ...common, kind: 'insuranceClaim', amount: e.amount }) }
-      else if (e.kind === 'insurance_payout' && e.amount && claim) events.push({ ...common, kind: 'settlement', claimId: claim, amount: e.amount, final: true })
-    }
-  }
-  const interests: OwnershipInterest[] = model.rows.ownershipInterest.filter(o => o.assetId && rows.some(a => a.id === o.assetId)).map(o => ({
-    id: o.id, ownerId: o.holderEntityId, target: { kind: 'asset', id: o.assetId! }, share: o.share, effectiveFrom: o.effectiveFrom,
-    ...(o.effectiveTo ? { effectiveTo: o.effectiveTo } : {}),
-  }))
+  const rows = new Map(model.rows.asset.filter(a => ids.has(a.accountId)).map(a => [a.id, a]))
+  const assets: (Asset & { row: Row<'asset'> })[] = (model.data.assets ?? []).filter(a => rows.has(a.id)).map(a => ({ ...a, row: rows.get(a.id)! }))
+  const events: AssetEvent[] = (model.data.assetEvents ?? []).filter(e => rows.has(e.assetId))
+  const interests: OwnershipInterest[] = (model.data.ownershipInterests ?? []).filter(o => o.target.kind === 'asset' && rows.has(o.target.id))
   return { assets, events, interests, owners: [...new Set(infos.map(i => i.row.holderEntityId))] }
 }
 

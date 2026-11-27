@@ -6,11 +6,14 @@
  */
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { countAccounts, createClient, ping, seedDemo, type Client } from '@watchfloor/db'
+import { countAccounts, createClient, createTestClient, ping, seedDemo, serverConfigured, type Client } from '@watchfloor/db'
 
 export interface DatabaseOptions {
-  /** In-memory PGlite (tests). */
+  /** In-memory PGlite. */
   memory?: boolean
+  /** A throwaway database for tests: a fresh database on the configured server (CI), else in-memory PGlite. */
+  ephemeral?: boolean
+  /** Default `DATABASE_URL`, else the `PG*` variables; neither set means PGlite. */
   databaseUrl?: string
   dataDir?: string
   migrationsFolder?: string
@@ -64,12 +67,14 @@ function migrateOnStart(driver: Client['driver']) {
 
 export function initDatabase(options: DatabaseOptions = {}): Promise<Client> {
   state.ready ??= (async () => {
-    const useServer = !options.memory && Boolean(options.databaseUrl ?? process.env.DATABASE_URL)
-    const client = createClient({
-      memory: options.memory, databaseUrl: options.databaseUrl,
-      dataDir: options.memory || useServer ? undefined : options.dataDir ?? pgliteDirectory(),
-      migrationsFolder: options.migrationsFolder ?? migrationsFolder(),
-    })
+    const useServer = !options.memory && Boolean(options.databaseUrl || serverConfigured())
+    const client = options.ephemeral
+      ? await createTestClient({ migrationsFolder: options.migrationsFolder ?? migrationsFolder() })
+      : createClient({
+        memory: options.memory, databaseUrl: options.databaseUrl,
+        dataDir: options.memory || useServer ? undefined : options.dataDir ?? pgliteDirectory(),
+        migrationsFolder: options.migrationsFolder ?? migrationsFolder(),
+      })
     try {
       if (migrateOnStart(client.driver)) await client.migrate()
       if (options.demo ?? demoMode()) {

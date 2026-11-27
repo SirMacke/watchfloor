@@ -1,0 +1,254 @@
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createClient, schema, type Client } from '@watchfloor/db'
+import type {
+  ArchiveListResponse, NamedImportPreview, NamedImportResult, NamedInspectResponse, ReparseResponse,
+} from '../shared/types/imports'
+import type { CreatedResponse, ImportPreview, ImportResult } from '../shared/types/write'
+import { decryptEnvelope, encryptEnvelope, loadKeyRing, parseKeyRing } from '../server/utils/crypto'
+import { resetArchiveConfig } from '../server/write/imports-archive'
+import { harness } from './harness'
+
+// Synthetic only: the importers' invented fixtures, a master key and an archive folder made per run.
+const named = join(import.meta.dirname, '../../../packages/importers/test/named/fixtures')
+const generic = join(import.meta.dirname, '../../../packages/importers/test/fixtures')
+const upload = (file: string, dir = named, as = file) => ({ fileName: as, content: readFileSync(join(dir, file)).toString('base64') })
+
+let client: Client
+const { call, ok } = harness(() => client)
+const archive = mkdtempSync(join(tmpdir(), 'wf-archive-'))
+const MASTER = randomBytes(32).toString('base64')
+
+beforeAll(async () => {
+  process.env.WATCHFLOOR_ARCHIVE_DIR = archive
+  process.env.WATCHFLOOR_MASTER_KEY = `t1:${MASTER}`
+  resetArchiveConfig()
+  client = createClient({ memory: true })
+  await client.migrate()
+}, 120_000)
+afterAll(async () => {
+  await client?.close()
+  rmSync(archive, { recursive: true, force: true })
+  delete process.env.WATCHFLOOR_ARCHIVE_DIR
+  delete process.env.WATCHFLOOR_MASTER_KEY
+  resetArchiveConfig()
+})
+
+let person = ''
+async function account(name: string, extra: Record<string, unknown> = {}) {
+  person ||= (await ok<CreatedResponse>('POST', '/api/entities', { name: 'Test Person', kind: 'person' })).id
+  return (await ok<CreatedResponse>('POST', '/api/accounts', {
+    name, type: 'current', holderId: person, institutionName: 'Example', reportingClass: 'cash', liquidityTier: 'immediate',
+    freshnessDays: 45, openedOn: '2024-12-01', mode: 'total', currencies: ['SEK'], ...extra,
+  })).id
+}
+
+/** Inspect → map every source by `assign` → preview → commit → re-preview and re-commit. */
+async function importTwice(files: ReturnType<typeof upload>[], assign: (key: string) => string | null, extra: Record<string, unknown> = {}) {
+  const inspected = await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files })
+  const mapping = Object.fromEntries(inspected.sources.map(s => [s.key, assign(s.key)]))
+  const request = { files, named: { format: inspected.format, mapping, ...extra } }
+  const preview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
+  expect(preview.duplicates.existing).toBe(0)
+  const result = await ok<NamedImportResult>('POST', '/api/imports/named', { ...request, token: preview.token })
+  expect(result.inserted.movements).toBe(preview.counts.movements)
+  expect(result.inserted.observations).toBe(preview.counts.observations)
+  expect(result.reconstructed).toBe(preview.reconstructed)
+
+  const again = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
+  expect(again).toMatchObject({ alreadyImported: true, token: preview.token, reconstructed: 0, links: [] })
+  expect(again.duplicates.existing).toBe(preview.counts.movements + preview.counts.observations)
+  const second = await ok<NamedImportResult>('POST', '/api/imports/named', { ...request, token: again.token })
+  expect(second).toMatchObject({ importId: result.importId, inserted: { movements: 0, observations: 0 }, reconstructed: 0, linked: 0 })
+  const remembered = await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files })
+  for (const s of remembered.sources) expect(s.rememberedAccountId).toBe(mapping[s.key] ?? null)
+  return { inspected, preview, result }
+}
+
+describe('named imports', () => {
+  it('Avanza: three accounts, KF → savings transfer linked, re-import is a no-op', async () => {
+    const trading = await account('Example ISK', { reportingClass: 'broker', mode: 'components', type: 'isk' })
+    const kf = await account('Example KF', { reportingClass: 'broker', mode: 'components', type: 'endowment_insurance' })
+    const savings = await account('Example savings')
+    const map: Record<string, string> = { 'avanza:1111111': trading, 'avanza:2222222': kf, 'avanza:3333333': savings }
+    const { inspected, preview, result } = await importTwice([upload('avanza-transactions.csv')], key => map[key]!)
+    expect(inspected).toMatchObject({ format: 'avanza-transactions', institution: 'Avanza' })
+    expect(preview.links).toMatchObject([{ account: 'Example KF', amount: '-2000', other: { account: 'Example savings', stored: false } }])
+    expect(result.linked).toBe(2)
+    const legs = (await client.db.select().from(schema.movement)).filter(m => m.transferGroup?.startsWith('tg:avanza'))
+    expect(legs.map(m => [m.accountId, m.flowType]).sort()).toEqual([[kf, 'transfer'], [savings, 'transfer']].sort())
+    expect(preview.reconstruction.find(r => r.accountId === savings)?.reason).toMatch(/No balance/)
+  })
+
+  it('SaveLend: two portfolios, Wise: three balances, PayPal and an eToro workbook import idempotently', async () => {
+    const primary = await account('SaveLend primary', { reportingClass: 'p2p', type: 'p2p_loan_book', liquidityTier: 'months' })
+    const second = await account('SaveLend second', { reportingClass: 'p2p', type: 'p2p_loan_book', liquidityTier: 'months' })
+    const savelend = await importTwice([upload('savelend-primary.csv'), upload('savelend-andra-depa.csv')],
+      key => key === 'savelend:primary' ? primary : second, { reconstruct: false })
+    expect(savelend.result.linked).toBe(2)
+
+    const wise = await account('Wise', { mode: 'components', type: 'multi_currency', currencies: ['EUR', 'SEK', 'USD'] })
+    const w = await importTwice(['wise-EUR.csv', 'wise-SEK.csv', 'wise-USD.csv'].map(f => upload(f)), () => wise)
+    expect(w.inspected.sources.map(s => s.key)).toEqual(['wise|EUR', 'wise|SEK'])
+    const pockets = (await client.db.select().from(schema.observation)).filter(o => o.accountId === wise)
+    expect(pockets.length).toBe(w.preview.counts.observations)
+    expect(pockets.every(o => o.scope === 'pocket' && o.sourceScope === 'named:wise-statement:wise')).toBe(true)
+
+    const paypal = await account('PayPal', { mode: 'components', currencies: ['SEK', 'USD', 'EUR'] })
+    const p = await importTwice([upload('paypal-activity.csv')], () => paypal)
+    expect(p.preview.counts.movements).toBeGreaterThan(4)
+
+    const etoro = await account('eToro', { reportingClass: 'broker', type: 'brokerage', currencies: ['USD'], liquidityTier: 'days' })
+    const e = await importTwice([upload('etoro-account-statement.xlsx')], () => etoro)
+    expect(e.inspected.format).toBe('etoro-statement')
+    const totals = (await client.db.select().from(schema.observation)).filter(o => o.accountId === etoro)
+    expect(totals.map(o => [o.scope, o.effectiveDate, Number(o.amount)]).sort()).toEqual([['account_total', '2024-12-31', 0], ['account_total', '2025-02-28', 430.55]])
+  }, 60_000)
+
+  it('links a transfer to the other leg imported earlier', async () => {
+    const a = await account('Portfolio A', { reportingClass: 'p2p' })
+    const b = await account('Portfolio B', { reportingClass: 'p2p' })
+    const files = [upload('savelend-primary.csv')]
+    const first = await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files })
+    const r1 = { files, named: { format: first.format, mapping: { 'savelend:primary': a }, reconstruct: false } }
+    const p1 = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', r1)
+    await ok('POST', '/api/imports/named', { ...r1, token: p1.token })
+    const r2 = { files: [upload('savelend-andra-depa.csv')], named: { format: 'savelend-transactions', mapping: { 'savelend:andra-depa': b }, reconstruct: false } }
+    const p2 = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', r2)
+    expect(p2.links).toMatchObject([{ account: 'Portfolio B', amount: '1000', other: { account: 'Portfolio A', date: '2025-02-15', stored: true } }])
+    const result = await ok<NamedImportResult>('POST', '/api/imports/named', { ...r2, token: p2.token })
+    expect(result.linked).toBe(2)
+    const legs = (await client.db.select().from(schema.movement)).filter(m => [a, b].includes(m.accountId) && m.description === 'Depåöverföring')
+    expect(legs).toHaveLength(2)
+    expect(legs[0]!.transferGroup).toBeTruthy()
+    expect(legs[0]!.transferGroup).toBe(legs[1]!.transferGroup)
+    expect(legs.every(l => l.flowType === 'transfer')).toBe(true)
+    expect((await ok<NamedImportPreview>('POST', '/api/imports/named/preview', r2)).links).toEqual([])
+  })
+
+  it('reconstructs month ends from an anchor and leaves months with a manual value alone', async () => {
+    const id = await account('P2P anchored', { reportingClass: 'p2p', openedOn: '2025-01-01' })
+    // Manual (statement) value for January: deposits plus two interest rows; lending moves cash into principal at cost.
+    await ok('POST', `/api/accounts/${id}/values`, { month: '2025-01', balance: '5000.8226' })
+    const files = [upload('savelend-primary.csv')]
+    const request = { files, named: { format: 'savelend-transactions', mapping: { 'savelend:primary': id }, linkTransfers: false } }
+    const preview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
+    const plan = preview.reconstruction.find(r => r.accountId === id)!
+    expect(plan).toMatchObject({ scope: 'account_total', anchor: { date: '2025-01-31', source: 'statement' }, kept: ['2025-01'] })
+    expect(plan.months).toEqual([{ month: '2025-02', amount: '4001.0605', stored: false }])
+    const result = await ok<NamedImportResult>('POST', '/api/imports/named', { ...request, token: preview.token })
+    expect(result.reconstructed).toBe(1)
+    const rows = (await client.db.select().from(schema.observation)).filter(o => o.accountId === id)
+    expect(rows.map(o => [o.effectiveDate, o.sourceKind, Number(o.amount)]).sort()).toEqual([
+      ['2025-01-31', 'statement', 5000.8226], ['2025-02-28', 'reconstructed', 4001.0605],
+    ])
+    expect(rows.find(o => o.sourceKind === 'reconstructed')).toMatchObject({ confidence: 'estimated', sourceScope: 'reconstructed:savelend-transactions' })
+
+    // A manual value entered later for February wins; a re-import does not add a competing reconstruction.
+    await ok('POST', `/api/accounts/${id}/values`, { month: '2025-02', balance: '4001.00' })
+    const again = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
+    expect(again.reconstruction.find(r => r.accountId === id)).toMatchObject({ kept: ['2025-01', '2025-02'], months: [] })
+    expect(again.reconstructed).toBe(0)
+  })
+
+  it('an entered anchor works without stored values', async () => {
+    const id = await account('P2P entered', { reportingClass: 'p2p', openedOn: '2025-01-01' })
+    const named = { format: 'savelend-transactions', mapping: { 'savelend:primary': id }, linkTransfers: false }
+    const files = [upload('savelend-primary.csv')]
+    const bare = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', { files, named })
+    expect(bare.reconstruction[0]).toMatchObject({ anchor: null, reason: expect.stringMatching(/No balance/) })
+    const preview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview',
+      { files, named: { ...named, anchors: [{ key: `${id}|SEK`, date: '2025-02-28', amount: '4001.0605' }] } })
+    expect(preview.reconstruction[0]!.months.map(m => [m.month, m.amount])).toEqual([['2025-01', '5000.8226'], ['2025-02', '4001.0605']])
+  })
+
+  it('rejects unknown sources, mixed formats and an empty mapping', async () => {
+    const files = [upload('paypal-activity.csv')]
+    expect((await call('POST', '/api/imports/named/preview', { files, named: { format: 'paypal-activity', mapping: { 'nope|SEK': 'x' } } })).status).toBe(400)
+    expect((await call('POST', '/api/imports/named/preview', { files, named: { format: 'paypal-activity', mapping: {} } })).status).toBe(400)
+    expect((await call('POST', '/api/imports/named/inspect', { files: [...files, upload('wise-EUR.csv')] })).status).toBe(422)
+    const plain = await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files: [upload('bank-iso.csv', generic)] })
+    expect(plain.format).toBeNull()
+  })
+})
+
+describe('raw-file archive', () => {
+  it('stores each committed file encrypted; it decrypts, re-parses and re-commits as a no-op', async () => {
+    const id = await account('Archive EUR', { currencies: ['EUR'] })
+    const file = upload('bank-iso.csv', generic)
+    const request = { ...file, parser: 'csv', csv: { accountId: id,
+      mapping: { date: 'Date', description: 'Description', counterparty: 'Counterparty', debit: 'Debit', credit: 'Credit', currency: 'Currency' } } }
+    const preview = await ok<ImportPreview>('POST', '/api/imports/preview', request)
+    const committed = await ok<ImportResult>('POST', '/api/imports', { ...request, token: preview.token })
+
+    const [row] = (await client.db.select().from(schema.importFile)).filter(f => f.id === committed.importId)
+    expect(row).toMatchObject({ keyVersion: 't1', parserVersion: expect.any(String), archivedPath: `${preview.checksum.slice(0, 2)}/${preview.checksum}.wfa` })
+    const envelope = readFileSync(join(archive, row!.archivedPath!))
+    expect(envelope.includes(Buffer.from('Counterparty'))).toBe(false)
+    const ring = parseKeyRing(`t1:${MASTER}`)
+    const payload = JSON.parse(decryptEnvelope(envelope, ring, row!.checksum).toString('utf8'))
+    expect(Buffer.from(payload.files[0].content, 'base64').equals(readFileSync(join(generic, 'bank-iso.csv')))).toBe(true)
+    expect(payload).toMatchObject({ parser: 'csv', parserId: 'generic-csv', options: { accountId: id } })
+    expect(() => decryptEnvelope(envelope, ring, 'another-checksum')).toThrow(/authentication/)
+    const tampered = Buffer.from(envelope)
+    tampered[tampered.length - 1]! ^= 1
+    expect(() => decryptEnvelope(tampered, ring, row!.checksum)).toThrow(/authentication/)
+
+    const list = await ok<ArchiveListResponse>('GET', '/api/imports/archive')
+    expect(list.imports.find(i => i.id === committed.importId)).toMatchObject({ archived: true, keyVersion: 't1' })
+    const reparsed = await ok<ReparseResponse>('POST', '/api/imports/archive/reparse', { importId: committed.importId })
+    expect(reparsed).toMatchObject({ parser: 'csv', fileNames: ['bank-iso.csv'], preview: { token: preview.token, alreadyImported: true } })
+    const again = await ok<ImportResult>('POST', '/api/imports', { parser: 'csv', csv: reparsed.options, archiveId: committed.importId, token: reparsed.preview.token })
+    expect(again).toMatchObject({ importId: committed.importId, inserted: { movements: 0, observations: 0 } })
+  })
+
+  it('named imports archive their files and re-parse with the stored mapping', async () => {
+    const id = await account('Archive PayPal', { mode: 'components', currencies: ['SEK'] })
+    const files = [upload('paypal-activity.csv')]
+    const inspected = await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files })
+    // A fresh account for the same source gives new rows; the file is already archived from the earlier test.
+    const request = { files, named: { format: 'paypal-activity', mapping: Object.fromEntries(inspected.sources.map(s => [s.key, id])) } }
+    const preview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
+    const result = await ok<NamedImportResult>('POST', '/api/imports/named', { ...request, token: preview.token })
+    expect(result.archived).toBe(true)
+    const reparsed = await ok<ReparseResponse>('POST', '/api/imports/archive/reparse', { importId: result.importId })
+    expect(reparsed.parser).toBe('named')
+    expect(reparsed.fileNames).toEqual(['paypal-activity.csv'])
+  })
+
+  it('keys: a rotated ring still opens old files; production refuses to import without a key', async () => {
+    const old = parseKeyRing(`v1:${randomBytes(32).toString('hex')}`)
+    const sealed = encryptEnvelope(Buffer.from('synthetic'), old, 'ctx')
+    const rotated = parseKeyRing(`v2:${randomBytes(32).toString('base64')},v1:${old.keys.get('v1')!.toString('base64')}`)
+    expect(rotated.current).toBe('v2')
+    expect(decryptEnvelope(sealed, rotated, 'ctx').toString()).toBe('synthetic')
+    expect(() => parseKeyRing('short')).toThrow(/32 bytes/)
+    expect(() => loadKeyRing({ env: {}, production: true })).toThrow(/WATCHFLOOR_MASTER_KEY is not set/)
+    const dev = join(archive, 'dev.key')
+    expect(loadKeyRing({ env: {}, production: false, devKeyFile: dev }).current).toBe('dev')
+    writeFileSync(dev, 'dev:' + randomBytes(32).toString('base64'))
+    expect(loadKeyRing({ env: {}, production: false, devKeyFile: dev }).source).toBe('dev-file')
+
+    const env = process.env as Record<string, string | undefined>
+    const before = { node: env.NODE_ENV, key: env.WATCHFLOOR_MASTER_KEY }
+    env.NODE_ENV = 'production'
+    delete env.WATCHFLOOR_MASTER_KEY
+    resetArchiveConfig()
+    try {
+      const id = await account('Refused', { currencies: ['EUR'] })
+      const file = upload('bank-iso.csv', generic, 'other-name.csv')
+      const request = { ...file, parser: 'csv', csv: { accountId: id, mapping: { date: 'Date', debit: 'Debit', credit: 'Credit' } } }
+      const preview = await ok<ImportPreview>('POST', '/api/imports/preview', request)
+      const refused = await call<{ code: string, message: string }>('POST', '/api/imports', { ...request, token: preview.token })
+      expect(refused).toMatchObject({ status: 409, body: { code: 'archive_unavailable', message: expect.stringMatching(/WATCHFLOOR_MASTER_KEY/) } })
+      expect((await client.db.select().from(schema.movement)).filter(m => m.accountId === id)).toHaveLength(0)
+    } finally {
+      env.NODE_ENV = before.node
+      env.WATCHFLOOR_MASTER_KEY = before.key
+      resetArchiveConfig()
+    }
+  })
+})

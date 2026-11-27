@@ -63,13 +63,16 @@ function reconcile(name: string, sourceName: string, event: Event) {
   else next.delete(name)
   reconciled.value = next
 }
-const complete = computed(() => reconciled.value.size === board.value.accounts.length)
+const complete = computed(() => board.value.accounts.length > 0 && reconciled.value.size === board.value.accounts.length)
 </script>
 
 <template>
   <main class="frame detail workspace">
     <header class="detail-head"><h1>Data</h1><EntryLinks /><span class="period mono">{{ snapshotDate(board.updatedAt) }}</span></header>
-    <div class="data-grid">
+    <section v-if="!sources.length && !board.accounts.length" class="tile empty-tile" aria-label="Data">
+      <EmptyState :actions="[{ label: 'Add account', to: '/entry/accounts?new' }, { label: 'Import', to: '/entry/import' }]" />
+    </section>
+    <div v-else class="data-grid">
       <section class="tile source-panel" aria-labelledby="sources-title">
         <div class="section-line"><h2 id="sources-title">Sources</h2><span class="micro mono">{{ sources.length }} sources</span></div>
         <table class="source-table">

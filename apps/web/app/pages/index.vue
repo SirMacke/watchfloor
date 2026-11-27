@@ -56,23 +56,46 @@ const figures = computed(() => {
   const k = overview.value.kpis
   const liquid = Number(k.liquid), change = Number(k.monthChange), cash = Number(k.cash)
   return [
-    { label: 'Liquid', value: (liquid / 1e6).toFixed(2) + 'M', unit: 'SEK', note: percent(k.liquidShare) + ' of assets', exact: money(liquid) },
-    { label: k.monthLabel, value: (change < 0 ? '−' : '+') + (Math.abs(change) / 1e3).toFixed() + 'K', unit: 'SEK',
+    { label: 'Liquid', value: shortAmount(liquid), unit: 'SEK', note: percent(k.liquidShare) + ' of assets', exact: money(liquid) },
+    { label: k.monthLabel, value: shortAmount(change, true), unit: 'SEK',
       note: percent(k.monthChangeRate, 1, true) + ' MoM', exact: signed(change) + ' SEK' },
-    { label: 'Runway', value: k.runwayMonths.toFixed(1), unit: 'MO', note: (cash / 1e3).toFixed() + 'K SEK cash' },
+    // Runway needs spending history; without it there is nothing to divide by.
+    k.runwayMonths > 0
+      ? { label: 'Runway', value: k.runwayMonths.toFixed(1), unit: 'MO', note: shortAmount(cash) + ' SEK cash' }
+      : { label: 'Runway', value: '—', note: shortAmount(cash) + ' SEK cash' },
     { label: 'Independence', value: Math.round(k.independence * 100) + '%',
-      note: k.independenceYear ? k.independenceYear + ' projected' : 'Not within 20 years' },
+      note: k.independenceYear ? k.independenceYear + ' projected' : '20+ years' },
   ]
 })
+
+// A new instance: no month holds a value yet. Invite the first step instead of drawing zeros.
+const empty = computed(() => overview.value.history.every(month =>
+  !Number(month.debt) && overview.value.classes.every(asset => !Number(month.assets[asset.key]))))
+const firstSteps = computed(() => overview.value.sources.length
+  ? [{ label: 'Add value', to: '/entry/value' }, { label: 'Import', to: '/entry/import' }]
+  : [{ label: 'Add account', to: '/entry/accounts?new' }, { label: 'Import', to: '/entry/import' }])
+const netText = computed(() => fmt(overview.value.kpis.net))
 </script>
 
 <template>
-  <main class="frame overview">
+  <main v-if="empty" class="frame overview overview-empty">
     <div class="board">
       <section class="tile wealth" aria-labelledby="wealth-title">
         <div class="wealth-head">
           <h1 id="wealth-title" class="label">Net worth</h1>
-          <p class="number hero-number"><span>{{ fmt(overview.kpis.net) }}</span><span class="unit">SEK</span></p>
+          <p class="number hero-number"><span>0</span><span class="unit">SEK</span></p>
+        </div>
+        <EmptyState :actions="firstSteps" />
+      </section>
+    </div>
+    <StatusLine :sources="overview.sources" :updated-at="overview.updatedAt" />
+  </main>
+  <main v-else class="frame overview">
+    <div class="board">
+      <section class="tile wealth" aria-labelledby="wealth-title">
+        <div class="wealth-head" :style="{ '--chars': netText.length + 2 }">
+          <h1 id="wealth-title" class="label">Net worth</h1>
+          <p class="number hero-number"><span>{{ netText }}</span><span class="unit">SEK</span></p>
           <p class="change">
             <span class="delta" :data-direction="overview.kpis.yearChange < 0 ? 'down' : 'up'">{{ percent(overview.kpis.yearChange, 1, true) }}</span>
             <span>12M</span>

@@ -10,8 +10,3 @@ defineProps<{ label: string; invalid?: boolean; for?: string }>()
     <div class="field-control"><slot /></div>
   </div>
 </template>
-
-<style scoped>
-.field > label { color: var(--muted); font-size: 13px; }
-.field.invalid > label { color: var(--action); }
-</style>

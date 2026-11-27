@@ -2,6 +2,7 @@
 // Run: npx tsx test/named/fixtures/generate.ts (from packages/importers)
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeWorkbook } from '../../../src/named/xlsx.js'
 
 const dir = import.meta.dirname
 const BOM = '﻿'
@@ -119,3 +120,10 @@ const etoro = {
   ],
 }
 write('etoro-statement.json', JSON.stringify(etoro, null, 1) + '\n')
+
+// The same statement as the workbook eToro downloads, for the app's xlsx path.
+writeFileSync(join(dir, 'etoro-account-statement.xlsx'), await writeWorkbook([
+  { name: 'Account Summary', rows: etoro.accountSummary },
+  { name: 'Closed Positions', rows: etoro.closedPositions },
+  { name: 'Account Activity', rows: etoro.accountActivity },
+]))

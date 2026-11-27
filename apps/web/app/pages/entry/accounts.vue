@@ -13,6 +13,8 @@ const SWATCH: Record<ReportingClass, string> = {
   cash: 'cash', broker: 'broker', company: 'company', p2p: 'p2p', physical: 'physical', crypto: 'crypto', liability: 'quiet',
 }
 const holder = (id: string) => context.value.entities.find(e => e.id === id)?.name ?? '—'
+// `?new` opens the dialog, also when the link is followed from this page.
+watch(() => route.query.new, (flag) => { if (flag !== undefined) dialog.value?.open(null) })
 onMounted(() => { if (route.query.new !== undefined) dialog.value?.open(null) })
 async function onSaved(id: string) {
   await refresh()
@@ -23,12 +25,12 @@ async function onSaved(id: string) {
 <template>
   <main class="frame detail workspace entry">
     <EntryHead title="Accounts" />
-    <section class="tile entry-panel" aria-labelledby="accounts-title">
+    <section class="tile entry-panel entry-register" aria-label="Accounts">
       <div class="entry-line">
-        <h2 id="accounts-title">{{ context.accounts.length }} <span class="micro">accounts</span></h2>
+        <span class="micro mono">{{ context.accounts.length }} accounts</span>
         <div class="actions">
           <EntryNote :tone="saved ? 'ok' : null" :text="saved ? 'Saved' : null" />
-          <button type="button" class="primary" @click="dialog?.open(null)">New</button>
+          <button type="button" class="primary" @click="dialog?.open(null)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" /></svg>New</button>
         </div>
       </div>
       <table v-if="context.accounts.length" class="entry-table">
@@ -47,7 +49,7 @@ async function onSaved(id: string) {
           </tr>
         </tbody>
       </table>
-      <p v-else class="micro">None yet</p>
+      <EmptyState v-else :actions="[]" />
     </section>
     <AccountDialog ref="dialog" :context="context" @saved="onSaved" />
   </main>

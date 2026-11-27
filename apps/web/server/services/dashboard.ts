@@ -131,13 +131,10 @@ export function primaryAccount(model: Model, cls: 'broker' | 'company'): Account
   return [...candidates].sort((a, b) => revenue(b) - revenue(a))[0]
 }
 
-/**
- * The company entity whose shares a company account holds. The schema has no explicit link yet, so
- * the account is matched to the company entity the holder owns with the same name.
- */
+/** The company entity whose shares a company account holds (`account.company_entity_id`); none when unlinked. */
 export function companyEntityOf(model: Model, info: AccountInfo) {
-  return model.rows.entity.find(e => e.kind === 'company' && e.name === info.row.name)
-    ?? model.rows.entity.find(e => e.kind === 'company' && info.row.name.startsWith(e.name))
+  const id = info.row.companyEntityId
+  return id ? model.rows.entity.find(e => e.id === id && e.kind === 'company') : undefined
 }
 
 /** Native-currency figure for an account row: one instrument's quantity, else its largest foreign currency. */

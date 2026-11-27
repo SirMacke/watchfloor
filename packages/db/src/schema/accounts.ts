@@ -33,8 +33,12 @@ export const account = pgTable('account', {
   reportingClass: reportingClass('reporting_class').notNull(), liquidityTier: text('liquidity_tier').notNull(),
   freshnessDays: integer('freshness_days').notNull(), openedOn: date('opened_on').notNull(),
   closedOn: date('closed_on'), maturityDate: date('maturity_date'),
+  /** The company whose shares a `company` account holds (valued at book equity × ownership, plan §5.2). */
+  companyEntityId: text('company_entity_id').references(() => entity.id),
 }, t => [check('freshness_nonnegative', sql`${t.freshnessDays} >= 0`),
-  check('account_lifetime', sql`${t.closedOn} >= ${t.openedOn}`)])
+  check('account_lifetime', sql`${t.closedOn} >= ${t.openedOn}`),
+  check('company_link_class', sql`${t.companyEntityId} is null or ${t.reportingClass} = 'company'`),
+  check('company_link_not_holder', sql`${t.companyEntityId} is distinct from ${t.holderEntityId}`)])
 
 export const accountValuationMode = pgTable('account_valuation_mode', {
   id: id(), accountId: text('account_id').notNull().references(() => account.id),

@@ -166,11 +166,13 @@ migrator=skipped
 if [ "$APP_IMAGE" != none ] && docker image inspect "$APP_IMAGE" >/dev/null 2>&1; then
   pw2="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   psql_r "alter role ${db_owner} password '${pw2}'" >/dev/null
-  out="$(docker run --rm --network "container:${container}" --read-only --cap-drop ALL \
-      --security-opt no-new-privileges:true --memory 256m \
-      -e DATABASE_URL="postgres://${db_owner}:${pw2}@127.0.0.1:5432/${db_name}" \
-      "$APP_IMAGE" node migrate/migrate.mjs)" || die "app image migrator failed"
+  # Credentials as separate PG* variables from a private env file: never on a command line or in a URL.
+  printf 'PGHOST=127.0.0.1\nPGPORT=5432\nPGUSER=%s\nPGPASSWORD=%s\nPGDATABASE=%s\n' "$db_owner" "$pw2" "$db_name" >"${scratch}/migrate.env"
   unset pw2
+  out="$(docker run --rm --network "container:${container}" --read-only --cap-drop ALL \
+      --security-opt no-new-privileges:true --memory 256m --env-file "${scratch}/migrate.env" \
+      "$APP_IMAGE" node migrate/migrate.mjs)" || die "app image migrator failed"
+  rm -f "${scratch}/migrate.env"
   case "$out" in
     *"applied=${migrations%% *} "*) migrator=passed ;;
     *) die "migrator changed the schema revision: ${out}" ;;

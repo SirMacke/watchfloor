@@ -85,14 +85,13 @@ async function save() {
 
       <form v-if="account" class="rows" @submit.prevent="save">
         <template v-if="account.mode === 'total'">
-          <div class="fields">
-            <EntryField :label="account.reportingClass === 'liability' ? 'Owed' : 'Balance'" for="v-balance" :invalid="invalid === 'balance'">
-              <input id="v-balance" v-model="balance" class="amount" inputmode="decimal" required autocomplete="off" placeholder="0">
-              <select v-model="currency" aria-label="Currency" class="short">
-                <option v-for="c in [...new Set([...account.pockets.map(p => p.currency), context.baseCurrency])]" :key="c" :value="c">{{ c }}</option>
-              </select>
-            </EntryField>
-          </div>
+          <label class="label" for="v-balance">{{ account.reportingClass === 'liability' ? 'Owed' : 'Balance' }}</label>
+          <p class="figure" :class="{ invalid: invalid === 'balance' }">
+            <input id="v-balance" v-model="balance" class="figure-input" inputmode="decimal" required autocomplete="off" placeholder="0">
+            <select v-model="currency" aria-label="Currency" class="figure-unit short">
+              <option v-for="c in [...new Set([...account.pockets.map(p => p.currency), context.baseCurrency])]" :key="c" :value="c">{{ c }}</option>
+            </select>
+          </p>
         </template>
         <template v-else>
           <div class="entry-line"><h2>Pockets</h2><button type="button" class="add" @click="pockets.push({ currency: '', amount: '' })">Add</button></div>
@@ -118,7 +117,7 @@ async function save() {
           <button type="submit" class="primary" :disabled="busy">Save</button>
         </div>
       </form>
-      <p v-else class="micro">No open accounts · <NuxtLink to="/entry/accounts?new" class="quiet-link">New</NuxtLink></p>
+      <EmptyState v-else title="No accounts" :actions="[{ label: 'Add account', to: '/entry/accounts?new' }]" />
     </section>
   </main>
 </template>

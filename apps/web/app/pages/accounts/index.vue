@@ -22,13 +22,15 @@ const trendLabel = (row: AccountRow) => '12-month value · ' + accounts.value.hi
   <main class="frame detail accounts">
     <div class="detail-head accounts-head">
       <h1>Accounts</h1>
-      <NuxtLink to="/entry/accounts?new" class="quiet-link">New</NuxtLink>
       <dl class="accounts-total">
         <dt class="label">Assets</dt>
         <dd class="number"><span>{{ fmt(accounts.total) }}</span><span class="unit">SEK</span></dd>
       </dl>
     </div>
-    <div class="tile account-register">
+    <section v-if="!accounts.groups.length" class="tile empty-tile" aria-label="Accounts">
+      <EmptyState :actions="[{ label: 'Add account', to: '/entry/accounts?new' }, { label: 'Import', to: '/entry/import' }]" />
+    </section>
+    <div v-else class="tile account-register">
       <div class="account-grid register-labels" aria-hidden="true">
         <span>Account</span><span>Institution</span><span>SEK</span><span>Share</span><span>12M</span><span>Freshness</span>
         <span class="register-mobile">SEK · Share</span>

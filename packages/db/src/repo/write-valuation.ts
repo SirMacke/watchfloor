@@ -1,10 +1,12 @@
 // Bridges the database and the valuation engine (@watchfloor/domain) for month closes:
 // loads the engine's ValuationData from the tables, and stores/reads engine close revisions.
 import type * as domain from '@watchfloor/domain'
+import Decimal from 'decimal.js'
 import { isNotNull } from 'drizzle-orm'
 import type { Database } from '../client'
 import {
-  account, accountValuationMode, closeRevision, entity, fxRate, instrument, movement, observation, ownershipInterest, pocket, price, type Json,
+  account, accountValuationMode, asset, assetEvent, closeRevision, companyStatementLine, entity, fxRate, importFile, instrument, movement,
+  observation, ownershipInterest, pocket, price, shareholderContribution, type Json,
 } from '../schema'
 import { insertCloseRevision } from './closes'
 
@@ -31,27 +33,179 @@ export function isoInstant(value: string | Date) {
   return date.toISOString()
 }
 
+type AssetRow = typeof asset.$inferSelect
+type AssetEventRow = typeof assetEvent.$inferSelect
+type StatementLineRow = typeof companyStatementLine.$inferSelect
+type ContributionRow = typeof shareholderContribution.$inferSelect
+
+const dec = (value: string | number) => new Decimal(value)
+const lastDay = (month: string) => {
+  const [y, m] = month.split('-').map(Number) as [number, number]
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
+}
+
+/** `asset.depreciation_rule` JSON → engine rule. `comps` and `manual` items are carried at cost until a mark. */
+export function depreciationOf(rule: unknown): domain.Depreciation | undefined {
+  const r = (rule ?? {}) as Record<string, unknown>
+  const floor = r.floorPerUnit !== undefined ? { floorPerUnit: String(r.floorPerUnit) } : {}
+  const months = Number(r.months ?? r.usefulLifeMonths)
+  if (r.method === 'straight_line' && Number.isInteger(months) && months > 0) return { method: 'straightLine', usefulLifeMonths: months, ...floor }
+  const rate = r.annualRate ?? r.rate
+  if (r.method === 'declining_balance' && rate !== undefined) return { method: 'decliningBalance', annualRate: String(rate), ...floor }
+  return undefined
+}
+
 /**
- * Everything the engine needs to value any month, from the database. Mapped: accounts (class, liquidity tier,
- * effective-dated modes, opened/closed lifecycle, freshness, maturity), entities, ownership interests on entities,
- * pockets, instruments, observations, prices, FX rates and transfer legs (for funds in transit).
- * Not mapped yet: the asset register, company statements and guarantees; physical and company accounts are
- * valued from their observations.
+ * Register rows → engine assets and events. Asset events hold whole-lot amounts (README, Conventions); the engine takes
+ * unit values, so a valuation is divided by the quantity held on its date and a comps price is multiplied by the rule's
+ * `unitsPerRig` (components per register unit, default 1). A payout settles the latest earlier claim, in full.
+ * The register has no recorded-at column, so events count as recorded at the start of their effective day (UTC).
+ */
+export function registerInputs(accounts: readonly { id: string, holderEntityId: string }[], assets: readonly AssetRow[],
+  events: readonly AssetEventRow[]): { assets: domain.Asset[], assetEvents: domain.AssetEvent[] } {
+  const holder = new Map(accounts.map(a => [a.id, a.holderEntityId]))
+  const out: domain.Asset[] = []
+  const mapped: domain.AssetEvent[] = []
+  for (const row of [...assets].sort((a, b) => a.id.localeCompare(b.id))) {
+    const holderId = holder.get(row.accountId)
+    if (!holderId) continue
+    const depreciation = depreciationOf(row.depreciationRule)
+    out.push({ id: row.id, holderId, name: row.name, currency: row.unit, accountId: row.accountId, ...(depreciation ? { depreciation } : {}) })
+    const unitsPerRig = Number(((row.depreciationRule ?? {}) as Record<string, unknown>).unitsPerRig ?? 1)
+    const own = events.filter(e => e.assetId === row.id).sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.id.localeCompare(b.id))
+    let held = dec(0)
+    let claim: string | undefined
+    for (const e of own) {
+      const common = { id: e.id, assetId: e.assetId, effectiveDate: e.effectiveDate, recordedAt: `${e.effectiveDate}T00:00:00Z`,
+        ...(e.evidence ? { sourceRef: e.evidence } : {}) }
+      if (e.kind === 'buy') {
+        const quantity = e.quantity ?? row.quantity
+        held = held.plus(quantity)
+        mapped.push({ ...common, kind: 'buy', quantity, cost: e.amount ?? row.cost })
+      } else if (e.kind === 'valuation' && e.amount !== null && held.gt(0)) {
+        mapped.push({ ...common, kind: 'valuation', unitValue: dec(e.amount).div(held).toFixed() })
+      } else if (e.kind === 'comps' && e.amount !== null) {
+        mapped.push({ ...common, kind: 'comps', unitValues: [dec(e.amount).times(unitsPerRig).toFixed()] })
+      } else if (e.kind === 'sale') {
+        held = held.minus(e.quantity ?? held)
+        mapped.push({ ...common, kind: 'disposal', ...(e.quantity ? { quantity: e.quantity } : {}), netProceeds: e.amount ?? '0',
+          ...(e.movementId ? { movementId: e.movementId } : {}) })
+      } else if (e.kind === 'write_off') {
+        held = held.minus(e.quantity ?? held)
+        mapped.push({ ...common, kind: 'writeOff', ...(e.quantity ? { quantity: e.quantity } : {}) })
+      } else if (e.kind === 'insurance_claim' && e.amount !== null) {
+        claim = e.id
+        mapped.push({ ...common, kind: 'insuranceClaim', amount: e.amount })
+      } else if (e.kind === 'insurance_payout' && e.amount !== null && claim) {
+        mapped.push({ ...common, kind: 'settlement', claimId: claim, amount: e.amount, final: true, ...(e.movementId ? { movementId: e.movementId } : {}) })
+      }
+    }
+  }
+  return { assets: out, assetEvents: mapped }
+}
+
+const BAS_SECTION: Record<string, domain.BasSection> = {
+  fixedAssets: 'fixedAssets', inventoryReceivables: 'currentAssets', shortTermInvestments: 'currentAssets', currentAssets: 'currentAssets',
+  cashAndBank: 'cash', cash: 'cash', shareCapital: 'equity', shareholderContributions: 'equity', retainedEarnings: 'equity',
+  currentYearResult: 'equity', equity: 'equity', untaxedReserves: 'untaxedReserves', provisions: 'provisions',
+  longTermLiabilities: 'longTermLiabilities', currentLiabilities: 'currentLiabilities', revenue: 'revenue', materials: 'materials',
+  otherExternal: 'otherExternalCosts', otherExternalCosts: 'otherExternalCosts', personnel: 'personnel', depreciation: 'depreciation',
+  financial: 'financialItems', financialItems: 'financialItems', appropriations: 'appropriations', tax: 'tax',
+}
+const PROFIT_SECTIONS = new Set(['revenue', 'materials', 'otherExternal', 'otherExternalCosts', 'personnel', 'depreciation', 'financial',
+  'financialItems', 'appropriations', 'tax'])
+/** BAS classes 3-8 are the P&L and 1-2 the balance sheet; a line keyed by section (no account number) goes by its section. */
+const isProfitLine = (line: StatementLineRow) => /^\d/.test(line.basAccount) ? /^[3-8]/.test(line.basAccount) : PROFIT_SECTIONS.has(line.section)
+
+/**
+ * Monthly `company_statement_line` rows → engine statements, one per company and month. Book equity (the closing figure)
+ * is the sum of the equity lines. The bridge's opening is the previous statement's closing, the result is the month's
+ * P&L, contributions are the `shareholder_contribution` rows dated in the month, and whatever else moved equity
+ * (dividends, repayments of contributions) is `otherChanges`, so the bridge ties to the books. A statement is effective
+ * on the month's last day and recorded when its import was (else at the start of that day, UTC).
+ */
+export function companyStatementsOf(lines: readonly StatementLineRow[], contributions: readonly ContributionRow[],
+  importedAt: ReadonlyMap<string, string>): domain.CompanyStatement[] {
+  const groups = new Map<string, StatementLineRow[]>()
+  for (const line of lines) {
+    const key = `${line.companyEntityId}|${line.periodMonth.slice(0, 7)}`
+    groups.set(key, [...(groups.get(key) ?? []), line])
+  }
+  const out: domain.CompanyStatement[] = []
+  const previousClosing = new Map<string, Decimal>()
+  for (const key of [...groups.keys()].sort()) {
+    const rows = groups.get(key)!.sort((a, b) => a.basAccount.localeCompare(b.basAccount))
+    const [entityId, month] = key.split('|') as [string, string]
+    const closing = rows.filter(l => !isProfitLine(l) && BAS_SECTION[l.section] === 'equity').reduce((t, l) => t.plus(l.amount), dec(0))
+    const result = rows.filter(isProfitLine).reduce((t, l) => t.plus(l.amount), dec(0))
+    const opening = previousClosing.get(entityId) ?? dec(0)
+    const received = contributions.filter(c => c.companyEntityId === entityId && c.effectiveDate.startsWith(month))
+      .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.id.localeCompare(b.id))
+      .map((c): domain.ShareholderContribution => ({ id: c.id, amount: dec(c.amount).toFixed(), conditional: c.conditional, effectiveDate: c.effectiveDate }))
+    const other = closing.minus(opening).minus(result).minus(received.reduce((t, c) => t.plus(c.amount), dec(0)))
+    previousClosing.set(entityId, closing)
+    const imports = [...new Set(rows.flatMap(l => l.importRef ? [l.importRef] : []))].sort()
+    const recorded = imports.map(id => importedAt.get(id)).filter((at): at is string => Boolean(at)).sort().at(-1)
+    const effectiveDate = lastDay(month)
+    out.push({
+      id: `stmt:${entityId}:${month}`, entityId, month, currency: rows[0]!.unit, effectiveDate,
+      recordedAt: recorded ?? `${effectiveDate}T00:00:00Z`, sourceKind: imports.length ? 'import' : 'statement',
+      fingerprint: `company_statement:${entityId}:${month}`, ...(imports[0] ? { importRunId: imports[0] } : {}),
+      lines: rows.map((l): domain.CompanyStatementLine => ({
+        section: BAS_SECTION[l.section] ?? (isProfitLine(l) ? 'otherExternalCosts' : 'currentAssets'), accountCode: l.basAccount, label: l.label,
+        statement: isProfitLine(l) ? 'profitAndLoss' : 'balanceSheet', amount: dec(l.amount).toFixed(),
+      })),
+      complete: rows.every(l => l.complete), reconciled: rows.every(l => l.reconciled),
+      equity: {
+        opening: opening.toFixed(), result: result.toFixed(), ...(received.length ? { contributions: received } : {}),
+        ...(other.isZero() ? {} : { otherChanges: other.toFixed() }), closing: closing.toFixed(),
+      },
+    })
+  }
+  return out
+}
+
+/**
+ * The owners whose shares count in this instance's totals: the person entities that hold accounts. A co-owner without
+ * accounts of their own (the other half of a jointly owned asset) is outside the household. Undefined when no person
+ * holds an account, which leaves the engine default (every owner counts).
+ */
+export function reportingOwners(data: Pick<domain.ValuationData, 'accounts' | 'entities'>): string[] | undefined {
+  const persons = new Set((data.entities ?? []).filter(e => e.kind === 'person').map(e => e.id))
+  const owners = [...new Set(data.accounts.map(a => a.holderId).filter(id => persons.has(id)))].sort()
+  return owners.length ? owners : undefined
+}
+
+/**
+ * Everything the engine needs to value any month, from the database: accounts (class, liquidity tier, effective-dated
+ * modes, opened/closed lifecycle, freshness, maturity, the company a company account holds), entities, ownership
+ * interests (on entities and on register assets), pockets, instruments, observations, prices, FX rates, transfer legs
+ * (for funds in transit), the physical asset register with its events, and monthly company statements.
+ * A physical account with register items is valued from the register; a company account linked to its company
+ * (`account.company_entity_id`) is valued at book equity × ownership from the latest of its statements and equity
+ * observations. Not mapped yet: guarantees.
  */
 export async function loadValuationData(db: Database): Promise<domain.ValuationData> {
-  const [accounts, modes, entities, interests, pockets, instruments, observations, prices, fxRates, transfers] = await Promise.all([
+  const [accounts, modes, entities, interests, pockets, instruments, observations, prices, fxRates, transfers, assets, assetEvents, lines,
+    contributions, imports] = await Promise.all([
     db.select().from(account).orderBy(account.id),
     db.select().from(accountValuationMode).orderBy(accountValuationMode.accountId, accountValuationMode.effectiveFrom),
     db.select().from(entity).orderBy(entity.id),
-    db.select().from(ownershipInterest).where(isNotNull(ownershipInterest.entityId)).orderBy(ownershipInterest.id),
+    db.select().from(ownershipInterest).orderBy(ownershipInterest.id),
     db.select().from(pocket).orderBy(pocket.id),
     db.select().from(instrument).orderBy(instrument.id),
     db.select().from(observation).orderBy(observation.id),
     db.select().from(price).orderBy(price.id),
     db.select().from(fxRate).orderBy(fxRate.id),
     db.select().from(movement).where(isNotNull(movement.transferGroup)).orderBy(movement.id),
+    db.select().from(asset).orderBy(asset.id),
+    db.select().from(assetEvent).orderBy(assetEvent.id),
+    db.select().from(companyStatementLine).orderBy(companyStatementLine.id),
+    db.select().from(shareholderContribution).orderBy(shareholderContribution.id),
+    db.select({ id: importFile.id, createdAt: importFile.createdAt }).from(importFile).orderBy(importFile.id),
   ])
   const symbol = new Map(instruments.map(i => [i.id, i.symbol]))
+  const register = registerInputs(accounts, assets, assetEvents)
   return {
     accounts: accounts.map((a): domain.Account => ({
       id: a.id, holderId: a.holderEntityId, type: CLASS[a.reportingClass]!, name: a.name, institutionId: a.institutionId,
@@ -60,13 +214,14 @@ export async function loadValuationData(db: Database): Promise<domain.ValuationD
       lifecycle: [{ effectiveDate: a.openedOn, kind: 'opened' as const },
         ...(a.closedOn ? [{ effectiveDate: a.closedOn, kind: 'closed' as const }] : [])],
       ...(a.maturityDate ? { maturityDate: a.maturityDate } : {}),
+      ...(a.companyEntityId ? { companyEntityId: a.companyEntityId } : {}),
     })),
     entities: entities.map((e): domain.Entity => e.kind === 'person'
       ? { id: e.id, name: e.name, kind: 'person', personId: e.personId! }
       : { id: e.id, name: e.name, kind: 'company' }),
-    ownershipInterests: interests.map((o): domain.OwnershipInterest => ({
-      id: o.id, ownerId: o.holderEntityId, target: { kind: 'entity', id: o.entityId! }, share: o.share, effectiveFrom: o.effectiveFrom,
-      ...(o.effectiveTo ? { effectiveTo: o.effectiveTo } : {}),
+    ownershipInterests: interests.filter(o => o.entityId || o.assetId).map((o): domain.OwnershipInterest => ({
+      id: o.id, ownerId: o.holderEntityId, target: o.entityId ? { kind: 'entity', id: o.entityId } : { kind: 'asset', id: o.assetId! },
+      share: o.share, effectiveFrom: o.effectiveFrom, ...(o.effectiveTo ? { effectiveTo: o.effectiveTo } : {}),
     })),
     pockets: pockets.map(p => ({ id: p.id, accountId: p.accountId, currency: p.currency })),
     instruments: instruments.map((i): domain.Instrument => ({
@@ -94,6 +249,9 @@ export async function loadValuationData(db: Database): Promise<domain.ValuationD
       toCurrency: f.quote, rate: f.rate, provider: f.provider })),
     movements: transfers.map((m): domain.Movement => ({ id: m.id, accountId: m.accountId, effectiveDate: m.effectiveDate, amount: m.amount,
       currency: m.unit, flowType: FLOW[m.flowType]!, transferGroup: m.transferGroup!, fingerprint: m.sourceFingerprint })),
+    assets: register.assets,
+    assetEvents: register.assetEvents,
+    companyStatements: companyStatementsOf(lines, contributions, new Map(imports.map(i => [i.id, isoInstant(i.createdAt)]))),
   }
 }
 

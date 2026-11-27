@@ -1,5 +1,6 @@
 // pnpm --filter @watchfloor/db seed:demo [--reset]
-// Migrates the configured database (DATABASE_URL, else PGlite in WATCHFLOOR_PGLITE_DIR or <repo>/.pglite)
+// Migrates the configured database (DATABASE_URL or the PG* variables, else PGlite in WATCHFLOOR_PGLITE_DIR or
+// <repo>/.pglite)
 // and loads the synthetic demo dataset. Re-running is a no-op; --reset drops all tables first.
 import { createClient } from '../client'
 import { demoClassTotals, resetDatabase, seedDemo } from './index'

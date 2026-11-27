@@ -1,42 +1,32 @@
-import { createHash } from 'node:crypto'
 import {
   accountModeAt, accountPockets, commitImport, createEntity, ensurePocket, existingFingerprints, findCompanyByName, findImportFile, getAccount,
-  getEntity,
+  getEntity, getImportFile, listImportFiles, setImportArchive,
   statementLinesFor, type Database, type ImportCommit,
 } from '@watchfloor/db'
 import {
-  decodeImport, IMPORT_LIMITS, ImportParseError, parseCsv, parseSie4, type CsvColumns, type CsvConfig, type Sie4Result,
+  decodeImport, IMPORT_LIMITS, ImportParseError, parseCsv, parseSie4, type CsvColumns, type CsvConfig, type NamedFile, type Sie4Result,
 } from '@watchfloor/importers'
 import { contentHash } from '@watchfloor/domain'
+import type { ArchiveListResponse, NamedImportPreview, NamedImportResult, NamedOptions, ReparseResponse } from '../../shared/types/imports'
 import type {
   CsvOptions, ImportCommitRequest, ImportPreview, ImportRequest, ImportResult, InspectResponse, SieOptions,
 } from '../../shared/types/write'
 import { audit, closePolicy, type WriteContext, type WriteHandler } from './context'
 import { notFound, WriteError } from './errors'
+import { archiveConfig, archivedFiles, loadArchive, sha256, storeArchive, type ArchivePayload } from './imports-archive'
+import { fileBytes, parseError } from './imports-files'
+import { applyLinks, namedArchivePayload, namedOptions, namedRequest, prepareNamed } from './imports-named'
 import * as v from './validate'
 
 /**
  * Import pipeline (plan §6): upload → parse offline → preview → approve → commit idempotently.
  * The server keeps no state between steps: preview and commit both re-parse the uploaded bytes, and the commit
  * must carry the preview's token, which binds the approval to the same file and options.
- * Raw files are not stored yet (encrypted archiving is a later step); only the checksum is recorded.
+ * Every commit archives the raw file(s) encrypted (`imports-archive.ts`); `archiveId` in place of the file
+ * re-parses an archived import. Named formats (Avanza, SaveLend, Wise, PayPal, eToro) live in `imports-named.ts`.
  */
 const SOURCE_SCOPE = { csv: 'csv', sie4: 'sie4' } as const
 const PARSER_ID = { csv: 'generic-csv', sie4: 'sie4' } as const
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
-
-function fileBytes(body: Record<string, unknown>, limit: number) {
-  v.text(body, 'fileName', { max: 255 })
-  const content = typeof body.content === 'string' ? body.content.replace(/\s+/g, '') : ''
-  if (!content || !BASE64.test(content)) throw new WriteError(400, 'invalid_file', 'Expected the file as base64', 'content')
-  if (content.length > Math.ceil(limit / 3) * 4) throw new WriteError(413, 'too_large', `Files are limited to ${limit / 1024 / 1024} MiB`, 'content')
-  return new Uint8Array(Buffer.from(content, 'base64'))
-}
-const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-const parseError = (error: unknown): never => {
-  if (error instanceof ImportParseError) throw new WriteError(422, 'parse', error.message, 'content')
-  throw error
-}
 
 // ─── Inspect (CSV column mapping) ────────────────────────────────────────────
 
@@ -274,18 +264,49 @@ async function prepareSie(db: Database, bytes: Uint8Array, checksum: string, opt
   }
 }
 
-async function prepare(ctx: WriteContext, allowed: readonly string[]) {
-  const body = v.object(ctx.body, allowed)
-  const parser = v.oneOf(body, 'parser', ['csv', 'sie4'] as const)
-  const bytes = fileBytes(body, parser === 'csv' ? IMPORT_LIMITS.bytes : IMPORT_LIMITS.sieBytes)
+async function prepareFrom(db: Database, parser: 'csv' | 'sie4', bytes: Uint8Array, rawOptions: unknown) {
   const checksum = sha256(bytes)
-  const options = parser === 'csv' ? csvOptions(body.csv) : sieOptions(body.sie)
-  if ((parser === 'csv' ? body.sie : body.csv) !== undefined) throw new WriteError(400, 'unknown_field', 'Options for another parser', parser === 'csv' ? 'sie' : 'csv')
+  const options = parser === 'csv' ? csvOptions(rawOptions) : sieOptions(rawOptions)
   const token = contentHash({ parser, checksum, options: JSON.parse(JSON.stringify(options)) }).slice(0, 32)
   const prepared = parser === 'csv'
-    ? await prepareCsv(ctx.db, bytes, checksum, options as CsvOptions)
-    : await prepareSie(ctx.db, bytes, checksum, options as SieOptions)
-  return { body, token, prepared }
+    ? await prepareCsv(db, bytes, checksum, options as CsvOptions)
+    : await prepareSie(db, bytes, checksum, options as SieOptions)
+  return { token, checksum, options, prepared }
+}
+
+/** The archived payload of an import, checked against its `import_file` row. */
+async function archivedPayload(db: Database, importId: string) {
+  const file = await getImportFile(db, importId)
+  if (!file) throw notFound('Import', 'archiveId')
+  if (!file.archivedPath) throw new WriteError(404, 'not_archived', 'This import has no archived file', 'archiveId')
+  return { file, payload: loadArchive(file.archivedPath, file.checksum) }
+}
+const payloadFiles = (payload: ArchivePayload): NamedFile[] =>
+  payload.files.map(f => ({ fileName: f.fileName, bytes: new Uint8Array(Buffer.from(f.content, 'base64')) }))
+
+async function prepare(ctx: WriteContext, allowed: readonly string[]) {
+  const body = v.object(ctx.body, [...allowed, 'archiveId'])
+  const parser = v.oneOf(body, 'parser', ['csv', 'sie4'] as const)
+  if ((parser === 'csv' ? body.sie : body.csv) !== undefined) throw new WriteError(400, 'unknown_field', 'Options for another parser', parser === 'csv' ? 'sie' : 'csv')
+  let file: NamedFile
+  if (body.archiveId !== undefined) {
+    const { payload } = await archivedPayload(ctx.db, v.id(body, 'archiveId'))
+    if (payload.parser !== parser || payload.files.length !== 1) throw new WriteError(409, 'changed', 'The archived import used another format', 'parser')
+    file = payloadFiles(payload)[0]!
+  } else {
+    file = { fileName: v.text(body, 'fileName', { max: 255 }), bytes: fileBytes(body, parser === 'csv' ? IMPORT_LIMITS.bytes : IMPORT_LIMITS.sieBytes) }
+  }
+  const { token, checksum, options, prepared } = await prepareFrom(ctx.db, parser, file.bytes, parser === 'csv' ? body.csv : body.sie)
+  return { body, token, prepared, parser, checksum, options, file }
+}
+
+/** Stores the raw file(s) encrypted and records the path on the import, unless an earlier commit already did. */
+async function archiveImport(db: Database, importId: string, checksum: string, payload: ArchivePayload, config: ReturnType<typeof archiveConfig>) {
+  const file = await getImportFile(db, importId)
+  if (file?.archivedPath) return false
+  const stored = storeArchive(checksum, payload, config)
+  await setImportArchive(db, importId, stored.path, stored.keyVersion)
+  return true
 }
 
 /** POST /api/imports/preview — parse and compare with stored data. Writes nothing. */
@@ -296,9 +317,86 @@ export const previewHandler: WriteHandler<ImportPreview> = async (ctx) => {
 
 /** POST /api/imports — commit an approved preview. Committing the same file again inserts nothing. */
 export const commitHandler: WriteHandler<ImportResult> = async (ctx) => {
-  const { body, token, prepared } = await prepare(ctx, ['fileName', 'content', 'parser', 'csv', 'sie', 'token'] satisfies (keyof ImportCommitRequest)[])
+  const { body, token, prepared, parser, checksum, options, file } =
+    await prepare(ctx, ['fileName', 'content', 'parser', 'csv', 'sie', 'token'] satisfies (keyof ImportCommitRequest)[])
   if (v.text(body, 'token', { max: 64 }) !== token) throw new WriteError(409, 'changed', 'The file or options changed since the preview', 'token')
-  const result = await commitImport(ctx.db, await prepared.build())
+  // Refuse before writing anything when the archive cannot be written (no master key in production).
+  const config = archiveConfig()
+  const commit = await prepared.build()
+  const result = await commitImport(ctx.db, commit)
+  await archiveImport(ctx.db, result.importId, checksum, { format: 'watchfloor-archive-1', parser, parserId: commit.parser,
+    parserVersion: commit.parserVersion, options, files: archivedFiles([file]) }, config)
   await audit(ctx, result.reused ? 'import.recommitted' : 'import.committed', result.importId)
   return { importId: result.importId, inserted: result.inserted, updated: result.updated, duplicates: result.duplicates }
+}
+
+// ─── Named formats ───────────────────────────────────────────────────────────
+
+async function prepareNamedRequest(ctx: WriteContext, allowed: string[]) {
+  const body = v.object(ctx.body, allowed)
+  const { options, files } = namedRequest(body)
+  let list: NamedFile[] | null = files
+  if (!list) {
+    const { payload } = await archivedPayload(ctx.db, v.id(body, 'archiveId'))
+    if (payload.parser !== 'named' || (payload.options as NamedOptions | undefined)?.format !== options.format) {
+      throw new WriteError(409, 'changed', 'The archived import used another format', 'named')
+    }
+    list = payloadFiles(payload)
+  }
+  return { body, options, prepared: await prepareNamed(ctx, list, options) }
+}
+
+/** POST /api/imports/named/preview — parse, map and compare with stored data. Writes nothing. */
+export const namedPreviewHandler: WriteHandler<NamedImportPreview> = async (ctx) => {
+  const { prepared } = await prepareNamedRequest(ctx, ['files', 'archiveId', 'named'])
+  return { token: prepared.token, ...prepared.preview }
+}
+
+/** POST /api/imports/named — commit an approved named preview: rows, reconstructed values, transfer links, archive. */
+export const namedCommitHandler: WriteHandler<NamedImportResult> = async (ctx) => {
+  const { body, options, prepared } = await prepareNamedRequest(ctx, ['files', 'archiveId', 'named', 'token'])
+  if (v.text(body, 'token', { max: 64 }) !== prepared.token) throw new WriteError(409, 'changed', 'The files or mapping changed since the preview', 'token')
+  const config = archiveConfig()
+  const built = await prepared.build()
+  const result = await commitImport(ctx.db, built.commit)
+  const rebuilt = built.reconstructed.length
+    ? await commitImport(ctx.db, { ...built.commit, movements: [], observations: built.reconstructed })
+    : null
+  const linked = await applyLinks(ctx.db, built.links)
+  await archiveImport(ctx.db, result.importId, prepared.checksum, namedArchivePayload(prepared, options, built.commit.parserVersion), config)
+  await audit(ctx, result.reused ? 'import.recommitted' : 'import.committed', result.importId)
+  // Legs grouped at insert count only when they were new; legs linked to stored movements are counted by applyLinks.
+  const grouped = result.inserted.movements ? built.commit.movements?.filter(m => m.transferGroup).length ?? 0 : 0
+  return {
+    importId: result.importId, inserted: result.inserted, updated: result.updated,
+    duplicates: result.duplicates + (rebuilt?.duplicates ?? 0),
+    linked: grouped + linked, reconstructed: rebuilt?.inserted.observations ?? 0, archived: true,
+  }
+}
+
+// ─── Archive ─────────────────────────────────────────────────────────────────
+
+/** GET /api/imports/archive — committed imports, newest first, with their archive state. */
+export const archiveListHandler: WriteHandler<ArchiveListResponse> = async (ctx) => ({
+  imports: (await listImportFiles(ctx.db, 50)).map(f => ({ id: f.id, parser: f.parser, parserVersion: f.parserVersion,
+    createdAt: new Date(f.createdAt).toISOString(), archived: !!f.archivedPath, keyVersion: f.keyVersion })),
+})
+
+/**
+ * POST /api/imports/archive/reparse — decrypt an archived import and run its parser again with the stored
+ * options. Returns those options and a fresh preview; committing it with `archiveId` is the usual commit.
+ */
+export const reparseHandler: WriteHandler<ReparseResponse> = async (ctx) => {
+  const body = v.object(ctx.body, ['importId'])
+  const importId = v.id(body, 'importId')
+  const { payload } = await archivedPayload(ctx.db, importId)
+  const fileNames = payload.files.map(f => f.fileName)
+  if (payload.parser === 'named') {
+    const options = namedOptions(payload.options)
+    const prepared = await prepareNamed(ctx, payloadFiles(payload), options)
+    return { importId, parser: 'named', fileNames, options, preview: { token: prepared.token, ...prepared.preview } }
+  }
+  const parser = payload.parser === 'sie4' ? 'sie4' : 'csv'
+  const { token, options, prepared } = await prepareFrom(ctx.db, parser, payloadFiles(payload)[0]!.bytes, payload.options)
+  return { importId, parser, fileNames, options, preview: { token, ...prepared.preview } }
 }

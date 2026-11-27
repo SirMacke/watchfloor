@@ -298,8 +298,8 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   border-inline-start: 1px solid var(--edge);
 }
 .metric-copy { display: grid; gap: 6px; }
-/* Owner fix (D-0022): key figures stay near 44% of the hero number at every width. */
-.metric .number { font-size: clamp(30px, 3.1vw, 56px); }
+/* Owner fix (D-0022): key figures are clearly secondary, about a third of the hero number at every width. */
+.metric .number { font-size: clamp(26px, 2.5vw, 45px); }
 .metric .unit { font-size: .3em; }
 .metric-note { color: var(--quiet); font: 13px var(--mono); }
 .status-strip {
@@ -511,8 +511,88 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .page-state { display: grid; place-items: center; min-height: 50svh; color: var(--muted); text-align: center; }
 .page-state h1 { color: var(--ink); font-size: 29px; letter-spacing: -.04em; margin-bottom: 6px; }
 .page-state a { text-decoration: underline; text-underline-offset: 3px; }
+.page-state .pill { margin-top: 16px; padding-inline: 17px; text-decoration: none; }
 .basis-value { white-space: pre-line; }
 @media (max-width: 520px) {
   .metric .number { font-size: 24px; }
   .metric .unit { font-size: .42em; }
+}
+
+/* The hero figure shrinks to fit its tile when the number is long (`--chars` set by the page). */
+.wealth-head { container-type: inline-size; }
+.hero-number { --hero: clamp(76px, 7vw, 128px); font-size: min(var(--hero), calc(92cqi / var(--chars, 11) / .53)); }
+@media (max-width: 960px) { .hero-number { --hero: clamp(60px, 11vw, 97px); } }
+@media (max-width: 520px) { .hero-number { --hero: clamp(43px, 13.65vw, 66px); } }
+
+/* "+" in the top bar: the entry screens, without a sixth destination. */
+.quick { position: relative; display: flex; }
+.quick-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.quick-button svg, .pill svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; flex: none; }
+.quick-button:hover, .quick-button[aria-expanded="true"] { color: var(--ink); border-color: var(--axis); }
+.quick-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 136px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--raised);
+  border: 1px solid #505050;
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px #000a;
+}
+.quick-menu a { display: block; padding: 7px 12px; border-radius: 7px; color: var(--muted); font-size: 14px; }
+.quick-menu a:hover, .quick-menu a:focus-visible { color: var(--ink); background: #262626; }
+.quick-menu a:focus-visible { outline-offset: -2px; }
+
+/* Actions that start something: one filled, the rest quiet. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 17px 9px 13px;
+  border: 1px solid var(--axis);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.pill:hover { border-color: var(--muted); }
+.pill-main { border-color: var(--ink); background: var(--ink); color: #0b0b0b; font-weight: 650; }
+.pill-main:hover { border-color: #fff; background: #fff; }
+
+/* Empty pages: the outline of the chart to come, and the first step. */
+.empty-state { position: relative; flex: 1; display: grid; place-items: center; min-width: 0; min-height: 250px; }
+.empty-ghost { position: absolute; inset: 0; width: 100%; height: 100%; mask-image: linear-gradient(to right, #0002, #000 85%); }
+.empty-ghost rect { fill: #161616; stroke: #2e2e2e; vector-effect: non-scaling-stroke; }
+.empty-copy {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  padding: 18px 22px;
+  background: var(--panel-solid);
+  border-radius: calc(var(--radius) + 22px);
+}
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.empty-tile { display: flex; padding: var(--pad); min-height: clamp(300px, 56vh, 560px); }
+.overview-empty .board { grid-template-rows: minmax(0, 1fr); }
+.overview-empty .hero-number { color: var(--quiet); }
+.overview-empty .empty-state { margin-top: 15px; border-top: 1px solid var(--edge); }
+@media (max-width: 960px) {
+  .overview-empty .empty-state { min-height: clamp(280px, 60vw, 420px); }
 }

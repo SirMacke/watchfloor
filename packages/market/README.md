@@ -60,6 +60,11 @@ in order, currency by currency, and keeps the first one that returns rows. Each
 quote records its provider. `coverage` lists the provider used, or the error
 from each provider, per currency.
 
+`createFxProviders({ fetch, sleep, now, riksbankApiKey, order })` builds the chain
+(default Riksbank, Frankfurter, ECB) sharing one injected fetch and clock.
+`isFiatCurrency(code)` checks a code against the runtime's ISO 4217 list, so crypto tickers
+and instrument symbols are not sent to FX providers.
+
 ## Kraken OHLC archives (`parseKrakenOhlcCsv`)
 
 Kraken's REST OHLC endpoint returns only the last 720 candles. The
@@ -88,8 +93,8 @@ and interval, named like `XBTEUR_1440.csv`, with columns
 
 ## Known gaps
 
-- There is no persistence or caching across runs. The caller stores quotes in
-  the `fx_rate` and `price` tables.
+- There is no persistence or caching here. The web app's jobs (`apps/web/server/jobs`)
+  store quotes in the `fx_rate` and `price` tables.
 - Riksbank weekend and holiday gaps are filled only by the on-or-before rule.
 - No crypto price API client is included; Kraken archives cover the history.
   CoinGecko and CryptoCompare are listed in `research/2026-11-26-data-sources.md`.

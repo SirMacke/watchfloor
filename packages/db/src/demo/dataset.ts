@@ -68,7 +68,9 @@ export const LATEST_DATE = '2026-11-26'
 interface AccountSpec {
   id: string, key: string, cls: ClassKey | 'liability', name: string, type: string, holder: string, institution: string,
   connection?: string, tier: string, freshness: number, opened: string, mode: 'total' | 'components', unit: string,
-  sourceKind: Insert<typeof s.observation>['sourceKind'], maturity?: string
+  sourceKind: Insert<typeof s.observation>['sourceKind'], maturity?: string,
+  /** Company entity whose shares the account holds (`company` accounts only). */
+  company?: string
 }
 const ACCOUNTS: AccountSpec[] = [
   { id: 'acc_spending', key: 'spending', cls: 'cash', name: 'Demo Bank · Spending', type: 'current', holder: 'ent_person', institution: 'inst_bank', connection: 'conn_bank', tier: 'immediate', freshness: 45, opened: '2016-08-01', mode: 'total', unit: SEK, sourceKind: 'psd2' },
@@ -77,8 +79,8 @@ const ACCOUNTS: AccountSpec[] = [
   { id: 'acc_isk', key: 'isk', cls: 'broker', name: 'Demo Broker · ISK', type: 'isk', holder: 'ent_person', institution: 'inst_broker', connection: 'conn_broker', tier: 'days', freshness: 7, opened: '2017-05-01', mode: 'total', unit: SEK, sourceKind: 'api' },
   { id: 'acc_kf', key: 'kf', cls: 'broker', name: 'Demo Broker · KF', type: 'endowment_insurance', holder: 'ent_person', institution: 'inst_broker', connection: 'conn_broker', tier: 'days', freshness: 7, opened: '2019-01-01', mode: 'total', unit: SEK, sourceKind: 'api' },
   { id: 'acc_social', key: 'social', cls: 'broker', name: 'Social trading · USD portfolio', type: 'brokerage', holder: 'ent_person', institution: 'inst_social', tier: 'days', freshness: 7, opened: '2020-09-01', mode: 'total', unit: 'USD', sourceKind: 'import' },
-  { id: 'acc_holding', key: 'holding', cls: 'company', name: 'Exempel Holding AB', type: 'company_equity', holder: 'ent_person', institution: 'inst_books', tier: 'illiquid', freshness: 62, opened: '2021-03-01', mode: 'total', unit: SEK, sourceKind: 'import' },
-  { id: 'acc_konsult', key: 'konsult', cls: 'company', name: 'Demo Konsult AB', type: 'company_equity', holder: 'ent_person', institution: 'inst_books', tier: 'illiquid', freshness: 62, opened: '2024-09-02', mode: 'total', unit: SEK, sourceKind: 'import' },
+  { id: 'acc_holding', key: 'holding', cls: 'company', name: 'Exempel Holding AB', type: 'company_equity', holder: 'ent_person', institution: 'inst_books', tier: 'illiquid', freshness: 62, opened: '2021-03-01', mode: 'total', unit: SEK, sourceKind: 'import', company: 'ent_holding' },
+  { id: 'acc_konsult', key: 'konsult', cls: 'company', name: 'Demo Konsult AB', type: 'company_equity', holder: 'ent_person', institution: 'inst_books', tier: 'illiquid', freshness: 62, opened: '2024-09-02', mode: 'total', unit: SEK, sourceKind: 'import', company: 'ent_konsult' },
   { id: 'acc_p2p', key: 'p2p', cls: 'p2p', name: 'Demo P2P · Loan book', type: 'p2p_loan_book', holder: 'ent_person', institution: 'inst_p2p', tier: 'months', freshness: 45, opened: '2020-02-01', mode: 'total', unit: SEK, sourceKind: 'statement' },
   { id: 'acc_rigs', key: 'rigs', cls: 'physical', name: 'Mining rigs (3)', type: 'physical_register', holder: 'ent_person', institution: 'inst_register', tier: 'months', freshness: 30, opened: '2023-08-18', mode: 'total', unit: SEK, sourceKind: 'derived' },
   { id: 'acc_camera', key: 'camera', cls: 'physical', name: 'Camera & audio kit', type: 'physical_register', holder: 'ent_person', institution: 'inst_register', tier: 'months', freshness: 30, opened: '2021-05-21', mode: 'total', unit: SEK, sourceKind: 'derived' },
@@ -143,7 +145,8 @@ export function buildDemoDataset(): DemoDataset {
   )
   for (const a of ACCOUNTS) {
     d.account.push({ id: a.id, name: a.name, type: a.type, holderEntityId: a.holder, institutionId: a.institution, connectionId: a.connection ?? null,
-      reportingClass: a.cls, liquidityTier: a.tier, freshnessDays: a.freshness, openedOn: a.opened, maturityDate: a.maturity ?? null })
+      reportingClass: a.cls, liquidityTier: a.tier, freshnessDays: a.freshness, openedOn: a.opened, maturityDate: a.maturity ?? null,
+      companyEntityId: a.company ?? null })
     d.accountValuationMode.push({ id: `mode_${a.key}`, accountId: a.id, mode: a.mode, effectiveFrom: a.opened })
   }
   for (const currency of ['SEK', 'EUR', 'USD']) d.pocket.push({ id: `pocket_fx_${currency.toLowerCase()}`, accountId: 'acc_fx_buffer', currency })

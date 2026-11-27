@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import type { NamedImportPreview, NamedImportResult, NamedInspectResponse, ReparseResponse } from '#shared/types/imports'
 import type { CsvMapping, EntryContext, ImportParser, ImportPreview, ImportResult, InspectResponse } from '#shared/types/write'
 
 useHead({ title: 'Import · Entry' })
-const { data } = await useFetch<EntryContext>('/api/entry/context', { key: 'entry-context' })
+const { data, refresh } = await useFetch<EntryContext>('/api/entry/context', { key: 'entry-context' })
 if (!data.value) throw createError({ statusCode: 503, statusMessage: 'Entry data unavailable', fatal: true })
 const context = computed(() => data.value!)
 
@@ -17,6 +18,19 @@ const parser = ref<ImportParser>('csv')
 const inspected = ref<InspectResponse | null>(null)
 const preview = ref<ImportPreview | null>(null)
 const result = ref<ImportResult | null>(null)
+
+// Named formats (Avanza, SaveLend, Wise, PayPal, eToro): files are sniffed first; a match skips the column mapper.
+const mode = ref<'generic' | 'named'>('generic')
+const files = ref<{ fileName: string; content: string }[]>([])
+const inspectedNamed = ref<NamedInspectResponse | null>(null)
+const named = reactive({ format: '', mapping: {} as Record<string, string>, linkTransfers: true, reconstruct: true })
+const anchors = ref<Record<string, { date: string; amount: string }>>({})
+const namedPreview = ref<NamedImportPreview | null>(null)
+const namedResult = ref<NamedImportResult | null>(null)
+/** Set when re-parsing an archived import: requests carry `archiveId` instead of the file. */
+const archived = ref<{ id: string; parser: 'csv' | 'sie4' | 'named'; options: unknown } | null>(null)
+const dialog = ref<{ open: () => void } | null>(null)
+const pendingKey = ref<string | null>(null)
 
 const accounts = computed(() => context.value.accounts.filter(a => !a.closedOn))
 const csv = reactive({ accountId: '', encoding: 'utf-8', dateFormat: '', numberFormat: 'auto', rowOrder: 'oldest-first',
@@ -39,14 +53,34 @@ function guess(columns: string[], ...names: string[]) {
   return columns.find(c => names.some(n => n.length > 4 && c.toLowerCase().includes(n))) ?? ''
 }
 
-async function pick(file: File | undefined) {
+async function pick(list: FileList | File[] | null | undefined) {
+  const chosen = [...(list ?? [])]
+  const file = chosen[0]
   if (!file) return
   error.value = null
   busy.value = true
-  fileName.value = file.name
+  archived.value = null
+  mode.value = 'generic'
+  fileName.value = chosen.length > 1 ? `${chosen.length} files` : file.name
   content.value = await fileToBase64(file)
   parser.value = /\.(se|si|sie)$/i.test(file.name) ? 'sie4' : 'csv'
   inspected.value = null
+  if (parser.value === 'csv') {
+    files.value = await Promise.all(chosen.map(async f => ({ fileName: f.name, content: await fileToBase64(f) })))
+    const sniff = await send<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files: files.value })
+    if (!sniff.ok) { error.value = sniff.error.message; busy.value = false; return }
+    if (sniff.data.format) {
+      inspectedNamed.value = sniff.data
+      mode.value = 'named'
+      Object.assign(named, { format: sniff.data.format, linkTransfers: true, reconstruct: true,
+        mapping: Object.fromEntries(sniff.data.sources.map(s => [s.key, s.rememberedAccountId ?? s.suggestedAccountId ?? ''])) })
+      anchors.value = {}
+      busy.value = false
+      step.value = 1
+      return
+    }
+    if (chosen.length > 1) { error.value = 'Choose one CSV file, or several files of one named format'; busy.value = false; return }
+  }
   if (parser.value === 'csv') {
     const r = await send<InspectResponse>('POST', '/api/imports/inspect', { fileName: file.name, content: content.value })
     if (!r.ok) { error.value = r.error.message; busy.value = false; return }
@@ -65,10 +99,72 @@ async function pick(file: File | undefined) {
 }
 function onDrop(event: DragEvent) {
   over.value = false
-  pick(event.dataTransfer?.files[0])
+  pick(event.dataTransfer?.files)
+}
+
+const namedRequest = computed(() => {
+  const options = {
+    format: named.format, linkTransfers: named.linkTransfers, reconstruct: named.reconstruct,
+    mapping: Object.fromEntries(Object.entries(named.mapping).filter(([, id]) => id)),
+    anchors: Object.entries(anchors.value).filter(([, a]) => a.date && a.amount.trim()).map(([key, a]) => ({ key, date: a.date, amount: a.amount.trim() })),
+  }
+  return archived.value ? { archiveId: archived.value.id, named: options } : { files: files.value, named: options }
+})
+async function runNamedPreview() {
+  busy.value = true
+  error.value = null
+  const r = await send<NamedImportPreview>('POST', '/api/imports/named/preview', namedRequest.value)
+  busy.value = false
+  if (!r.ok) { error.value = r.error.message; return }
+  namedPreview.value = r.data
+  step.value = 2
+}
+async function commitNamed() {
+  if (!namedPreview.value) return
+  busy.value = true
+  error.value = null
+  const r = await send<NamedImportResult>('POST', '/api/imports/named', { ...namedRequest.value, token: namedPreview.value.token })
+  busy.value = false
+  if (!r.ok) { error.value = r.error.message; return }
+  namedResult.value = r.data
+  step.value = 3
+  refreshNuxtData('import-archive')
+}
+function newAccount(key: string) {
+  pendingKey.value = key
+  dialog.value?.open()
+}
+async function onAccountSaved(id: string) {
+  await refresh()
+  if (pendingKey.value) named.mapping = { ...named.mapping, [pendingKey.value]: id }
+  pendingKey.value = null
+}
+async function reparse(id: string) {
+  busy.value = true
+  error.value = null
+  const r = await send<ReparseResponse>('POST', '/api/imports/archive/reparse', { importId: id })
+  busy.value = false
+  if (!r.ok) { error.value = r.error.message; return }
+  archived.value = { id, parser: r.data.parser, options: r.data.options }
+  fileName.value = r.data.fileNames.join(', ')
+  if (r.data.parser === 'named') {
+    const o = r.data.options as { format: string; mapping: Record<string, string | null>; linkTransfers?: boolean; reconstruct?: boolean }
+    mode.value = 'named'
+    Object.assign(named, { format: o.format, linkTransfers: o.linkTransfers ?? true, reconstruct: o.reconstruct ?? true,
+      mapping: Object.fromEntries(Object.entries(o.mapping).map(([k, v]) => [k, v ?? ''])) })
+    namedPreview.value = r.data.preview as NamedImportPreview
+  } else {
+    mode.value = 'generic'
+    parser.value = r.data.parser
+    preview.value = r.data.preview as ImportPreview
+  }
+  step.value = 2
 }
 
 const request = computed(() => {
+  if (archived.value && archived.value.parser !== 'named') {
+    return { archiveId: archived.value.id, parser: archived.value.parser, [archived.value.parser === 'csv' ? 'csv' : 'sie']: archived.value.options }
+  }
   const base = { fileName: fileName.value, content: content.value, parser: parser.value }
   if (parser.value === 'sie4') {
     return { ...base, sie: { holderId: sie.holderId, conditional: sie.conditional,
@@ -107,8 +203,18 @@ function restart() {
   content.value = ''
   preview.value = null
   result.value = null
+  files.value = []
+  inspectedNamed.value = null
+  namedPreview.value = null
+  namedResult.value = null
+  archived.value = null
+  mode.value = 'generic'
+  error.value = null
   step.value = 0
 }
+const namedNew = computed(() => namedPreview.value
+  ? Math.max(0, namedPreview.value.counts.movements + namedPreview.value.counts.observations - namedPreview.value.duplicates.existing) + namedPreview.value.reconstructed
+  : 0)
 const newRows = computed(() => {
   if (!preview.value) return 0
   const c = preview.value.counts
@@ -128,11 +234,63 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
         <span class="micro mono">{{ fileName }}</span>
       </div>
 
-      <label v-if="step === 0" class="drop" :class="{ over }" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
-        <input type="file" accept=".csv,.txt,.se,.si,.sie" @change="pick(($event.target as HTMLInputElement).files?.[0])">
-        <span><b>CSV</b> or <b>SIE4</b></span>
-        <span class="micro">{{ busy ? 'Reading…' : 'Drop or choose' }}</span>
-      </label>
+      <template v-if="step === 0">
+        <label class="drop" :class="{ over }" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
+          <input type="file" multiple accept=".csv,.txt,.se,.si,.sie,.xlsx" @change="pick(($event.target as HTMLInputElement).files)">
+          <span><b>CSV</b>, <b>SIE4</b> or a bank or broker export</span>
+          <span class="micro">{{ busy ? 'Reading…' : 'Drop or choose · Avanza, SaveLend, Wise, PayPal and eToro are recognised' }}</span>
+        </label>
+        <EntryNote tone="error" :text="error" />
+        <ImportArchive :busy="busy" @reparse="reparse" />
+      </template>
+
+      <form v-else-if="step === 1 && mode === 'named' && inspectedNamed" class="rows" @submit.prevent="runNamedPreview">
+        <ImportMapping v-model:mapping="named.mapping" v-model:link-transfers="named.linkTransfers" v-model:reconstruct="named.reconstruct"
+          :inspected="inspectedNamed" :accounts="accounts" @new-account="newAccount" />
+        <div class="actions">
+          <EntryNote tone="error" :text="error" />
+          <button type="button" class="ghost" @click="restart">Back</button>
+          <button type="submit" class="primary" :disabled="busy || !Object.values(named.mapping).some(Boolean)">Preview</button>
+        </div>
+      </form>
+
+      <div v-else-if="step === 2 && mode === 'named' && namedPreview" class="rows">
+        <dl class="figures">
+          <div><dt>New</dt><dd>{{ fmt(namedNew) }}</dd></div>
+          <div><dt>Duplicates</dt><dd>{{ fmt(namedPreview.duplicates.existing) }}</dd></div>
+          <div><dt>Transfers</dt><dd>{{ fmt(namedPreview.links.length) }}</dd></div>
+          <div><dt>Range</dt><dd class="mono" style="font-size: 17px">{{ namedPreview.dateRange ? namedPreview.dateRange.from + ' – ' + namedPreview.dateRange.to : '—' }}</dd></div>
+        </dl>
+        <p v-if="namedPreview.alreadyImported" class="note stale"><i class="lamp stale" />Imported before</p>
+        <p v-if="archived" class="note">Re-parsed from the encrypted archive</p>
+        <ImportNamedPreview v-model:anchors="anchors" :preview="namedPreview" :busy="busy" @recalculate="runNamedPreview" />
+        <table v-if="namedPreview.totals.length" class="entry-table" aria-label="Totals">
+          <thead><tr><th scope="col">Currency</th><th class="num" scope="col">In</th><th class="num" scope="col">Out</th><th class="num" scope="col">Net</th></tr></thead>
+          <tbody><tr v-for="t in namedPreview.totals" :key="t.currency"><td>{{ t.currency }}</td><td class="num">{{ decimal(t.inflows) }}</td><td class="num">{{ decimal(t.outflows) }}</td><td class="num">{{ decimal(t.net) }}</td></tr></tbody>
+        </table>
+        <ul v-if="namedPreview.warnings.length" class="warn-list">
+          <li v-for="(w, i) in namedPreview.warnings.slice(0, 8)" :key="i">{{ w.line ? 'Line ' + w.line + ' · ' : '' }}{{ w.message }}</li>
+        </ul>
+        <div class="actions">
+          <EntryNote tone="error" :text="error" />
+          <button type="button" class="ghost" @click="archived ? restart() : step = 1">Back</button>
+          <button type="button" class="primary" :disabled="busy || (!namedNew && !namedPreview.links.length && !namedPreview.alreadyImported)" @click="commitNamed">Approve</button>
+        </div>
+      </div>
+
+      <div v-else-if="step === 3 && mode === 'named' && namedResult" class="rows">
+        <dl class="figures">
+          <div><dt>Added</dt><dd>{{ fmt(namedResult.inserted.movements + namedResult.inserted.observations) }}</dd></div>
+          <div><dt>Rebuilt</dt><dd>{{ fmt(namedResult.reconstructed) }}</dd></div>
+          <div><dt>Linked</dt><dd>{{ fmt(namedResult.linked) }}</dd></div>
+          <div><dt>Duplicates</dt><dd>{{ fmt(namedResult.duplicates) }}</dd></div>
+        </dl>
+        <div class="actions">
+          <EntryNote tone="ok" :text="namedResult.inserted.movements + namedResult.inserted.observations + namedResult.reconstructed + namedResult.linked ? 'Imported · original archived encrypted' : 'No change'" />
+          <NuxtLink to="/entry/close" class="ghost">Close</NuxtLink>
+          <button type="button" class="primary" @click="restart">Next file</button>
+        </div>
+      </div>
 
       <form v-else-if="step === 1" class="entry-split" @submit.prevent="runPreview">
         <div class="fields">
@@ -253,7 +411,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
         </ul>
         <div class="actions">
           <EntryNote tone="error" :text="error" />
-          <button type="button" class="ghost" @click="step = 1">Back</button>
+          <button type="button" class="ghost" @click="archived ? restart() : step = 1">Back</button>
           <button type="button" class="primary" :disabled="busy || (!newRows && !preview.alreadyImported)" @click="commit">Approve</button>
         </div>
       </div>
@@ -270,5 +428,6 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
         </div>
       </div>
     </section>
+    <AccountDialog ref="dialog" :context="context" @saved="onAccountSaved" />
   </main>
 </template>

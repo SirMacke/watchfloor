@@ -5,7 +5,9 @@
 import { addPocket, closeAccount, createAccount, createEntity, reopenAccount, updateAccount } from './accounts'
 import { closeMonthHandler, correctionHandler } from './close'
 import type { WriteHandler } from './context'
-import { commitHandler, inspectHandler, previewHandler } from './imports'
+import { archiveListHandler, commitHandler, inspectHandler, namedCommitHandler, namedPreviewHandler, previewHandler, reparseHandler } from './imports'
+import { namedInspectHandler } from './imports-named'
+import { fxBackfillHandler, fxRefreshHandler, jobsHandler, krakenHandler } from '../jobs/handlers'
 import { contextHandler, movementsHandler } from './reads'
 import { createMilestoneHandler, createTagHandler, deleteMilestoneHandler, setMovementTagsHandler } from './tags'
 import { enterValue } from './values'
@@ -23,6 +25,15 @@ export const WRITE_ROUTES = {
   'POST /api/imports/inspect': inspectHandler,
   'POST /api/imports/preview': previewHandler,
   'POST /api/imports': commitHandler,
+  'POST /api/imports/named/inspect': namedInspectHandler,
+  'POST /api/imports/named/preview': namedPreviewHandler,
+  'POST /api/imports/named': namedCommitHandler,
+  'GET /api/imports/archive': archiveListHandler,
+  'POST /api/imports/archive/reparse': reparseHandler,
+  'GET /api/jobs': jobsHandler,
+  'POST /api/jobs/fx-backfill': fxBackfillHandler,
+  'POST /api/jobs/fx-refresh': fxRefreshHandler,
+  'POST /api/jobs/kraken': krakenHandler,
   'POST /api/closes': closeMonthHandler,
   'POST /api/closes/corrections': correctionHandler,
   'POST /api/tags': createTagHandler,

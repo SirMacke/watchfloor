@@ -13,6 +13,9 @@ runs them through the real gate decision (`authorize`) on in-memory PGlite.
 | `POST /api/accounts/:id/close`, `/reopen`, `/pockets` | Lifecycle; currency pockets |
 | `POST /api/accounts/:id/values` | Manual value for a month: balance (mode total) or pockets + holdings (mode components) |
 | `POST /api/imports/inspect`, `/preview`, `POST /api/imports` | CSV header sniff; parse + compare; commit with the preview token |
+| `POST /api/imports/named/inspect`, `/named/preview`, `POST /api/imports/named` | Named formats (Avanza, SaveLend, Wise, PayPal, eToro xlsx): detect + source accounts; map + compare; commit (`imports-named.ts`) |
+| `GET /api/imports/archive`, `POST /api/imports/archive/reparse` | Recent imports with archive state; decrypt an archived import and preview it again |
+| `GET /api/jobs`, `POST /api/jobs/fx-backfill`, `/fx-refresh`, `/kraken` | Market-data jobs (`server/jobs/README.md`) |
 | `POST /api/closes`, `POST /api/closes/corrections` | Close a month; superseding revisions with a reason |
 | `POST /api/tags`, `PUT /api/movements/:id/tags`, `POST /api/milestones`, `DELETE /api/milestones/:id` | Tags and milestones |
 
@@ -26,7 +29,33 @@ Rules:
   components entry is a complete snapshot set by default (missing components are retired).
 - Imports are stateless: preview and commit both re-parse the uploaded bytes; the commit must carry the preview
   token (hash of checksum and options). Re-importing inserts nothing (source identity per row; `import_file` by
-  checksum is reused). **Raw files are not stored yet**; encrypted archiving (plan §6) is a later step.
+  checksum is reused).
+- **Raw-file archive** (plan §6, §8; `imports-archive.ts`, `utils/crypto.ts`): every commit stores the uploaded
+  file(s), parser id and version and the approved options as one AES-256-GCM payload under a fresh data key,
+  wrapped by the master key (also AES-256-GCM); the header names the key version, and the checksum is bound as
+  associated data. Files are content-addressed (`<aa>/<checksum>.wfa`) under `WATCHFLOOR_ARCHIVE_DIR`;
+  `import_file` records `archived_path` and `key_version` next to its checksum and parser version. A commit with
+  `archiveId` in place of the file re-parses the archived bytes. Without `WATCHFLOOR_MASTER_KEY` (or
+  `WATCHFLOOR_ARCHIVE_DIR`) in production the commit is refused with 409 `archive_unavailable` before anything is
+  written; outside production a key is generated once into `.data/master.key` and archives go to `.data/archive`
+  (both gitignored; a temp folder under Vitest). `WATCHFLOOR_MASTER_KEY` is 32 bytes as base64 or hex, or a ring
+  `v2:<key>,v1:<key>` (first encrypts, all decrypt); `WATCHFLOOR_MASTER_KEY_VERSION` names a single key
+  (default `v1`). Back the key up with the database backups: without it the archive cannot be read. Not done
+  yet: retention policy, re-encryption on rotation.
+- **Named formats** (`imports-named.ts`): files are sniffed by header (or as an eToro workbook); each source
+  account, portfolio or currency balance is mapped onto a Watchfloor account (or skipped). Rows keep the source
+  ref in `source_scope` (`named:<format>:<ref>`), which is how a re-import remembers the mapping. Transfer legs
+  the parser paired, and legs matching an unlinked stored movement in another account (opposite amount, same
+  currency, within four days), get one `transfer_group` on approval and become `transfer` flows; links to stored
+  legs are applied right after the commit (re-importing completes them if interrupted). For an account with
+  movements and a same-scope anchor (a stored manual, statement, API or imported balance dated no earlier than the
+  first movement, or one entered in the wizard), month-end values are walked from the anchor
+  (`reconstructMonthEndBalances`) and stored with `source_kind = reconstructed`, `confidence = estimated`; a month
+  that already has a non-reconstructed value for that account and currency is left alone. Account totals are
+  rebuilt only for cash and P2P accounts (P2P lending moves cash into principal at cost, so it is excluded);
+  components accounts get the cash pocket; eToro is never walked (its own summary anchors are total equity).
+- Browser check: `test/import-named-flows.mjs` (dev server) or `test/import-named-prod.mjs` (production build
+  behind a synthetic Access assertion) drives the named wizard, re-import and archive re-parse.
 - SIE4: statement lines per company and month in the natural sign convention (`packages/db` README), replacing
   that month's lines; derived lines without an account are keyed `<section>*`. Contributions come from the
   opening 2093 balance and each voucher's net 2093 movement, with the wizard's conditional flag; repayments

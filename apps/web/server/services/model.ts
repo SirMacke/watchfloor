@@ -5,8 +5,8 @@
  * Sources of the numbers:
  * - Closed months: the latest close revision's published results (immutable, plan §5.3).
  * - Open months and per-account detail: `valueMonth` over the live data, with the same mapping
- *   (`loadValuationData`) and policy (`closePolicy`) that the close routes use, so a close of the
- *   open month publishes what the page shows.
+ *   (`loadValuationData`: observations, the asset register, company statements) and policy
+ *   (`valuationPolicy`) that the close routes use, so a close of a month publishes what the page shows.
  */
 import type { Client, Snapshot } from '@watchfloor/db'
 import { dataFingerprint, isoInstant, loadSnapshot, loadValuationData } from '@watchfloor/db'
@@ -16,6 +16,7 @@ import {
   type SpendingCategory, type ValuationData,
 } from '@watchfloor/domain'
 import type { Amount, AssetClass, MonthState } from '../../shared/types/dashboard'
+import { valuationPolicy } from '../write/close'
 import { closePolicy } from '../write/context'
 import { now as clock } from './clock'
 import { dataVersion, useDatabase } from './db'
@@ -103,7 +104,7 @@ function localMonth(date: Date, timezone: string) {
 
 export async function buildModel(client: Client, builtAt = clock()): Promise<Model> {
   const [rows, data] = await Promise.all([loadSnapshot(client.db), loadValuationData(client.db)])
-  const reportingPolicy = closePolicy()
+  const reportingPolicy = valuationPolicy(data)
   const policy = normalizePolicy(reportingPolicy)
   const currentMonth = localMonth(builtAt, policy.timezone)
 

@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
-  assetsWithEvents, buildDemoDataset, buildPersona, companyStatement, createClient, datasetHash, demoClassTotals, insertCloseRevision,
+  assetsWithEvents, buildDemoDataset, buildPersona, companyStatement, createTestClient, datasetHash, demoClassTotals, insertCloseRevision,
   latestRevisions, listAccountsWithLatest, listMilestones, listTags, movementsForRange, observationsForRange, seedDemo, upsertObservations,
   type Client, type NewObservation,
 } from '../src'
@@ -14,7 +14,7 @@ const ROWS = (r: unknown) => (r as { rows?: unknown[] }).rows ?? (r as unknown[]
 
 describe('migrations', () => {
   let client: Client
-  beforeAll(async () => { client = createClient({ memory: true }); await client.migrate() })
+  beforeAll(async () => { client = await createTestClient(); await client.migrate() })
   afterAll(() => client.close())
 
   it('creates every table and is re-runnable', async () => {
@@ -86,7 +86,7 @@ describe('demo seed', () => {
   let client: Client
   let counts: Record<string, number>
   beforeAll(async () => {
-    client = createClient({ memory: true })
+    client = await createTestClient()
     await client.migrate()
     counts = await seedDemo(client.db)
   })
