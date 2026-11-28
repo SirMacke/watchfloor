@@ -19,8 +19,17 @@ export default defineNuxtConfig({
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'color-scheme', content: 'dark' },
+        { name: 'theme-color', content: '#080808' },
         { name: 'robots', content: 'noindex, nofollow' },
         { name: 'referrer', content: 'no-referrer' },
+      ],
+      // Sources and the other options: design/logo (node design/logo/build.mjs --wire N).
+      link: [
+        { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
+        { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+        // The manifest sits behind the access gate like everything else; without credentials the fetch is denied.
+        { rel: 'manifest', href: '/site.webmanifest', crossorigin: 'use-credentials' },
       ],
     },
   },
