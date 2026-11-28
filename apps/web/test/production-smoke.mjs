@@ -79,6 +79,12 @@ try {
   check('built assets are served with an assertion', asset.status, 200)
   check('built assets are not marked no-store', asset.headers.get('cache-control') === 'no-store', false)
 
+  // Icons and the manifest are plain files in public/, behind the same gate (design/logo).
+  check('icons are rejected without an assertion', await status('/favicon.ico'), 401)
+  for (const path of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/site.webmanifest']) {
+    check(`icon is served with an assertion: ${path}`, await status(path, { headers: auth }), 200)
+  }
+
   const api = await fetch(base + '/api/overview', { headers: auth })
   check('valid assertion reaches the API', api.status, 200)
   check('API responses are not cached', api.headers.get('cache-control'), 'no-store')
@@ -100,6 +106,7 @@ try {
   check('CSP has no unsafe-inline scripts', /script-src[^;]*unsafe-inline/.test(csp), false)
   check('every script tag carries the nonce', (html.match(/<script(?![^>]*\snonce=)/g) ?? []).length, 0)
   check('page shows the net worth', /5\s317\s400/.test(html), true)
+  check('page links its favicon and manifest', /rel="icon" href="\/favicon\.svg"/.test(html) && /rel="manifest" href="\/site\.webmanifest"/.test(html), true)
   // Cloudflare Rocket Loader defers every script without data-cfasync="false", which breaks hydration.
   for (const path of [...pages, '/entry/accounts', '/entry/import', '/no-such-page']) {
     // Accept: text/html, as a browser sends it; otherwise the 404 is answered as JSON.

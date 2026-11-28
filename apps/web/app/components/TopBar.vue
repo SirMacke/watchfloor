@@ -82,10 +82,19 @@ onBeforeUnmount(() => {
   <header class="topbar">
     <div class="frame">
       <NuxtLink class="brand" to="/">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <rect x="2" y="13" width="5" height="8" rx="1.3" />
-          <rect x="9.5" y="8" width="5" height="13" rx="1.3" />
-          <rect x="17" y="3" width="5" height="18" rx="1.3" />
+        <!-- design/logo/2-dots/mark.svg -->
+        <svg viewBox="3 3 10 10" fill="currentColor" aria-hidden="true">
+          <g opacity=".22">
+            <rect x="3" y="3" width="2" height="2" rx=".5" />
+            <rect x="7" y="3" width="2" height="2" rx=".5" />
+            <rect x="3" y="7" width="2" height="2" rx=".5" />
+          </g>
+          <rect x="11" y="3" width="2" height="2" rx=".5" />
+          <rect x="7" y="7" width="2" height="2" rx=".5" />
+          <rect x="11" y="7" width="2" height="2" rx=".5" />
+          <rect x="3" y="11" width="2" height="2" rx=".5" />
+          <rect x="7" y="11" width="2" height="2" rx=".5" />
+          <rect x="11" y="11" width="2" height="2" rx=".5" />
         </svg>Watchfloor
       </NuxtLink>
       <nav class="nav" aria-label="Primary">
