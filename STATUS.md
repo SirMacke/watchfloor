@@ -60,13 +60,19 @@ tokens rejected, readiness loopback-only), nightly encrypted backups,
 snapshots and off-site replication are scheduled, and a restore test passed.
 Instance details: the owner's homelab repo and `watchfloor-private/deploy/`.
 
-## Next: real data (M2)
+## Real data (M2), in progress (2026-11-28)
 
-1. Owner signs in and checks the empty instance.
-2. Backfill real history through the import wizard (private backfill plan):
-   companies (SIE4), Avanza, eToro, SaveLend, Wise, PayPal, then manual
-   anchors for PDF-only banks; FX backfill job.
-3. Owner review of pages with real data; design and feature revisions.
+- Owner instance has accounts, company books (SIE4), bank/broker/P2P imports
+  and statement anchors loaded; no months closed yet. Fixes found during the
+  backfill shipped (Rocket Loader, eToro xlsx, SIE prior-year, company totals,
+  ownership UI); logo and favicon live. Deploys use the owner's
+  `deploy-from-ci.sh` (homelab repo).
+- Crypto: on-chain monthly history rebuilt from public data for all known
+  wallets (private repo). Exchange history (Binance, Bybit) and the remaining
+  bank/broker/P2P exports come from a login session with the owner
+  (private collection playbook).
+- Next: owner login session for exports; import crypto history (needs a
+  generic wallet/position import path); owner review; first month closes.
 
 Known gaps: SaveLend "Forward flow" rows import as other; Avanza AF account
 has no CSV rows; "Parts" value entry is plain; detail-page heroes don't
