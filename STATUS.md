@@ -71,8 +71,13 @@ Instance details: the owner's homelab repo and `watchfloor-private/deploy/`.
   wallets (private repo). Exchange history (Binance, Bybit) and the remaining
   bank/broker/P2P exports come from a login session with the owner
   (private collection playbook).
-- Next: owner login session for exports; import crypto history (needs a
-  generic wallet/position import path); owner review; first month closes.
+- Owner login session done (2026-11-29): exports collected for every personal
+  bank, broker, P2P and exchange source (private backfill log). Exchange exports
+  with a preparation delay are downloaded in a follow-up session.
+- Next: import the collected exports (several formats need new or extended
+  importers: per-currency P2P CSV/XLSX, statement PDFs, month-end value series);
+  import crypto history (needs a generic wallet/position import path); owner
+  review; first month closes.
 
 Known gaps: SaveLend "Forward flow" rows import as other; Avanza AF account
 has no CSV rows; "Parts" value entry is plain; detail-page heroes don't
