@@ -142,8 +142,9 @@ try {
     await tab.getByLabel('Spending tag').selectOption({ label: 'Holiday 2025' })
     check('a tag adds hatched caps', await tab.locator('.wealth-plot .tag-cap').count() > 0, true)
     check('an early tag widens the range', await tab.getByRole('button', { name: '3Y' }).getAttribute('aria-pressed'), 'true')
-    const search = new URL(tab.url()).searchParams
-    check('range and tag are in the URL', Boolean(search.get('tag')) && search.get('range') === '36', true)
+    // The app writes range and tag to the URL after the state change: wait for it.
+    const inUrl = await tab.waitForFunction(() => { const q = new URLSearchParams(location.search); return Boolean(q.get('tag')) && q.get('range') === '36' }, null, { timeout: 10000 }).then(() => true, () => false)
+    check('range and tag are in the URL', inUrl, true)
     const hero = await tab.locator('.hero-number').evaluate(node => parseFloat(getComputedStyle(node).fontSize))
     const kpi = await tab.locator('.metric .number').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize))
     // Owner: KPI figures are clearly secondary to the hero (about a third of its size).
