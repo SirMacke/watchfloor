@@ -22,7 +22,7 @@ it; otherwise set it on the Watchfloor account.
 
 ## Quirks
 
-- **No balances in the file.** Cash needs one anchor balance.
+- **No balances in the file.** Cash needs one known balance, entered in the import preview or as a value by hand.
 - Whether the total already includes brokerage is decided per trade from quantity × price; when currencies
   differ it is assumed included, with one warning.
 - Security transfers and corporate actions import as "other" with their quantity.

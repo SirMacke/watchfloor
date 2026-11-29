@@ -10,6 +10,7 @@ export default defineNuxtConfig({
     '~/assets/accounts.css',
     '~/assets/crypto-p2p.css',
     '~/assets/account-physical-bank.css',
+    '~/assets/account-class.css',
     '~/assets/flow-plan-data.css',
   ],
   nitro: { preset: 'node-server' },

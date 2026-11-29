@@ -2,7 +2,8 @@
 /**
  * Income and spending side by side per month. A tagged purchase is hatched inside
  * the spending column. A month without a complete spending feed shows "?" instead
- * of a short column.
+ * of a short column. A month that is not closed yet is drawn as a dashed outline:
+ * its figures are provisional.
  */
 export interface FlowBar {
   year: number
@@ -12,6 +13,8 @@ export interface FlowBar {
   rows: (readonly [string, string])[]
   /** Tagged spending already included in `spending`. */
   tagged: number
+  /** True for a month that is not closed yet. */
+  open?: boolean
 }
 
 const props = withDefaults(defineProps<{ months: FlowBar[]; tick?: number; label: string }>(), { tick: 15000 })
@@ -36,7 +39,7 @@ const chart = computed(() => {
       const cx = left + (index + .5) * slot, spendX = cx + gap / 2
       const spendY = month.spending === null ? bottom : y(month.spending)
       return {
-        key: monthKey(month), cx, spendX, label: monthShort(month), showLabel: width.value > 490 || index % 2 === 0,
+        key: monthKey(month), cx, spendX, label: monthShort(month), showLabel: width.value > 490 || index % 2 === 0, open: Boolean(month.open),
         income: topBar(cx - gap / 2 - bar, y(month.income), bar, bottom - y(month.income)),
         spending: month.spending === null ? null : topBar(spendX, spendY, bar, bottom - spendY),
         tagged: month.spending !== null && month.tagged ? { y: spendY, height: y(0) - y(month.tagged), cost: month.tagged } : null,
@@ -50,7 +53,7 @@ const tip = computed(() => {
   if (!month) return null
   const complete = month.spending !== null
   const saved = complete && month.income > 0 ? percent((month.income - month.spending!) / month.income, 1) + ' saved' : '—'
-  return { title: monthName(month, true), status: complete ? 'Closed' : 'Incomplete', value: saved, rows: month.rows }
+  return { title: monthName(month, true), status: !complete ? 'Incomplete' : month.open ? 'Not closed' : 'Closed', value: saved, rows: month.rows }
 })
 </script>
 
@@ -68,8 +71,8 @@ const tip = computed(() => {
           <text class="axis-label" :x="chart.left - 8" :y="guide.y + 4" text-anchor="end">{{ guide.label }}</text>
         </template>
         <g v-for="(bar, index) in chart.bars" :key="bar.key">
-          <path class="income-bar" :d="bar.income" />
-          <path v-if="bar.spending" class="spend-bar" :d="bar.spending" />
+          <path class="income-bar" :class="{ provisional: bar.open }" :d="bar.income" />
+          <path v-if="bar.spending" class="spend-bar" :class="{ provisional: bar.open }" :d="bar.spending" />
           <text v-else class="axis-label" :x="bar.spendX + chart.bar / 2" :y="chart.bottom - 8" text-anchor="middle">?</text>
           <rect v-if="bar.tagged" :x="bar.spendX" :y="bar.tagged.y" :width="chart.bar" :height="bar.tagged.height"
             fill="url(#flow-hatch)" :data-tagged-cost="bar.tagged.cost" />

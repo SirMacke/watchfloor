@@ -27,11 +27,20 @@ const bars = computed(() => rows.value.map((month) => {
   if (tagged && tag.value) details.push([tag.value.label, money(tagged)])
   return {
     year: month.year, month: month.month, income: Number(month.income),
-    spending: month.spending === null ? null : Number(month.spending), rows: details, tagged,
+    spending: month.spending === null ? null : Number(month.spending), rows: details, tagged, open: month.state === 'open',
   }
 }))
 const windowLabel = computed(() => rows.value.length ? monthName(rows.value[0]!) + ' – ' + monthName(rows.value.at(-1)!) : '')
 const topCategory = computed(() => Math.max(1, ...flow.value.categories.map(category => Number(category.monthly))))
+/** Months on screen that are not closed yet, and the first of them (the one to close next). */
+const openShown = computed(() => rows.value.filter(month => month.state === 'open'))
+const provisional = computed(() => {
+  const count = flow.value.open
+  if (!count) return null
+  const all = count === Math.min(WINDOW, flow.value.history.length)
+  return all ? (count === 1 ? 'This month is not closed yet' : `None of these ${count} months is closed yet`)
+    : count === 1 ? '1 of these months is not closed yet' : `${count} of these months are not closed yet`
+})
 const stats = computed(() => [
   ['Income', flow.value.averages.income], ['Spending', flow.value.averages.spending], ['Saved', flow.value.averages.saved],
 ] as const)
@@ -49,7 +58,10 @@ const stats = computed(() => [
     </section>
     <section v-if="flow.history.length" class="tile flow-report" aria-labelledby="rate-title">
       <div class="flow-heading">
-        <div><h2 id="rate-title" class="label">Savings rate</h2><p class="number display-value">{{ percent(flow.averages.rate, 1) }}</p></div>
+        <div>
+          <h2 id="rate-title" class="label">Savings rate<span v-if="provisional" class="provisional-tag">Provisional</span></h2>
+          <p class="number display-value">{{ percent(flow.averages.rate, 1) }}</p>
+        </div>
         <dl class="flow-stats" aria-label="Trailing twelve-month averages">
           <div v-for="[label, value] in stats" :key="label">
             <dt>{{ label }}</dt>
@@ -59,7 +71,10 @@ const stats = computed(() => [
       </div>
       <div class="section-line flow-chart-head">
         <div><h2>Monthly</h2><span class="micro mono">SEK</span></div>
-        <div class="series-key"><span><i class="swatch income-key" />Income</span><span><i class="swatch spend-key" />Spending</span></div>
+        <div class="series-key">
+          <span><i class="swatch income-key" />Income</span><span><i class="swatch spend-key" />Spending</span>
+          <span v-if="openShown.length"><i class="swatch provisional-key" />Not closed</span>
+        </div>
         <div class="tag-control">
           <i class="hatch" />
           <select v-model="tagId" aria-label="Spending tag" :data-active="tagId ? '' : undefined">
@@ -69,6 +84,10 @@ const stats = computed(() => [
         </div>
       </div>
       <FlowColumns :months="bars" label="Monthly income and spending. Use arrow keys for details." />
+      <p v-if="provisional" class="provisional-note">
+        <b>{{ provisional }}.</b> The figures come from the transactions as they stand today and can still change.
+        Closing a month locks it. <NuxtLink class="quiet-link" to="/entry/close">Close a month</NuxtLink>
+      </p>
       <div class="chart-caption">
         <span class="micro mono">{{ windowLabel }}</span>
         <span class="tag-sum" aria-live="polite">

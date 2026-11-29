@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { NamedImportPreview } from '#shared/types/imports'
 
-/** Preview of a named import: per-account counts, transfer links and reconstructed month ends (with anchors to enter). */
+/** Preview of a named import: per-account counts, paired transfers and the month-end balances worked out (with a known balance to enter where one is needed). */
 defineProps<{ preview: NamedImportPreview; busy?: boolean }>()
 const anchors = defineModel<Record<string, { date: string; amount: string }>>('anchors', { required: true })
 const emit = defineEmits<{ recalculate: [] }>()
 
-const SOURCE: Record<string, string> = { statement: 'Statement', manual_override: 'Override', import: 'Import', api: 'API', psd2: 'Bank API', derived: 'Derived', entered: 'Entered' }
+const SOURCE: Record<string, string> = { statement: 'from a statement', manual_override: 'entered by hand', import: 'from a file', api: 'automatic', psd2: 'bank connection', derived: 'worked out', entered: 'entered here' }
 function anchor(key: string) {
   anchors.value[key] ??= { date: '', amount: '' }
   return anchors.value[key]!
@@ -16,30 +16,30 @@ function anchor(key: string) {
 <template>
   <div class="rows">
     <table class="entry-table" aria-label="Accounts">
-      <thead><tr><th scope="col">Account</th><th scope="col">From</th><th class="num" scope="col">Movements</th><th class="num" scope="col">Balances</th></tr></thead>
+      <thead><tr><th scope="col">Account</th><th scope="col">From</th><th class="num" scope="col">Transactions</th><th class="num" scope="col">Balances</th></tr></thead>
       <tbody>
         <tr v-for="a in preview.accounts" :key="a.accountId"><td>{{ a.account }}</td><td class="muted">{{ a.sources.join(', ') }}</td>
           <td class="num">{{ fmt(a.movements) }}</td><td class="num">{{ fmt(a.observations) }}</td></tr>
-        <tr v-for="s in preview.skippedSources" :key="s" class="closed"><td>Skipped</td><td class="muted">{{ s }}</td><td /><td /></tr>
+        <tr v-for="s in preview.skippedSources" :key="s" class="closed"><td>Left out</td><td class="muted">{{ s }}</td><td /><td /></tr>
       </tbody>
     </table>
 
     <template v-if="preview.links.length">
-      <h2>Transfers</h2>
+      <h2>Transfers between your own accounts</h2>
       <table class="entry-table" aria-label="Transfers">
-        <thead><tr><th scope="col">Date</th><th scope="col">Account</th><th class="num" scope="col">Amount</th><th scope="col">Other leg</th></tr></thead>
+        <thead><tr><th scope="col">Date</th><th scope="col">Account</th><th class="num" scope="col">Amount</th><th scope="col">Other side</th></tr></thead>
         <tbody>
           <tr v-for="(l, i) in preview.links" :key="i"><td class="mono muted">{{ l.date }}</td><td>{{ l.account }}</td>
             <td class="num">{{ decimal(l.amount) }} <span class="micro">{{ l.currency }}</span></td>
-            <td>{{ l.other.account }} <span class="micro mono">{{ l.other.date }}{{ l.other.stored ? ' · stored' : '' }}</span></td></tr>
+            <td>{{ l.other.account }} <span class="micro mono">{{ l.other.date }}{{ l.other.stored ? ' · already imported' : '' }}</span></td></tr>
         </tbody>
       </table>
     </template>
 
     <template v-if="preview.reconstruction.length">
-      <h2>Month ends</h2>
-      <table class="entry-table" aria-label="Reconstructed month ends">
-        <thead><tr><th scope="col">Account</th><th scope="col">Known balance</th><th scope="col">Months rebuilt</th><th scope="col">Left as is</th></tr></thead>
+      <h2>Balances at each month end</h2>
+      <table class="entry-table" aria-label="Month-end balances worked out from the transactions">
+        <thead><tr><th scope="col">Account</th><th scope="col">Known balance</th><th scope="col">Months worked out</th><th scope="col">Left as is</th></tr></thead>
         <tbody>
           <tr v-for="r in preview.reconstruction" :key="r.key">
             <td>{{ r.account }} <span class="micro">{{ r.currency }}</span></td>
@@ -60,7 +60,7 @@ function anchor(key: string) {
         </tbody>
       </table>
       <div class="actions">
-        <span class="micro">Rebuilt values are marked reconstructed and never replace a manual or statement value.</span>
+        <span class="micro">A balance worked out here never replaces one you entered or one from a statement.</span>
         <button v-if="preview.reconstruction.some(r => !r.anchor && r.reason?.startsWith('No balance'))" type="button" class="secondary" :disabled="busy" @click="emit('recalculate')">Recalculate</button>
       </div>
     </template>

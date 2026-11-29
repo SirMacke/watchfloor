@@ -120,9 +120,10 @@ export async function buildModel(client: Client, builtAt = clock()): Promise<Mod
     const summary = summarise(revision)
     if (summary) closes.set(month, summary)
   }
-  // History starts at the first close, or at the first evidence when nothing is closed yet.
-  const first = [...closes.keys()].sort()[0]
-    ?? rows.observation.map(o => o.effectiveDate.slice(0, 7)).sort()[0] ?? currentMonth
+  // History starts at the first close or the first evidence, whichever is earlier: months with values that are
+  // not closed yet (none, or only some, are closed) are shown from the live valuation.
+  const first = [[...closes.keys()].sort()[0], rows.observation.map(o => o.effectiveDate.slice(0, 7)).sort()[0]]
+    .filter((month): month is string => Boolean(month)).sort()[0] ?? currentMonth
   const months = monthRange(first < currentMonth ? first : currentMonth, currentMonth)
 
   const institutions = new Map(rows.institution.map(i => [i.id, i]))

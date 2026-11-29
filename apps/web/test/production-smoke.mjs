@@ -15,8 +15,11 @@ const base = `http://127.0.0.1:${port}`
 const team = 'watchfloor-smoke.cloudflareaccess.com'
 const audience = 'synthetic-smoke-audience'
 const origin = 'https://wf.example.test'
-const pages = ['/', '/accounts', '/accounts/broker', '/accounts/crypto', '/accounts/p2p', '/accounts/physical',
-  '/accounts/bank', '/accounts/company', '/cashflow', '/planning', '/data']
+// Class pages, one account of each layout, the old short links (`bank`, `broker`, `company`) and the in-app guides.
+const pages = ['/', '/accounts', '/accounts/cash', '/accounts/brokerage', '/accounts/companies', '/accounts/crypto', '/accounts/p2p', '/accounts/physical',
+  '/accounts/liabilities', '/accounts/acc_spending', '/accounts/acc_isk', '/accounts/acc_konsult', '/accounts/acc_p2p', '/accounts/acc_rigs',
+  '/accounts/acc_exchange', '/accounts/acc_student_loan', '/accounts/bank', '/accounts/broker', '/accounts/company', '/cashflow', '/planning', '/data',
+  '/help/import', '/help/import/avanza']
 
 const { publicKey, privateKey } = await generateKeyPair('RS256')
 const jwks = JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid: 'smoke', alg: 'RS256', use: 'sig' }] })
@@ -168,8 +171,20 @@ try {
     check('the forecast can be switched off', await tab.locator('.wealth-plot .scenario-band').count(), 0)
 
     await tab.getByRole('link', { name: 'Accounts', exact: true }).click()
+    // Owner (round 3): a class name opens the class page, which lists its accounts; an account opens that account alone.
+    await tab.getByRole('link', { name: /^Cash & savings/ }).click()
+    await tab.waitForURL('**/accounts/cash')
+    check('the class page lists its accounts', await tab.locator('.class-list a.class-row').count() >= 3, true)
+    check('the breadcrumb does not repeat the title', await tab.locator('.breadcrumb').innerText().then(text => text.includes('Cash & savings')), false)
+    check('a currency never held is not listed', await tab.locator('.class-side').innerText().then(text => /GBP/.test(text)), false)
+    await tab.locator('.class-list a.class-row', { hasText: 'Spending' }).click()
+    await tab.waitForURL('**/accounts/acc_spending')
+    check('an account page is that account alone', await tab.locator('h1').innerText(), 'Demo Bank · Spending')
+    check('its breadcrumb leads back to the class', await tab.locator('.breadcrumb a').allInnerTexts().then(labels => labels.join(' / ')), 'Accounts / Cash & savings')
+    check('it lists its own transactions', await tab.locator('.movements-table tbody tr').count() > 5, true)
+    await tab.getByRole('link', { name: 'Accounts', exact: true }).first().click()
     await tab.getByRole('link', { name: /Demo Konsult AB/ }).click()
-    await tab.waitForURL('**/accounts/company')
+    await tab.waitForURL('**/accounts/acc_konsult')
     check('client navigation marks the section', await tab.locator('.nav a[aria-current]').innerText(), 'Accounts')
     const rows = () => tab.locator('.statement-table tbody tr').count()
     const collapsed = await rows()
@@ -196,8 +211,11 @@ try {
     check('no simulated actions remain', await tab.getByText(/Simulate|demo statement/i).count(), 0)
     await tab.locator('dialog[open] .dismiss').click()
     // The demo is closed through October: there is no month to close, and no reconcile checkboxes to tick.
-    check('month close shows the server state', await tab.locator('.close-panel').innerText().then(text => /Oct 2026 is closed/.test(text)), true)
-    check('no local reconcile checkboxes', await tab.locator('.close-panel input[type=checkbox]').count(), 0)
+    check('month close shows the server state', await tab.locator('.month-tile').innerText().then(text => /Everything up to October 2026 is closed/.test(text)), true)
+    check('no local reconcile checkboxes', await tab.locator('.month-tile input[type=checkbox]').count(), 0)
+    check('the four tasks are on the page', (await tab.locator('.task-card h2').allInnerTexts()).join(','), 'Add an account,Import a file,Enter a value,Close a month')
+    check('closed accounts are not listed month by month', await tab.locator('.matrix tbody th').allInnerTexts().then(names => names.includes('Youth account')), false)
+    check('no internal terms in the Data area', await tab.locator('main').innerText().then(text => /observation|anchor|reconstruct|pocket|backfill/i.test(text)), false)
     await tab.getByRole('button', { name: 'Add' }).click()
     check('the + menu adds an account, a value or a file', (await tab.locator('#quick-menu a').allInnerTexts()).join(','), 'Account,Value,Import')
     check('interactions raise no console or CSP errors', problems.join(' | '), '')

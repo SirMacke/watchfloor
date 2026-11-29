@@ -1,7 +1,7 @@
 /**
  * Cash flow (plan §15.1), spending tags and milestones (§15.5, D-0019) on the domain engine.
  */
-import { Num, cashFlow, tagCostSeries, type CashFlowMonth, type CoverageInterval } from '@watchfloor/domain'
+import { Num, cashFlow, monthRange, tagCostSeries, type CashFlowMonth, type CoverageInterval } from '@watchfloor/domain'
 import type { Milestone, SpendingTag } from '../../shared/types/dashboard'
 import { loadAssumptions } from './assumptions'
 import { amount, closedMonths, type Model } from './model'
@@ -17,12 +17,16 @@ export interface FlowMonthInfo {
   other: InstanceType<typeof Num>
   otherLabel?: string
   amortization: InstanceType<typeof Num>
+  /** False for a month that is not closed yet: its figures are provisional and can still change. */
+  closed: boolean
 }
 
 export interface FlowSummary {
   months: FlowMonthInfo[]
-  /** The averaging window: the last twelve closed months. */
+  /** The averaging window: the last twelve months, closed or not. */
   window: FlowMonthInfo[]
+  /** Months of the window that are not closed yet. */
+  open: number
   income: InstanceType<typeof Num>
   spending: InstanceType<typeof Num>
   saved: InstanceType<typeof Num>
@@ -40,21 +44,38 @@ const mean = (values: InstanceType<typeof Num>[]) => values.length
   ? values.reduce((sum, value) => sum.plus(value), new Num(0)).div(values.length) : new Num(0)
 
 /**
- * Monthly flows for every closed month. The boundary is the personal cash accounts; coverage comes
- * from `coverage_interval` (complete intervals only) for the accounts that have any, so a month
+ * The months cash flow covers, oldest first: from the first close or the first transaction on a cash
+ * account (whichever is earlier) to the last finished month. A month that is not closed yet is included
+ * as provisional, so the page works before the first close. The month in progress is left out (half a
+ * month would read as low income and low spending) unless it is closed or the only month there is.
+ */
+export function flowMonths(model: Model, cashIds: Set<string>): string[] {
+  const closed = closedMonths(model)
+  const moved = [...model.movementRows.values()].filter(m => cashIds.has(m.accountId)).map(m => m.effectiveDate.slice(0, 7))
+    .filter(month => month <= model.currentMonth).sort()[0]
+  const from = [closed[0], moved].filter((month): month is string => Boolean(month)).sort()[0]
+  if (!from) return []
+  const finished = model.months.filter(month => month < model.currentMonth).at(-1)
+  const to = [closed.at(-1), finished].filter((month): month is string => Boolean(month)).sort().at(-1)
+  return monthRange(from, to && to >= from ? to : model.currentMonth)
+}
+
+/**
+ * Monthly flows for every month of `flowMonths`. The boundary is the personal cash accounts; coverage
+ * comes from `coverage_interval` (complete intervals only) for the accounts that have any, so a month
  * with a partial feed is incomplete rather than cheap.
  */
 export function flowSummary(model: Model): FlowSummary {
   const cached = cache.get(model)
   if (cached) return cached
-  const closed = closedMonths(model)
   const cashIds = new Set(model.accounts.filter(a => a.cls === 'cash').map(a => a.row.id))
+  const range = flowMonths(model, cashIds)
   const coverageRows = model.rows.coverageInterval.filter(c => cashIds.has(c.accountId))
   const coverage: CoverageInterval[] = coverageRows.filter(c => c.complete)
     .map(c => ({ accountId: c.accountId, from: c.from.slice(0, 7), to: c.to.slice(0, 7) }))
   const required = [...new Set(coverageRows.map(c => c.accountId))]
-  const engine = closed.length ? cashFlow({
-    movements: model.movements.filter(m => cashIds.has(m.accountId)), from: closed[0]!, to: closed.at(-1)!,
+  const engine = range.length ? cashFlow({
+    movements: model.movements.filter(m => cashIds.has(m.accountId)), from: range[0]!, to: range.at(-1)!,
     accounts: model.data.accounts.filter(a => cashIds.has(a.id)), fxRates: model.data.fxRates, policy: model.reportingPolicy,
     coverage, requiredAccountIds: required.length ? required : undefined,
   }) : []
@@ -71,7 +92,7 @@ export function flowSummary(model: Model): FlowSummary {
     return {
       month: row.month, engine: row, income, spending: incomplete ? null : new Num(row.consumption), salary, other,
       otherLabel: other.isZero() || !largestOther ? undefined : largestOther.flowType === 'tax' ? 'Tax refund' : largestOther.description,
-      amortization: new Num(row.debtPrincipal),
+      amortization: new Num(row.debtPrincipal), closed: model.closes.has(row.month),
     }
   })
   const window = months.slice(-12)
@@ -86,7 +107,7 @@ export function flowSummary(model: Model): FlowSummary {
     label: capital(key), monthly: mean(usable.map(m => new Num(m.engine.byCategory[key as keyof CashFlowMonth['byCategory']]))),
   })).filter(c => !c.monthly.isZero()).sort((a, b) => b.monthly.comparedTo(a.monthly))
   const summary: FlowSummary = {
-    months, window, income, spending, saved: income.minus(spending),
+    months, window, open: window.filter(m => !m.closed).length, income, spending, saved: income.minus(spending),
     rate: income.isZero() ? 0 : income.minus(spending).div(income).toNumber(),
     salaryShare: totalIncome.isZero() ? 0 : window.reduce((sum, m) => sum.plus(m.salary), new Num(0)).div(totalIncome).toNumber(),
     amortization: mean(window.map(m => m.amortization)),

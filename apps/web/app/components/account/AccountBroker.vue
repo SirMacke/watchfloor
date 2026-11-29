@@ -4,19 +4,21 @@ import type { BrokerDetail } from '#shared/types/dashboard'
 /** Broker account: value history, holdings, recent flows and, for ISK and KF only, the schablon tax estimate. */
 const props = defineProps<{ detail: BrokerDetail }>()
 
-const RANGES = [{ value: 12, label: '1Y' }, { value: 36, label: '3Y' }, { value: 60, label: '5Y' }]
-const range = ref(36)
-const months = computed(() => props.detail.history.slice(-range.value).map(month => ({
+// Months before the account held anything are not history.
+const held = computed(() => props.detail.history.slice(Math.max(0, props.detail.history.findIndex(month => Number(month.value) !== 0))))
+const { ranges, range, months: shown, note } = useHistoryRange(() => held.value)
+const months = computed(() => shown.value.map(month => ({
   year: month.year, month: month.month, state: month.state, values: [Number(month.value)],
   rows: [['Deposits', money(month.deposits)] as const],
 })))
+const guides = computed(() => niceScale(Math.max(1, ...months.value.map(month => month.values[0] ?? 0)), 4).marks)
 const tax = computed(() => props.detail.tax)
 const valueEntry = computed(() => ({ path: '/entry/value', query: { account: props.detail.accountId } }))
 </script>
 
 <template>
   <main class="frame detail broker">
-    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" />
+    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :account-id="detail.accountId" />
     <div class="broker-layout">
       <div class="broker-main">
         <section class="tile chart-tile broker-history" aria-labelledby="broker-value-title">
@@ -28,10 +30,10 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
                 <span class="delta" :data-direction="detail.yearChange < 0 ? 'down' : 'up'">{{ percent(detail.yearChange, 1, true) }}</span><span>12M</span>
               </p>
             </div>
-            <SegmentBar v-model="range" class="ranges" :options="RANGES" label="History range" />
+            <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
           </div>
-          <div class="chart-subhead"><h3>History</h3><p class="mono broker-open-key"><i class="swatch" aria-hidden="true" />Open</p></div>
-          <MonthlyColumns class="detail-plot" :months="months" :series="[{ label: 'Value', color: 'var(--broker)' }]" :tick="500000" outline-open
+          <div class="chart-subhead"><h3>History</h3><p class="mono broker-open-key"><template v-if="note">{{ note }} · </template><i class="swatch" aria-hidden="true" />Not closed</p></div>
+          <MonthlyColumns class="detail-plot" :months="months" :series="[{ label: 'Value', color: 'var(--broker)' }]" :guides="guides" outline-open
             label="Monthly account value in SEK. Use arrow keys to explore and Escape to dismiss." />
         </section>
         <section class="broker-holdings" aria-labelledby="holdings-title">
@@ -84,8 +86,8 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
           </dl>
         </section>
         <section class="broker-flows" aria-labelledby="broker-flows-title">
-          <div class="statement-head"><h2 id="broker-flows-title">Flows</h2><p class="label">SEK</p></div>
-          <p v-if="!detail.flows.length" class="empty-line">No deposits, withdrawals or dividends in the last two months.</p>
+          <div class="statement-head"><h2 id="broker-flows-title">Deposits and payouts</h2><p class="label">Latest · SEK</p></div>
+          <p v-if="!detail.flows.length" class="empty-line">No deposits, withdrawals or dividends recorded.</p>
           <table v-else class="statement-table" aria-labelledby="broker-flows-title">
             <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Detail</th><th scope="col">Amount</th></tr></thead>
             <tbody>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { EntryAccount, EntryContext, ReportingClass } from '#shared/types/write'
 
-useHead({ title: 'Accounts · Entry' })
+useHead({ title: 'Accounts · Data' })
 const { data, refresh } = await useFetch<EntryContext>('/api/entry/context', { key: 'entry-context' })
 if (!data.value) throw createError({ statusCode: 503, statusMessage: 'Entry data unavailable', fatal: true })
 const context = computed(() => data.value!)
@@ -24,8 +24,8 @@ async function onSaved(id: string) {
 
 <template>
   <main class="frame detail workspace entry">
-    <EntryHead title="Accounts" />
-    <section class="tile entry-panel entry-register" aria-label="Accounts">
+    <EntryHead title="Accounts" help="Everything you own or owe is an account: a bank account, a broker, a wallet, a company, a loan. Click one to change it or to close it." />
+    <section class="tile entry-panel entry-register entry-narrow" aria-label="Accounts">
       <div class="entry-line">
         <span class="micro mono">{{ context.accounts.length }} accounts</span>
         <div class="actions">
@@ -35,7 +35,7 @@ async function onSaved(id: string) {
       </div>
       <table v-if="context.accounts.length" class="entry-table">
         <thead>
-          <tr><th scope="col">Account</th><th scope="col">Owner</th><th scope="col">Bank or provider</th><th scope="col">Value entry</th><th scope="col">Currency</th><th scope="col">Opened</th></tr>
+          <tr><th scope="col">Account</th><th scope="col">Owner</th><th scope="col">Bank or provider</th><th scope="col">Value is entered as</th><th scope="col">Currency</th><th scope="col">Opened</th></tr>
         </thead>
         <tbody>
           <tr v-for="account in context.accounts" :key="account.id" class="clickable" :class="{ closed: account.closedOn }" tabindex="0"
@@ -43,7 +43,7 @@ async function onSaved(id: string) {
             <td><i class="swatch-dot" :style="{ '--swatch': `var(--${SWATCH[account.reportingClass]})` }" aria-hidden="true" />{{ account.name }}</td>
             <td class="muted">{{ holder(account.holderId) }}</td>
             <td class="muted">{{ account.institution }}</td>
-            <td class="muted">{{ account.mode === 'total' ? 'One total' : 'Per holding' }}</td>
+            <td class="muted">{{ account.mode === 'total' ? 'One total' : 'Each holding' }}</td>
             <td class="muted mono">{{ account.pockets.map(p => p.currency).join(' ') || '—' }}</td>
             <td class="muted mono">{{ account.closedOn ? 'Closed ' + account.closedOn : account.openedOn }}</td>
           </tr>

@@ -7,6 +7,8 @@
 !tsconfig.base.json
 !apps/web
 !packages
+# The importer guides are bundled into the app (apps/web/app/utils/guides.ts).
+!docs/importers
 !deploy/migrate/migrate.mjs
 
 **/node_modules

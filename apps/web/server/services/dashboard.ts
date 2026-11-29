@@ -7,7 +7,7 @@ import type {
   MetaResponse, OverviewResponse, PlanningResponse, WealthMonth,
 } from '../../shared/types/dashboard'
 import { MON, MONTH } from '../../shared/utils/format'
-import { loadAssumptions } from './assumptions'
+import { defaultAssumptions, loadAssumptions } from './assumptions'
 import { isoWithOffset, now } from './clock'
 import { demoMode } from './db'
 import { flowSummary, milestones, spendingTags } from './flows'
@@ -99,18 +99,8 @@ export function overview(model: Model): OverviewResponse {
 }
 
 /* ── Accounts ─────────────────────────────────────────────────────────── */
-/** Detail page link for an account row, when its kind has one. */
-export function accountHref(model: Model, info: AccountInfo): string | undefined {
-  switch (info.cls) {
-    case 'cash': return '/accounts/bank#pockets-title'
-    case 'broker': return '/accounts/' + (primaryAccount(model, 'broker')?.row.id === info.row.id ? 'broker' : info.row.id)
-    case 'company': return '/accounts/' + (primaryAccount(model, 'company')?.row.id === info.row.id ? 'company' : info.row.id)
-    case 'p2p': return '/accounts/p2p'
-    case 'physical': return '/accounts/physical#register-title'
-    case 'crypto': return '/accounts/crypto#locations-heading'
-    default: return undefined
-  }
-}
+/** Every account has its own page; the class pages are `/accounts/<group id>`. */
+export const accountHref = (info: AccountInfo) => '/accounts/' + info.row.id
 
 /**
  * The account behind the short detail links `/accounts/broker` and `/accounts/company`: the ISK
@@ -165,9 +155,8 @@ export function accounts(model: Model): AccountsResponse {
     const rows = members.map((info): AccountRow => {
       const source = sources.find(s => s.accounts.includes(info))!
       const native = nativeOf(model, info)
-      const href = accountHref(model, info)
       return {
-        name: info.short, institution: info.institution.name, ...(href ? { href } : {}),
+        name: info.short, institution: info.institution.name, href: accountHref(info),
         source: source.name, freshness: source.state, age: source.age, ...(native ? { native } : {}),
         ...(isClosed(model, info) ? { closed: info.row.closedOn!.slice(0, 7) } : {}),
         history: trail.map(month => {
@@ -194,12 +183,14 @@ export function data(model: Model): DataResponse {
     return close?.state === 'backfill' || /backfill/i.test(close?.reason ?? '')
   }
   const coverage = (info: AccountInfo): CoverageState[] => model.months.map((month) => {
+    const valued = model.accountValuation(month, info.row.id)
+    // Before the account opened and after it closed it is not part of the month: nothing to fill in (plan §5.1).
+    if (valued?.state === 'preOpening' || valued?.state === 'closed') return 'idle'
     if (month === model.currentMonth) return 'open'
     const close = model.closes.get(month)
-    const valued = model.accountValuation(month, info.row.id)
-    const settled: CoverageState = !close ? 'unknown' : backfilled(month) ? 'backfill' : 'closed'
-    // Before the account opened it counts as zero and is not a gap (plan §5.1).
-    if (valued?.state === 'preOpening') return settled
+    // A month that is not closed yet: does the account have a value for it?
+    if (!close) return accountWorth(model, month, info.row.id) === null ? 'unknown' : valued?.flags.incomplete ? 'incomplete' : 'open'
+    const settled: CoverageState = backfilled(month) ? 'backfill' : 'closed'
     if (valued?.state === 'unknown') return 'unknown'
     if (valued?.flags.incomplete) return 'incomplete'
     const gap = close?.gaps.find(g => gapAccount(model, month, g) === info)
@@ -218,10 +209,14 @@ export function data(model: Model): DataResponse {
   return {
     sources: liveSources(sources), updatedAt: isoWithOffset(at, model.policy.timezone),
     months: model.months.map(splitMonth),
-    close: { month: next, latest, valued: due.length - missing.length, total: due.length, missing },
+    close: {
+      month: next, latest, waiting: finished.filter(month => !model.closes.has(month)).length,
+      valued: due.length - missing.length, total: due.length, missing,
+    },
     accounts: model.accounts.map(info => ({
       id: info.row.id, name: info.row.name, short: info.short, source: sources.find(s => s.accounts.includes(info))!.name, asset: info.cls,
-      value: amount(accountWorth(model, model.currentMonth, info.row.id) ?? 0), coverage: coverage(info),
+      value: amount(accountWorth(model, model.currentMonth, info.row.id) ?? 0),
+      ...(isClosed(model, info) ? { closed: info.row.closedOn!.slice(0, 7) } : {}), coverage: coverage(info),
     })),
   }
 }
@@ -235,16 +230,17 @@ export function cashflow(model: Model): CashflowResponse {
   const window = flows.window
   return {
     history: months.map(m => ({
-      ...splitMonth(m.month), state: m.spending === null ? 'incomplete' : 'closed',
+      ...splitMonth(m.month), state: m.spending === null ? 'incomplete' : m.closed ? 'closed' : 'open',
       income: amount(m.income), spending: m.spending === null ? null : amount(m.spending), salary: amount(m.salary),
       other: amount(m.other), ...(m.otherLabel ? { otherLabel: m.otherLabel } : {}), amortization: amount(m.amortization),
     })),
     period: [window[0] ? monthLabel(window[0].month) : '', window.at(-1) ? monthLabel(window.at(-1)!.month) : ''],
+    open: flows.open,
     averages: { income: amount(flows.income, 2), spending: amount(flows.spending, 2), saved: amount(flows.saved, 2), rate: flows.rate },
     categories: flows.categories.map(c => ({ label: c.label, monthly: amount(c.monthly, 2) })),
     tags: spendingTags(model, false),
     basis: [
-      { label: 'Window', value: `${window.length} closed months` },
+      { label: 'Window', value: flows.open ? `${window.length} months · ${flows.open} not closed yet` : `${window.length} closed months` },
       { label: 'Income', value: 'Own-company salary, bonus, refund' },
       { label: 'Excluded', value: 'Own transfers, dividends,\ncontribution repayments' },
     ],
@@ -252,12 +248,20 @@ export function cashflow(model: Model): CashflowResponse {
 }
 
 /* ── Planning ─────────────────────────────────────────────────────────── */
+/**
+ * The projection starts from the latest close when every finished month is closed. Otherwise (nothing closed
+ * yet, or months waiting to be closed) it starts from the month in progress as it stands now, marked provisional.
+ * Without a stored plan the built-in assumptions are used. Null only for an instance without accounts.
+ */
 export function planning(model: Model): PlanningResponse | null {
-  const assumptions = loadAssumptions(model)
-  const closed = closedMonths(model)
-  if (!assumptions || !closed.length) return null
+  if (!model.accounts.length) return null
   const flows = flowSummary(model)
-  const openingMonth = closed.at(-1)!
+  const closed = closedMonths(model)
+  const latest = closed.at(-1)
+  const settled = latest !== undefined && !model.months.some(month => month > latest && month < model.currentMonth)
+  const openingMonth = settled ? latest : model.currentMonth
+  const stored = loadAssumptions(model)
+  const assumptions = stored ?? defaultAssumptions(flows.spending.toNumber(), wealthMonth(model, openingMonth).assets)
   const index = model.months.indexOf(openingMonth)
   const indexOf = (month: string) => index + (Number(month.slice(0, 4)) - Number(openingMonth.slice(0, 4))) * 12
     + Number(month.slice(5, 7)) - Number(openingMonth.slice(5, 7))
@@ -282,6 +286,7 @@ export function planning(model: Model): PlanningResponse | null {
       : { index: Number.MAX_SAFE_INTEGER, factor: 1, label: partPercent, caption: partPercent },
     events: assumptions.events.map(e => ({ index: indexOf(e.month), cash: amount(e.cash), physical: amount(e.physical) })),
     horizonYear: Number(openingMonth.slice(0, 4)) + 14,
+    builtIn: !stored, flowOpen: flows.open,
     flowPeriod: [window[0] ? monthLabel(window[0].month) : '', window.at(-1) ? monthLabel(window.at(-1)!.month) : ''],
   }
 }

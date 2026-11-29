@@ -1,7 +1,7 @@
 # Importer guides
 
 Watchfloor reads the files your banks, brokers and platforms let you download. Nothing logs in on your
-behalf. Drop the files on **Import** (`+` → Import); the app recognises supported exports by their header
+behalf. Drop the files on **Import file** (`+` → Import, or Data → Import file); the app recognises supported exports by their header
 and previews everything before it stores anything. Re-importing the same file, or an overlapping period,
 inserts nothing twice.
 
@@ -35,8 +35,8 @@ Anything else: enter a month-end value by hand (`+` → Value), which is always 
    encrypted.
 
 **Balances.** A file with a running balance gives daily balances directly. A file with transactions only
-(Avanza, Montrose, SaveLend) needs one known balance, an *anchor*, to rebuild month-end values from; enter it
-in the wizard or as a manual value. Months before the earliest evidence stay *unknown*, never zero.
+(Avanza, Montrose, SaveLend) needs one known balance to work out the month-end values from; enter it in the
+import preview or as a value by hand. Months before the earliest value stay "no value", never zero.
 
 **Own-account transfers.** Moving money between your own accounts is not income or spending. Importers mark
 likely transfers; you confirm them in the preview. Wise, PayPal and Revolut recognise transfers to or from

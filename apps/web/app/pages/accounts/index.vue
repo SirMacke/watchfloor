@@ -73,7 +73,11 @@ const entries = (group: (typeof groups.value)[number]): { row: AccountRow | null
           :class="{ 'is-target': route.hash === '#' + group.id }" :aria-labelledby="group.id + '-title'"
           :style="{ '--swatch': group.asset === 'loan' ? 'var(--quiet)' : `var(--${group.asset})` }">
           <div class="group-heading account-grid">
-            <h2 :id="group.id + '-title'"><i class="swatch" aria-hidden="true" />{{ group.label }}</h2>
+            <h2 :id="group.id + '-title'">
+              <NuxtLink class="group-link" :to="'/accounts/' + group.id" :title="'All of ' + group.label + ': the sum and every account in it'">
+                <i class="swatch" aria-hidden="true" />{{ group.label }}<i class="account-arrow" aria-hidden="true" />
+              </NuxtLink>
+            </h2>
             <span class="group-total">{{ fmt(group.total) }}</span>
             <span class="group-share" title="Share of assets">{{ percent(Number(group.total) / total, 1) }}</span>
           </div>
