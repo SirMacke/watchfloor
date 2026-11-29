@@ -106,12 +106,18 @@ describe('POST /api/values/accrued-notes', () => {
     await ok('POST', `/api/accounts/${mismatch}/values`, { month: '2025-10', balance: '900', note: note('950.00', '50.00') })
     await ok('POST', `/api/accounts/${mismatch}/values`, { month: '2025-11', balance: '40', note: note('40', '55') })
     await ok('POST', `/api/accounts/${depot}/values`, { month: '2025-10', balance: '700', note: note('700', '7') })
+    // The other way such notes are written: the statement balance is what can be withdrawn, the accrued part on top.
+    const onTop = await account('Example On Top')
+    await ok('POST', `/api/accounts/${onTop}/values`, { month: '2025-10', balance: '10150', note: note('10000.00', '150.00') })
     const before = (await client.db.select().from(schema.observation)).length
 
     const dry = await ok<AccruedNotesResponse>('POST', '/api/values/accrued-notes', {})
     expect(dry).toMatchObject({ applied: false, inserted: 0 })
     expect(dry.found.filter(f => f.slug === 'example-notes').map(f => [f.date, f.total, f.accrued, f.available])).toEqual([
       ['2025-10-31', '5200.5', '200.5', '5000'], ['2025-11-30', '214.35', '214.35', '0'],
+    ])
+    expect(dry.found.filter(f => f.slug === 'example-on-top').map(f => [f.date, f.total, f.accrued, f.available])).toEqual([
+      ['2025-10-31', '10150', '150', '10000'],
     ])
     expect(dry.skipped.map(s => [s.slug, s.date, s.reason]).sort()).toEqual([
       ['example-mismatch', '2025-10-31', 'The balance in the note differs from the stored value'],
@@ -124,7 +130,7 @@ describe('POST /api/values/accrued-notes', () => {
 
   it('applying stores each value again with its accrued part and leaves the amount alone', async () => {
     const applied = await ok<AccruedNotesResponse>('POST', '/api/values/accrued-notes', { apply: true })
-    expect(applied).toMatchObject({ applied: true, inserted: 2 })
+    expect(applied).toMatchObject({ applied: true, inserted: 3 })
     const stored = await rows(savings)
     expect(stored).toHaveLength(4)
     const split = stored.filter(row => row.accrued !== null)

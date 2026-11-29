@@ -60,7 +60,12 @@ export const accruedNotesHandler: WriteHandler<AccruedNotesResponse> = async (ct
     if (replacedBy.length) { skip('A later value replaced this one'); continue }
     if (reportingClass !== 'cash') { skip('Not a cash or savings account'); continue }
     const total = new Decimal(o.amount!), accrued = new Decimal(parsed.accrued)
-    if (parsed.balance && new Decimal(parsed.balance).minus(total).abs().gt('0.01')) { skip('The balance in the note differs from the stored value'); continue }
+    // The note's balance is either the whole value ("balance 10150 incl. 150") or the part left to withdraw, with
+    // the accrued interest on top ("statement balance 10000 incl. accrued interest 150" stored as 10150).
+    const near = (a: Decimal, b: Decimal) => a.minus(b).abs().lte('0.01')
+    if (parsed.balance && !near(new Decimal(parsed.balance), total) && !near(new Decimal(parsed.balance).plus(accrued), total)) {
+      skip('The balance in the note differs from the stored value'); continue
+    }
     if (accrued.lte(0)) { skip('The accrued amount is not above zero'); continue }
     if (accrued.gt(total)) { skip('The accrued amount is larger than the value'); continue }
     found.push({ ...row, currency: o.unit, total: total.toFixed(), accrued: accrued.toFixed(), available: total.minus(accrued).toFixed() })
