@@ -77,6 +77,26 @@ Losing the key makes the archived originals unreadable; imported rows in the dat
 
 These jobs are the app's only outgoing requests besides Cloudflare's key endpoint in `cloudflare` mode.
 
+## Backups
+
+Compose's optional `backup` service and `pnpm backup` ([self-hosting](self-hosting.md#backups),
+[quickstart](quickstart.md#7-back-up)). Only public keys are configured; the private key stays off the machine.
+
+| Variable | Where | Meaning |
+|---|---|---|
+| `COMPOSE_PROFILES` | Compose `.env` | `backup` turns the service on |
+| `AGE_RECIPIENTS` | both | age public key(s) (`age1...`), space-separated. `pnpm backup` also reads `data/age-recipients.txt` (`AGE_RECIPIENTS_FILE`) |
+| `BACKUP_AT` | Compose | Daily time, 24-hour, local time in `TZ` (default `03:30`) |
+| `BACKUP_RETENTION` | both | Sets to keep (default `14`) |
+| `BACKUP_KEY_VERSION` | both | Label of the key pair, recorded in each manifest (default `v1`) |
+| `WATCHFLOOR_BACKUPS` | Compose | Host folder for the sets (default `deploy/backups`), writable by UID 1000 |
+| `BACKUP_ON_START` | Compose | `1` also takes a set when the service starts |
+| `BACKUP_ROOT` | `pnpm backup` | Folder for the sets (default `data/backups`) |
+| `AGE_IDENTITY_FILE` | restore tests, restore | The age private key file, only while testing or restoring |
+| `AGE_BIN` | `pnpm backup` | The age executable (default `age` on the `PATH`) |
+
+`deploy/backup/backup.sh` run from the host reads its own variables, listed at the top of the script.
+
 ## Compose and local scripts
 
 | Variable | Where | Meaning |

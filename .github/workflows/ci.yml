@@ -33,8 +33,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Typecheck
         run: pnpm typecheck
+      # The pnpm local backup tests (packages/db/test/local-backup.test.ts) need the age CLI.
+      - name: Install age
+        run: sudo apt-get install -y --no-install-recommends age || { sudo apt-get update && sudo apt-get install -y --no-install-recommends age; }
       - name: Unit tests (workspace packages, PGlite)
         run: pnpm test
+        env:
+          WATCHFLOOR_REQUIRE_AGE: "1"
       - name: Unit tests (web)
         run: pnpm --filter @watchfloor/web test
       - name: Build
@@ -157,6 +162,7 @@ jobs:
           echo "sha=$sha" >>"$GITHUB_OUTPUT"
           docker tag "watchfloor:$sha" watchfloor:ci
           docker tag "watchfloor-age:$sha" watchfloor-age:ci
+          docker tag "watchfloor-backup:$sha" watchfloor-backup:ci
           ( cd "$RUNNER_TEMP/dist" && sha256sum -c "watchfloor-$sha.tar.gz.sha256" )
       # Deployable without Docker on the workstation: `gh run download <run-id> -n watchfloor-image-<sha>`
       # (deploy/README.md, "Prebuilt image"). Only builds of main are kept.
@@ -184,6 +190,10 @@ jobs:
           # Application files are not writable by the app user.
           docker run --rm --network none --entrypoint sh watchfloor:ci -c '! test -w /app/server/index.mjs'
           docker run --rm --network none watchfloor-age:ci age --version
+          # The backup service image: unprivileged, with age and a Postgres 17 client, and no Docker CLI.
+          [ "$(docker image inspect -f '{{.Config.User}}' watchfloor-backup:ci)" = 1000:1000 ]
+          docker run --rm --network none --read-only watchfloor-backup:ci sh -c \
+            'age --version && pg_dump --version | grep -q " 17\." && ! command -v docker && BACKUP_AT=03:30 watchfloor-backup next'
 
   stack:
     name: Container stack
@@ -303,6 +313,56 @@ jobs:
           if AGE_IDENTITY_FILE="$t/key.txt" EVIDENCE_DIR="$t/evidence" bash backup/restore-test.sh nightly-20000101T000000Z; then
             echo "::error::restore-test accepted a tampered set"; exit 1
           fi
+      # The optional `backup` service as a self-hoster turns it on (profile "backup", only the age public key,
+      # no Docker socket, no host cron): one set taken now, restore-tested on the host as documented, then the
+      # scheduler started and checked.
+      - name: Backup service (profile backup), one set and a restore test
+        working-directory: deploy
+        run: |
+          dc() { docker compose --env-file .env.example --profile backup "$@"; }
+          t="$RUNNER_TEMP/wf-service"
+          mkdir -p "$t/backups" "$t/evidence"
+          # The service writes as UID 1000 (the web app's user), as into the folder init-env.sh creates.
+          sudo chown 1000:1000 "$t/backups"
+          sudo chmod 700 "$t/backups"
+          dc build backup
+          docker run --rm --network none watchfloor-backup:local age-keygen >"$t/key.txt" 2>/dev/null
+          chmod 600 "$t/key.txt"
+          AGE_RECIPIENTS="$(docker run --rm -i --network none watchfloor-backup:local age-keygen -y <"$t/key.txt")"
+          export AGE_RECIPIENTS WATCHFLOOR_BACKUPS="$t/backups"
+          dc config --quiet
+          # A synthetic archived file written by the app's user, so the archive check has something to count.
+          dc exec -T web sh -c 'mkdir -p /data/archive/ab && printf synthetic >/data/archive/ab/synthetic.wfa'
+          dc run --rm -T backup watchfloor-backup once
+          sets="$(sudo find "$t/backups" -mindepth 1 -maxdepth 1 -type d -name 'nightly-*' -printf '%f\n')"
+          [ "$(printf '%s\n' "$sets" | grep -c .)" = 1 ]
+          set_name="$sets"
+          sudo cat "$t/backups/$set_name/manifest.txt"
+          sudo grep -q '^db.image_ref=postgres:17' "$t/backups/$set_name/manifest.txt"
+          sudo grep -q '^archives.file_count=1$' "$t/backups/$set_name/manifest.txt"
+          if sudo grep -rl -e PGDMP -e synthetic "$t/backups"; then echo "::error::plaintext in the backup set"; exit 1; fi
+          # The set belongs to UID 1000, so the restore test runs with sudo (README.md#backups). Root in the
+          # capability-less age container reads the key only if root owns it.
+          sudo chown 0:0 "$t/key.txt"
+          sudo env AGE_IDENTITY_FILE="$t/key.txt" BACKUP_ROOT="$t/backups" EVIDENCE_DIR="$t/evidence" \
+            AGE_IMAGE=watchfloor-backup:local APP_IMAGE=watchfloor:local bash backup/restore-test.sh "$set_name"
+          sudo cat "$t"/evidence/restore-*.txt
+          sudo grep -q '^app_migrator_noop=passed$' "$t"/evidence/restore-*.txt
+          sudo grep -q '^archives=passed (1 files)$' "$t"/evidence/restore-*.txt
+          # The scheduler: starts hardened on the internal network only, announces its next run.
+          dc up -d backup
+          backup="$(dc ps -q backup)"
+          for _ in $(seq 1 15); do dc logs --no-color backup | grep -q 'next set at' && break; sleep 1; done
+          dc logs --no-color backup
+          dc logs --no-color backup | grep -q 'backup-schedule: next set at'
+          [ "$(docker inspect -f '{{.State.Running}}' "$backup")" = true ]
+          [ "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$backup")" = true ]
+          [ "$(docker inspect -f '{{json .HostConfig.CapDrop}}' "$backup")" = '["ALL"]' ]
+          [ "$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$backup")" = "watchfloor_db " ]
+          if docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$backup" | grep -q docker.sock; then
+            echo "::error::the backup service has the Docker socket"; exit 1
+          fi
+          dc stop backup
       # The documented no-Cloudflare path: the same stack with compose.local.yml, which publishes the app on
       # 127.0.0.1:3000 in local mode. Runs last because it recreates web on a network of its own.
       - name: Local mode overlay (compose.local.yml)

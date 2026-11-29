@@ -31,8 +31,13 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - **Running it:** `pnpm demo` (synthetic data, no Docker), `pnpm local` (your own data on PGlite),
   Docker Compose for a server (`docs/self-hosting.md`). Auth is Cloudflare Access or `AUTH_MODE=local`
   (D-0024).
+- **Backups (D-0026):** Compose has an optional `backup` service (profile `backup`, `deploy/backup/schedule.sh`)
+  that runs `backup.sh` nightly with `DB_ACCESS=libpq`: no Docker socket, no host cron, only the age public key.
+  `pnpm backup`, `pnpm restore-test` and `pnpm restore` do the same for `pnpm local` (`packages/db/src/backup/`).
+  `backup.sh` from a host scheduler still works unchanged.
 - **Checks:** unit and DB tests (Vitest, Postgres 17 in CI), typecheck, gitleaks over the history, a local-mode
-  smoke test, the Compose overlay, an image build on `main`.
+  smoke test, the Compose overlay, backup and restore tests of both the host script and the `backup` service,
+  an image build on `main`.
 - **Scale:** every page answers in under 0.3 s on a real-scale instance (~60k movements, ~20k daily FX rates);
   scale tests hold them to a budget (`apps/web/server/README.md`, "Scale"). Until 2026-11-29 a P2P account page
   pinned the server for minutes (an FX scan per movement).

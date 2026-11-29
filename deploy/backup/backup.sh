@@ -28,6 +28,15 @@
 #   AGE_IMAGE          run age from this image instead of a host binary (see age.Dockerfile)
 #   BACKUP_LABEL       set name prefix (default: nightly)
 #   BACKUP_RETENTION   successful sets of this label to keep (default: 14)
+#   DB_ACCESS          docker (default): pg_dump and psql run inside DB_CONTAINER via `docker exec`.
+#                      libpq: they run here and connect with the PG* variables (PGHOST, PGUSER, PGPASSWORD,
+#                      PGDATABASE, ...); no Docker access is used at all. This is how the Compose `backup`
+#                      service runs it. Nothing is stopped: pg_dump reads one consistent snapshot, and the
+#                      archive directory is copied after it (the app writes an archive file before the row
+#                      that names it, and never deletes one), so every file the dump refers to is in the set.
+#   DB_IMAGE_REF       libpq only: Postgres image reference recorded in the manifest (default: none)
+#   APP_IMAGE_REF      libpq only: app image reference recorded in the manifest (default: none)
+#   FIFO_DIR           directory for the private hashing FIFO (default: the set's own work directory)
 set -Eeuo pipefail
 umask 077
 
@@ -42,6 +51,8 @@ QUIESCE="${QUIESCE:-1}"
 AGE_IMAGE="${AGE_IMAGE:-}"
 LABEL="${BACKUP_LABEL:-nightly}"
 RETENTION="${BACKUP_RETENTION:-14}"
+DB_ACCESS="${DB_ACCESS:-docker}"
+FIFO_DIR="${FIFO_DIR:-}"
 
 log() { printf 'backup: %s\n' "$*"; }
 die() { printf 'backup: %s\n' "$*" >&2; exit "${2:-1}"; }
@@ -49,6 +60,8 @@ die() { printf 'backup: %s\n' "$*" >&2; exit "${2:-1}"; }
 [[ "$LABEL" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "invalid BACKUP_LABEL" 2
 [[ "$RETENTION" =~ ^[1-9][0-9]*$ ]] || die "BACKUP_RETENTION must be a positive integer" 2
 [[ "$BACKUP_KEY_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "invalid BACKUP_KEY_VERSION" 2
+[ "$DB_ACCESS" = docker ] || [ "$DB_ACCESS" = libpq ] || die "DB_ACCESS must be docker or libpq" 2
+if [ -n "$FIFO_DIR" ] && [ ! -d "$FIFO_DIR" ]; then die "FIFO_DIR does not exist: ${FIFO_DIR}" 2; fi
 [ -d "$BACKUP_ROOT" ] || die "BACKUP_ROOT does not exist: ${BACKUP_ROOT}" 2
 if [ -n "$ARCHIVE_DIR" ] && [ ! -d "$ARCHIVE_DIR" ]; then die "ARCHIVE_DIR does not exist: ${ARCHIVE_DIR}" 2; fi
 recipient_args=()
@@ -68,14 +81,22 @@ age_run() {
 }
 age_run --version >/dev/null 2>&1 || die "age is not available (install it or set AGE_IMAGE)" 2
 
-compose_container() {
-  docker compose -f "$COMPOSE_FILE" ps -a -q "$1" 2>/dev/null | head -n1
-}
-DB_CONTAINER="${DB_CONTAINER:-$(compose_container db)}"
-WEB_CONTAINER="${WEB_CONTAINER:-$(compose_container web)}"
-[ -n "$DB_CONTAINER" ] || die "database container not found (set DB_CONTAINER)" 2
-[ "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$DB_CONTAINER" 2>/dev/null)" = healthy ] \
-  || die "database container ${DB_CONTAINER} is not healthy"
+if [ "$DB_ACCESS" = docker ]; then
+  compose_container() {
+    docker compose -f "$COMPOSE_FILE" ps -a -q "$1" 2>/dev/null | head -n1
+  }
+  DB_CONTAINER="${DB_CONTAINER:-$(compose_container db)}"
+  WEB_CONTAINER="${WEB_CONTAINER:-$(compose_container web)}"
+  [ -n "$DB_CONTAINER" ] || die "database container not found (set DB_CONTAINER)" 2
+  [ "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$DB_CONTAINER" 2>/dev/null)" = healthy ] \
+    || die "database container ${DB_CONTAINER} is not healthy"
+else
+  : "${PGHOST:?set PGHOST (DB_ACCESS=libpq)}" "${PGUSER:?set PGUSER (DB_ACCESS=libpq)}" "${PGDATABASE:?set PGDATABASE (DB_ACCESS=libpq)}"
+  for tool in pg_dump psql pg_isready; do command -v "$tool" >/dev/null || die "${tool} is required (DB_ACCESS=libpq)" 2; done
+  pg_isready -q -t 15 || die "database ${PGHOST} is not accepting connections"
+  DB_CONTAINER=""
+  WEB_CONTAINER=""
+fi
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 name="${LABEL}-${stamp}"
@@ -111,15 +132,26 @@ if [ "$QUIESCE" = 1 ] && [ -n "$WEB_CONTAINER" ] && \
   web_stopped=1
   log "web container stopped for a consistent set"
 fi
+if [ "$DB_ACCESS" = libpq ]; then
+  log "DB_ACCESS=libpq: nothing is stopped; one pg_dump snapshot, then the archive directory"
+fi
 
-# shellcheck disable=SC2016 # expanded by the container shell, on purpose
-db_sql() { docker exec "$DB_CONTAINER" sh -c 'psql -X -A -t -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$1"; }
+if [ "$DB_ACCESS" = docker ]; then
+  # shellcheck disable=SC2016 # expanded by the container shell, on purpose
+  db_sql() { docker exec "$DB_CONTAINER" sh -c 'psql -X -A -t -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$1"; }
+  # shellcheck disable=SC2016 # $POSTGRES_* are expanded inside the container
+  db_dump() { docker exec "$DB_CONTAINER" sh -c 'exec pg_dump --format=custom --no-password -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
+else
+  db_sql() { psql -X -A -t -q -v ON_ERROR_STOP=1 -c "$1"; }
+  db_dump() { pg_dump --format=custom --no-password; }
+fi
 
 # Stream a producer into age while hashing the plaintext through a FIFO, so the plaintext
 # hash is recorded without the plaintext ever touching disk. pipefail catches any failure.
 encrypt_stream() { # <output file> <plaintext hash file> -- producer...
   local out="$1" hash_file="$2"; shift 3
   local fifo="${work}/.hash.fifo"
+  [ -z "$FIFO_DIR" ] || fifo="${FIFO_DIR}/.watchfloor-backup-$$.fifo"
   mkfifo -m 600 "$fifo"
   sha256sum <"$fifo" >"$hash_file" &
   hash_pid=$!
@@ -130,9 +162,7 @@ encrypt_stream() { # <output file> <plaintext hash file> -- producer...
   [ -s "$out" ] || die "empty output: ${out}"
 }
 
-# shellcheck disable=SC2016 # $POSTGRES_* are expanded inside the container
-encrypt_stream "${work}/db.dump.age" "${work}/.db.plain" -- \
-  docker exec "$DB_CONTAINER" sh -c 'exec pg_dump --format=custom --no-password -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+encrypt_stream "${work}/db.dump.age" "${work}/.db.plain" -- db_dump
 db_plain_sha="$(cut -d' ' -f1 "${work}/.db.plain")"
 log "database dumped and encrypted"
 
@@ -157,16 +187,27 @@ fi
 
 migrations="$(db_sql "select count(*) || ' ' || coalesce((select hash from drizzle.__drizzle_migrations order by created_at desc, id desc limit 1), 'none') from drizzle.__drizzle_migrations" 2>/dev/null || echo "unknown unknown")"
 roles="$(db_sql "select string_agg(rolname, ',' order by rolname) from pg_roles where rolname !~ '^pg_' and rolcanlogin" || echo unknown)"
-db_user="$(docker exec "$DB_CONTAINER" printenv POSTGRES_USER)"
-db_name="$(docker exec "$DB_CONTAINER" printenv POSTGRES_DB)"
 server_version="$(db_sql 'show server_version')"
-db_image_id="$(docker inspect -f '{{.Image}}' "$DB_CONTAINER")"
-db_image_ref="$(docker inspect -f '{{.Config.Image}}' "$DB_CONTAINER")"
-db_image_digests="$(docker image inspect -f '{{join .RepoDigests ","}}' "$db_image_id" 2>/dev/null || true)"
 web_image_id=none; web_image_ref=none
-if [ -n "$WEB_CONTAINER" ]; then
-  web_image_id="$(docker inspect -f '{{.Image}}' "$WEB_CONTAINER")"
-  web_image_ref="$(docker inspect -f '{{.Config.Image}}' "$WEB_CONTAINER")"
+if [ "$DB_ACCESS" = docker ]; then
+  db_user="$(docker exec "$DB_CONTAINER" printenv POSTGRES_USER)"
+  db_name="$(docker exec "$DB_CONTAINER" printenv POSTGRES_DB)"
+  db_image_id="$(docker inspect -f '{{.Image}}' "$DB_CONTAINER")"
+  db_image_ref="$(docker inspect -f '{{.Config.Image}}' "$DB_CONTAINER")"
+  db_image_digests="$(docker image inspect -f '{{join .RepoDigests ","}}' "$db_image_id" 2>/dev/null || true)"
+  if [ -n "$WEB_CONTAINER" ]; then
+    web_image_id="$(docker inspect -f '{{.Image}}' "$WEB_CONTAINER")"
+    web_image_ref="$(docker inspect -f '{{.Config.Image}}' "$WEB_CONTAINER")"
+  fi
+else
+  # No Docker access: the references come from the environment, and the image IDs are unknown.
+  # restore-test.sh falls back to db.image_ref; pass APP_IMAGE to it for the migrator check.
+  db_user="$PGUSER"
+  db_name="$PGDATABASE"
+  db_image_id=none
+  db_image_ref="${DB_IMAGE_REF:-none}"
+  db_image_digests=""
+  web_image_ref="${APP_IMAGE_REF:-none}"
 fi
 
 cat >"${work}/manifest.txt" <<EOF

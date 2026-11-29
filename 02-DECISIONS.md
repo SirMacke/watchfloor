@@ -197,3 +197,30 @@ Owner: an id in the path says nothing (`/accounts/<uuid>`), and a class page is 
   `/broker`, `/company`. The API takes a slug or an id wherever it took an id; ids stay the stable key in the database
   and in request bodies.
 - The Overview's drill-down uses the same class words in its query (`/?class=brokerage`).
+
+## D-0026 — Backups out of the box: a Compose `backup` service and `pnpm backup` (2026-11-29)
+
+Self-hosters without their own backup system had to schedule `deploy/backup/backup.sh` themselves, and `pnpm local`
+had no backup at all.
+
+- **Compose:** an optional `backup` service behind the Compose profile `backup` (on with `COMPOSE_PROFILES=backup`
+  and `AGE_RECIPIENTS` in `.env`; `init-env.sh` asks for the public key). A profile rather than an overlay file, so
+  it combines with `compose.local.yml` without another `-f`. Its own image (`backup.Dockerfile`: Alpine by digest,
+  age, the Postgres 17 client) runs a plain daily sleep loop (`schedule.sh`, `BACKUP_AT`), not cron or supercronic:
+  one fewer downloaded binary, and it catches up after a suspended host.
+- **No Docker socket.** `backup.sh` gains `DB_ACCESS=libpq`: pg_dump connects to `db` as the schema owner over the
+  internal network. Socket access would be root on the host. The cost is that nothing is quiesced: pg_dump reads one
+  snapshot and the archive directory is copied after it, which is consistent because the app writes an archive file
+  before the row that names it and never deletes one. Image IDs are unknown without Docker access, so the manifest
+  records references and `restore-test.sh` falls back to `db.image_ref`.
+- **Additive only.** `DB_ACCESS` defaults to `docker`, so `backup.sh` and `restore-test.sh` behave as before for
+  existing host-scheduled installs; new variables: `DB_ACCESS`, `DB_IMAGE_REF`, `APP_IMAGE_REF`, `FIFO_DIR`.
+- **The service runs as UID 1000**, the web app's user, because archive files are 0600. The sets go to a host folder
+  (`deploy/backups`, `WATCHFLOOR_BACKUPS`) so they are easy to copy off the machine.
+- **`pnpm local`:** `pnpm backup` refuses while the app has the PGlite directory open (`postmaster.pid`) and holds
+  `data/local/backup.lock`, which `pnpm local` honours. It encrypts PGlite's own data-directory dump and a tar of the
+  archive with the age CLI and refuses without it, so no unencrypted copy is ever written. `pnpm restore-test`
+  checks a set in memory; `pnpm restore` writes into empty folders only. A small tar writer lives in
+  `packages/db/src/backup/tar.ts` because external `tar` is unreliable on Windows.
+- **Keys stay apart:** the sets never contain `master.key` or `WATCHFLOOR_MASTER_KEY`; the docs say to keep the age
+  private key and the master key in a password manager, never on the server or next to the sets.
