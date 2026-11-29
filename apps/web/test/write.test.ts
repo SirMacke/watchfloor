@@ -153,7 +153,9 @@ describe('write routes: accounts, manual values and closes', () => {
     expect(Object.keys(events[0]!).sort()).toEqual(['actorId', 'createdAt', 'eventType', 'id', 'targetId'])
     expect(new Set(events.map(e => e.eventType))).toEqual(new Set(['entity.created', 'account.created', 'account.updated', 'pocket.created',
       'account.closed', 'observation.entered', 'observation.corrected', 'close.published', 'close.corrected']))
-    expect(events.every(e => e.actorId === 'dev' && !/\d{3,}\.\d|1000|1100/.test(e.targetId ?? ''))).toBe(true)
+    // The target is an id or nothing, never an amount. (Searching ids for digits misfired: a random UUID can hold "1000".)
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    expect(events.filter(e => e.actorId !== 'dev' || (e.targetId !== null && !uuid.test(e.targetId)))).toEqual([])
   })
 })
 
