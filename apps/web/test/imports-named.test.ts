@@ -285,18 +285,24 @@ describe('named imports', () => {
     const after = accountDetail(await buildModel(client, built), montrose) as BrokerDetail
     expect(after.value).toBe(before.value)
     expect(after.history.map(h => h.value)).toEqual(before.history.map(h => h.value))
-    expect(after.holdings.map(h => [h.name, h.kind, h.units, h.price, h.value])).toEqual([
-      ['Exempel Global', 'Fund', '18.8456', '103.5', '1951'], ['Cash', undefined, null, null, '3049'],
+    // What the fund at that price leaves of the total is not cash: no cash balance is on record. It is named for
+    // what it is, and the page can say that the price is the fund's last trade, of February 2025.
+    expect(after.holdings.map(h => [h.name, h.kind, h.units, h.price, h.value, h.rest, h.priced])).toEqual([
+      ['Exempel Global', 'Fund', '18.8456', '103.5', '1951', undefined, '2025-02-25'],
+      ['Not broken down', undefined, null, null, '3049', 'unexplained', undefined],
     ])
+    expect(after.pricing).toEqual({ from: '2025-02-25', to: '2025-02-25', lastTrade: true })
+    expect(after.series.map(s => s.label)).toEqual(['Exempel Global', 'Exempel ETP Guld', 'Not broken down'])
 
     // Avanza: a fund and a share in another currency, sold in full; only the fund is held at the last month end.
     const avanza = await account('Holdings Avanza ISK', broker)
     const a = await importTwice([text(AVANZA_HOLDINGS, 'holdings-avanza.csv')], () => avanza, { reconstruct: false })
     expect(a.preview).toMatchObject({ holdings: 5, prices: 4 })
     const detail = accountDetail(await buildModel(client, built), avanza) as BrokerDetail
-    expect(detail.holdings.map(h => [h.name, h.kind, h.units, h.price])).toEqual([
-      ['Testfond Sverige', 'Fund', '5', '160'], ['Cash', undefined, null, null],
+    expect(detail.holdings.map(h => [h.name, h.kind, h.units, h.price, h.rest])).toEqual([
+      ['Testfond Sverige', 'Fund', '5', '160', undefined], ['Not broken down', undefined, null, null, 'unexplained'],
     ])
+    expect(detail.holdings.some(h => h.name === 'Cash')).toBe(false)
 
     // Turned off, nothing is stored for holdings.
     const off = await account('Holdings off', broker)

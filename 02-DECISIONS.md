@@ -279,3 +279,26 @@ width ranges that overlapped). The rules, so later pages follow them:
 - **Text and fonts.** Nothing that carries information is under 12 px; the unit after a figure may be 11 px. The
   font stacks name the Windows faces first and then each platform's own (San Francisco, Roboto).
 - Rates on Planning can be negative, so they keep the full keyboard on touch; amounts get the number pad.
+
+## D-0029 — A class splits into its accounts; cash is said only on evidence (2026-11-29)
+
+Owner: picking Companies on the Overview should split the columns into the companies, and likewise every class into
+the accounts it is made of. And a broker account listed "Cash" that was not cash.
+
+- **Class, then account.** The Overview's drill-down has two levels in one chart: all classes, then one class stacked
+  by its accounts. The second level uses the class page's series (the six largest accounts, then "Other accounts", in
+  shades of the class colour), so the Overview and the class page show the same thing in the same colours. A column
+  keeps the class's value for the month, which for a closed month is the published figure: accounts that add up to
+  more are scaled to fit, and what they leave is "Not split by account" rather than spread over them.
+- **A segment leads on.** At the first level a segment shows its class alone; at the second it opens its account's
+  page, as does its name in the key under the chart. "All classes", Escape and Back lead back. The forecast is not
+  split: it is planned per class.
+- **The accounts are asked for when needed** (`/api/assets/<class>/history`), not sent with every Overview.
+- **Cash only on evidence.** What an account's value exceeds its holdings by is called cash only as far as a cash
+  balance on record says so: the pockets of an account valued by its parts, or, on an account valued by its total, a
+  pocket balance at least as new as the positions it stands next to. Anything else is "Not broken down", in the
+  table and in the chart, with a line saying what it holds (price changes since the prices used, and any cash). A
+  residual is never given a name that claims more than is known; "No breakdown" for months without holdings is the
+  same thing and takes the same name.
+- **Prices are dated.** A holdings table says which prices it uses and from when ("At last trade prices, Aug–Oct
+  2026"); a price from before the month in progress carries its day.

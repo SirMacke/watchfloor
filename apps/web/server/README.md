@@ -13,6 +13,7 @@ between UI and server.
 | `/api/accounts` | `AccountsResponse` | `/accounts` |
 | `/api/accounts/:ref` | `AccountDetail` (union by `kind`): one account, named by its slug or its id | `/accounts/:slug` |
 | `/api/assets/:class` | `ClassDetail`: an asset class (`cash`, `brokerage`, `companies`, `p2p`, `physical`, `crypto`, `liabilities`) | `/assets/:class` |
+| `/api/assets/:class/history` | `ClassHistory`: an asset class's month-ends split by account, each month adding up to the class's value on the Overview (no `liabilities`) | `/?class=:class` |
 | `/api/cashflow` | `CashflowResponse` | `/cashflow` |
 | `/api/planning` | `PlanningResponse` (404 only while there are no accounts) | `/planning` |
 | `/api/planning/projection` | `Record<ProjectionCase, ProjectionPath>` (cases `base`, `part`, `low`, `high`) (`services/simulate.ts`); query overrides any `PlanningInputs` key, 400 on invalid input | `/planning` |
@@ -46,7 +47,8 @@ Contract rules:
   `physical`, `bank`, `company`, `class`. Unknown ids return 404.
 - Broker and crypto details split their history by holding (`series`, and
   `values` per month that add up to the month's value): the largest holdings,
-  `Other (n)`, `Cash`, and `No breakdown` for months without recorded holdings.
+  `Other (n)`, `Cash` (only from a cash balance on record), and `Not broken down` for what the holdings do
+  not explain: all of a month without recorded holdings, and the rest of a month with them.
   The holdings table rows carry the colour of their series.
 
 ## Where the data comes from

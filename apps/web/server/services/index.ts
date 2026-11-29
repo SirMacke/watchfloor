@@ -3,10 +3,10 @@
  * Each builds on the shared read model (`model.ts`), rebuilt when the data changes.
  */
 import type {
-  AccountDetail, AccountsResponse, CashflowResponse, ClassDetail, DataResponse, MetaResponse, OverviewResponse, PlanningInputs, PlanningResponse,
+  AccountDetail, AccountsResponse, CashflowResponse, ClassDetail, ClassHistory, DataResponse, MetaResponse, OverviewResponse, PlanningInputs, PlanningResponse,
 } from '../../shared/types/dashboard'
 import * as pages from './dashboard'
-import { accountDetail, classPage } from './details'
+import { accountDetail, classHistoryPage, classPage } from './details'
 import { useModel } from './model'
 import { simulate, type ProjectionCase, type ProjectionPath } from './simulate'
 
@@ -17,6 +17,8 @@ export const getAccounts = async (): Promise<AccountsResponse> => pages.accounts
 export const getAccountDetail = async (ref: string): Promise<AccountDetail | null> => accountDetail(await useModel(), ref)
 /** A class page by its id (`cash`, `brokerage`, …). */
 export const getAssetClass = async (id: string): Promise<ClassDetail | null> => classPage(await useModel(), id)
+/** A class's month-ends split by account, by the class id; the Overview asks for it when a class is shown alone. */
+export const getAssetClassHistory = async (id: string): Promise<ClassHistory | null> => classHistoryPage(await useModel(), id)
 export const getCashflow = async (): Promise<CashflowResponse> => pages.cashflow(await useModel())
 export const getPlanning = async (): Promise<PlanningResponse | null> => pages.planning(await useModel())
 export const getData = async (): Promise<DataResponse> => pages.data(await useModel())
