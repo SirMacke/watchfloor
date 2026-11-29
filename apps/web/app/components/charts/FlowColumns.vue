@@ -3,7 +3,9 @@
  * Income and spending side by side per month. A tagged purchase is hatched inside
  * the spending column. A month without a complete spending feed shows "?" instead
  * of a short column. A month that is not closed yet is drawn as a dashed outline:
- * its figures are provisional.
+ * its figures are provisional. A month whose spending is partial (D-0027) keeps its
+ * column, outlined in the colour of incomplete coverage, and names the accounts
+ * without a complete statement in the tooltip.
  */
 export interface FlowBar {
   year: number
@@ -15,7 +17,12 @@ export interface FlowBar {
   tagged: number
   /** True for a month that is not closed yet. */
   open?: boolean
+  /** Set when `spending` is a partial figure: how many cash accounts have a complete statement, and the others by name. */
+  partial?: { covered: number; accounts: number; missing: string[] }
 }
+
+/** Accounts named in the tooltip before the rest are counted. */
+const NAMED = 3
 
 const props = withDefaults(defineProps<{ months: FlowBar[]; tick?: number; label: string }>(), { tick: 15000 })
 
@@ -39,7 +46,8 @@ const chart = computed(() => {
       const cx = left + (index + .5) * slot, spendX = cx + gap / 2
       const spendY = month.spending === null ? bottom : y(month.spending)
       return {
-        key: monthKey(month), cx, spendX, label: monthShort(month), showLabel: width.value > 490 || index % 2 === 0, open: Boolean(month.open),
+        key: monthKey(month), cx, spendX, label: monthShort(month), showLabel: width.value > 490 || index % 2 === 0,
+        open: Boolean(month.open), partial: Boolean(month.partial),
         income: topBar(cx - gap / 2 - bar, y(month.income), bar, bottom - y(month.income)),
         spending: month.spending === null ? null : topBar(spendX, spendY, bar, bottom - spendY),
         tagged: month.spending !== null && month.tagged ? { y: spendY, height: y(0) - y(month.tagged), cost: month.tagged } : null,
@@ -51,9 +59,14 @@ const chart = computed(() => {
 const tip = computed(() => {
   const month = selected.value === null ? undefined : props.months[selected.value]
   if (!month) return null
-  const complete = month.spending !== null
-  const saved = complete && month.income > 0 ? percent((month.income - month.spending!) / month.income, 1) + ' saved' : '—'
-  return { title: monthName(month, true), status: !complete ? 'Incomplete' : month.open ? 'Not closed' : 'Closed', value: saved, rows: month.rows }
+  const known = month.spending !== null, partial = month.partial
+  // The savings rate of a single month is shown only when its spending is complete.
+  const saved = known && !partial && month.income > 0 ? percent((month.income - month.spending!) / month.income, 1) + ' saved' : '—'
+  const status = !known ? 'Incomplete' : partial ? `Partial · ${partial.covered} of ${partial.accounts} accounts` : month.open ? 'Not closed' : 'Closed'
+  const missing = partial?.missing.length
+    ? partial.missing.slice(0, NAMED).join(', ') + (partial.missing.length > NAMED ? ` +${partial.missing.length - NAMED} more` : '')
+    : null
+  return { title: monthName(month, true), status, value: saved, rows: month.rows, missing }
 })
 </script>
 
@@ -72,7 +85,7 @@ const tip = computed(() => {
         </template>
         <g v-for="(bar, index) in chart.bars" :key="bar.key">
           <path class="income-bar" :class="{ provisional: bar.open }" :d="bar.income" />
-          <path v-if="bar.spending" class="spend-bar" :class="{ provisional: bar.open }" :d="bar.spending" />
+          <path v-if="bar.spending" class="spend-bar" :class="{ provisional: bar.open, partial: bar.partial }" :d="bar.spending" />
           <text v-else class="axis-label" :x="bar.spendX + chart.bar / 2" :y="chart.bottom - 8" text-anchor="middle">?</text>
           <rect v-if="bar.tagged" :x="bar.spendX" :y="bar.tagged.y" :width="chart.bar" :height="bar.tagged.height"
             fill="url(#flow-hatch)" :data-tagged-cost="bar.tagged.cost" />
@@ -83,6 +96,7 @@ const tip = computed(() => {
     </svg>
     <ChartTooltip :anchor="anchor" :title="tip?.title" :status="tip?.status" :value="tip?.value">
       <TipRows v-if="tip" :rows="tip.rows" />
+      <p v-if="tip?.missing" class="tooltip-note">No complete statement: {{ tip.missing }}</p>
     </ChartTooltip>
   </div>
 </template>
