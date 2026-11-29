@@ -24,8 +24,8 @@ export { project, DEFAULT_RETURNS, DEFAULT_PATHS } from './projection'
 export type {
   ProjectionInput, ProjectionAssumptions, ProjectionEvent, ProjectionPath, ProjectionResult, ProjectionRow, ProjectionBucket, Balances,
 } from './projection'
-export { movementLines, transfersInTransit } from './movements'
-export { classifyImported, foldWords, isSalaryText, matchSpendingRule, spendingRules } from './categorize'
+export { movementFx, movementLines, transfersInTransit } from './movements'
+export { classifyImported, foldPattern, foldWords, isSalaryText, matchSpendingRule, spendingRules, withOwnRules } from './categorize'
 export type { ClassifiableMovement, Classification, RuleFlow, SpendingRule } from './categorize'
 export type { MovementLine } from './movements'
 export { canonicalJson, contentHash, sha256Hex } from './hash'

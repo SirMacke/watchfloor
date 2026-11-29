@@ -6,7 +6,8 @@ Format id `revolut-statement`. Swedish and English headers are both recognised.
 
 In the Revolut app: **Home → Accounts → (a currency account) → ⋯ → Statement**, choose the full period and
 the spreadsheet format (CSV). Repeat for each currency; import all files together so exchanges pair across
-currencies.
+currencies. Keep the file names (`account-statement_<from>_<to>_…`): they state the period, so months in it without
+a transaction count as complete too.
 
 ## What you get
 

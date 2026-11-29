@@ -340,3 +340,61 @@ on 31 December.
   source, as a revision of the original. A value is skipped, with the reason, when the note's balance differs from
   the stored value, the accrued part is not within it, the account is not cash, or a later value replaced it.
   Closed months keep their revisions: no total changes.
+
+## D-0031 — An export counts over the period it states, months without rows included (2026-11-30)
+
+Refines D-0027. On a real instance quiet accounts (a card account unused for a year and a half, a payment service
+used now and then) stayed uncovered for months their exports listed: an export covered only the months between its
+first and last row, so a month without rows never counted, though the export said it had none.
+
+- **The stated period.** Where an export states the period it was made for, every whole calendar month of it counts
+  as complete, also months without rows. The evidence, per format, is in `docs/importers/README.md` ("Complete
+  months"): two dates in the file name (Revolut, Avanza, Wise, SaveLend, and any export whose name carries its range),
+  the year of a PayPal yearly activity report (`Aktivitetsrapport_<year>`), eToro's account summary (start and end
+  date), and for PDF bank statements their printed period cut at the print or closing-balance date (unchanged).
+  Exports that state no period (Kameo, FundingPartner, Montrose, a renamed file) keep their rows' own span.
+- **Guards.** A stated period is cut at the day before the import (an export cannot list what had not happened yet;
+  an archived import uses the day it was first committed). It is ignored when the file has rows more than a week
+  outside it: then the name does not describe the file. A running balance that does not follow, or a history the
+  parser finds incomplete, still means nothing is claimed.
+- **A file without rows** names no account, so its period counts for the import's only account, when the import has
+  just one (a header-only yearly report or currency file next to files with rows). With more than one it counts for
+  none. Spans of one import that overlap or meet are joined; a gap stays unknown.
+- **Imports from before.** `POST /api/imports/archive/coverage` keeps the archived file names, so re-applying it
+  records the stated periods of earlier imports. The trust is in the export's own name: a file renamed to a wrong
+  period, or a yearly report downloaded long before it was imported, would claim too much.
+
+## D-0032 — A cash account can be "savings only": no month waits for its statement (2026-11-30)
+
+A savings account that holds money and only ever moves it to and from own accounts cannot pay for anything, yet D-0027
+made every month it was open partial until it had a statement. Some such accounts have no export at all (only
+month-end values, or an interest figure not yet credited).
+
+- **A setting, not inferred.** A cash account has `savings_only` (default off), set in the account form as
+  "Payments: Used for payments / Savings only". A savings-only account is not among the accounts a month needs for
+  its spending to be complete; rows it does have still count. Only a cash account can have it, and it is turned off
+  when the account moves to another class.
+- **Why not from the evidence.** The alternative, "no movements and a month-end value unchanged apart from interest",
+  needs to know there were no movements, which is exactly what a missing statement leaves open, and an unchanged
+  balance does not rule out a payment met by a deposit in the same month. The owner knows what an account is used
+  for; the setting says it once and is visible.
+- **P2P and broker accounts** are outside the cash-flow boundary already: only accounts of the cash class count
+  (`flows.ts`), so they never make a month partial. A test holds it.
+
+## D-0033 — Own categorisation rules live in the instance's database (2026-11-30)
+
+About two thirds of a real instance's spending was "Unclassified": payments to people and small shops that a public,
+generic rule list (`spending-rules.json`) must never name.
+
+- **Where.** In the instance's `rule` table, never in the repository. A rule is words to match → a spending
+  category, or a flow that takes the movement out of spending (own transfer, tax, income). The words are matched like
+  the built-in patterns: the movement's description and counterparty folded to lower-case ASCII words, whole words in
+  order, `*` for letters or digits inside a word (a lone `*` for a word such as an invoice number).
+- **Order.** Own rules are tried before the built-in ones, in the order they were made (their `priority`), so an own
+  rule can also correct a built-in category for one shop.
+- **On read.** As for the built-in rules, imported rows (classification `import`, not in a transfer group) are
+  classified when the read model is built, so a rule reaches rows stored before it and a deleted rule leaves nothing
+  behind. Rows set by hand, by a transfer link, or by a rule when they were stored are left alone.
+- **API and page.** `GET/POST /api/rules`, `PATCH/DELETE /api/rules/:id`. The Cash flow page lists the window's
+  unclassified imported texts, the most frequent first, grouped with numbers as `*`, each with a way to make a rule
+  from it, and the rules with how many movements each decides.
