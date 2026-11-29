@@ -34,6 +34,9 @@ keywords = ["postgres://", "postgresql://"]
 id = "swedish-personal-identity-number"
 description = "Swedish personal identity number (personnummer). Real identities never belong here."
 regex = '''\b(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-+]\d{4}\b'''
+  [rules.allowlist]
+  description = "The placeholder 19000101-0000 used by synthetic statement fixtures (not a real person)"
+  regexes = ['''^19000101[-+]0000$''']
 
 [[rules]]
 id = "swedish-iban"

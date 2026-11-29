@@ -10,7 +10,8 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   and migrations, Postgres 17 or PGlite, synthetic demo seed), `packages/importers` (CSV mapper, SIE4, named
   formats), `packages/market` (Riksbank/ECB FX, Kraken prices), `apps/web` (Nuxt 4 app and API).
 - **Data in:** accounts, manual month-end values (a total or currency pockets plus holdings), CSV import with a
-  remembered column mapping, named importers (see `docs/importers/`), SIE4 company books, an encrypted raw
+  remembered column mapping, named importers (see `docs/importers/`), SIE4 company books, bank statement PDFs (Skandia, Northmill, Länsförsäkringar, Froda, Fedelta) with
+  spending categories from `packages/domain/src/spending-rules.json`, an encrypted raw
   archive of every imported file (`WATCHFLOOR_MASTER_KEY`), reconstruction of month-ends from anchors, month-end
   holdings and trade prices rebuilt from Avanza and Montrose trades (listed on a total-mode account, not counted).
 - **Pages:** Overview (net worth, change per class, history, allocation, forecast), Accounts with a page per
@@ -26,7 +27,6 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 
 - UI polish rounds from owner review: class drill-down on the Overview, holdings in account charts, readable
   account URLs, mobile layout and load performance.
-- Bank statement PDFs as a named importer, so cash flow has spending for banks that only offer PDFs.
 
 ## Next
 

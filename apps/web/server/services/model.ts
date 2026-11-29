@@ -11,7 +11,7 @@
 import type { Client, Snapshot } from '@watchfloor/db'
 import { dataFingerprint, isoInstant, loadSnapshot, loadValuationData } from '@watchfloor/db'
 import {
-  Num, addMonths, monthRange, normalizePolicy, valueMonth,
+  Num, addMonths, classifyImported, monthRange, normalizePolicy, valueMonth,
   type AccountValuation, type ClosePolicy, type FlowType, type MonthValuation, type Movement, type ReportingPolicy,
   type SpendingCategory, type ValuationData,
 } from '@watchfloor/domain'
@@ -143,7 +143,14 @@ export async function buildModel(client: Client, builtAt = clock()): Promise<Mod
   for (const split of rows.movementSplit) splits.set(split.movementId, [...(splits.get(split.movementId) ?? []), split])
   const tagsOf = new Map<string, string[]>()
   for (const link of rows.movementTag) tagsOf.set(link.movementId, [...(tagsOf.get(link.movementId) ?? []), link.tagId])
-  const movementRows = new Map(rows.movement.map(m => [m.id, { ...m, tagIds: (tagsOf.get(m.id) ?? []).sort() }]))
+  // Imported rows take the built-in spending rules (category, or tax / own transfer / income) at read time, so rows
+  // stored before a rule existed are classified too. Rows set by hand, by a rule of the owner or by a transfer link are left alone.
+  const classified = (m: Row<'movement'>) => {
+    if (m.classification !== 'import' || m.transferGroup) return m
+    const c = classifyImported(m)
+    return { ...m, flowType: c.flowType as Row<'movement'>['flowType'], category: c.category as Row<'movement'>['category'] }
+  }
+  const movementRows = new Map(rows.movement.map(m => [m.id, { ...classified(m), tagIds: (tagsOf.get(m.id) ?? []).sort() }]))
   const movements = [...movementRows.values()].sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.id.localeCompare(b.id))
     .map((m): Movement => ({
       id: m.id, accountId: m.accountId, effectiveDate: m.effectiveDate, amount: m.amount, currency: m.unit,

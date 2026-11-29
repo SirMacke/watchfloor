@@ -1,0 +1,61 @@
+{
+  "$comment": "Built-in spending rules (see packages/domain/README.md, 'Spending categories'). Rules are tried in order and the first match wins. A pattern is matched against the movement text folded to lower-case ASCII words (diacritics and punctuation removed: 'ICA NÄRA' -> 'ica nara', 'WWW.NETFLIX.COM' -> 'www netflix com'); it must cover whole words, '*' stands for any letters or digits inside a word ('apotek*', '*trafikskola'). 'flow' rules move a movement out of spending (tax, own transfers and investments, income); 'category' rules apply to money going out. Add generic merchants only: no personal names, accounts or places.",
+  "version": 1,
+  "rules": [
+    { "id": "tax", "flow": "tax", "match": ["skatteverket", "skattekonto", "preliminarskatt", "kvarskatt", "slutlig skatt", "fordonsskatt", "transportstyrelsen fordonsskatt", "aterbetalning skatt", "skatteaterbaring"] },
+    { "id": "investments", "flow": "transfer", "match": [
+      "avanza", "avanza bank", "nordnet", "montrose", "lysa", "lysa ab", "savelend", "kameo", "fundingpartner", "froda", "fedelta", "collector sparkonto",
+      "ica banken", "northmill", "skandia sparkonto", "fondsparande", "fondkop", "fondköp", "aktieagartillskott", "kapitalforsakring", "isk", "investeringssparkonto",
+      "binance", "kraken", "bybit", "coinbase", "safello", "bitstamp", "etoro", "revolut", "wise", "transferwise"
+    ] },
+    { "id": "salary", "flow": "income", "direction": "in", "match": ["lon", "loneutbetalning", "salary", "csn", "studstod", "studiemedel", "forsakringskassan", "pensionsmyndigheten"] },
+
+    { "category": "fees", "match": ["avgift", "arsavgift", "kortavgift", "aviavgift", "paminnelseavgift", "bankavgift", "uttagsavgift", "valutavaxlingsavgift", "overtrasseringsavgift"] },
+    { "category": "restaurants", "match": [
+      "foodora", "wolt", "uber eats", "ubereats", "mcdonalds", "mc donalds", "burger king", "max burgers", "sibylla", "subway", "dominos", "pizza hut", "pizz*",
+      "sushi*", "restaurang*", "restaurant*", "cafe", "kafe", "espresso house", "starbucks", "waynes coffee", "joe the juice", "pressbyran", "7 eleven",
+      "olearys", "o learys", "vapiano", "jureskogs", "bastard burgers", "frasses", "kebab*", "thai*", "bistro", "pub", "krog"
+    ] },
+    { "category": "groceries", "match": [
+      "ica", "ica nara", "ica supermarket", "ica kvantum", "maxi ica", "coop", "stora coop", "willys", "hemkop", "lidl", "city gross", "citygross", "netto",
+      "mathem", "matsmart", "matse", "mat se", "tempo", "handlarn", "axfood", "picnic", "systembolaget"
+    ] },
+    { "category": "transport", "match": [
+      "sl", "sl se", "storstockholms lokaltrafik", "vasttrafik", "skanetrafiken", "ul", "ostgotatrafiken", "vastmanlands lokaltrafik", "vl", "jlt", "mtr", "sj", "sj ab",
+      "uber", "bolt", "voi", "tier", "lime", "taxi*", "circle k", "okq8", "preem", "st1", "ingo", "shell", "tanka", "easypark", "parkster", "aimo park", "apcoa", "q park",
+      "parkering", "bilprovning", "besikta", "opus bilprovning", "*trafikskola", "trafikskola", "biltvatt", "mobilbiljett", "diesel", "bensin"
+    ] },
+    { "category": "subscriptions", "match": [
+      "spotify", "netflix", "hbo", "hbo max", "disney plus", "disneyplus", "viaplay", "tv4 play", "tv4", "c more", "discovery", "youtube premium", "youtube", "apple com bill",
+      "itunes", "icloud", "google one", "google storage", "audible", "storytel", "bookbeat", "nextory", "adobe", "microsoft 365", "office 365", "dropbox", "openai",
+      "chatgpt", "curiositystream", "tidal", "deezer", "patreon", "playstation plus", "xbox game pass", "nintendo online", "amazon prime", "prime video", "github"
+    ] },
+    { "category": "utilities", "match": [
+      "telia", "tele2", "telenor", "tre se", "hi3g", "comviq", "halebop", "vimla", "fello", "hallon", "bahnhof", "ownit", "com hem", "comhem", "bredband*",
+      "vattenfall", "fortum", "eon", "e on", "ellevio", "tibber", "greenely", "goteborg energi", "malarenergi", "stockholm exergi", "jamtkraft", "skelleftea kraft",
+      "elnat", "fjarrvarme", "vatten och avlopp"
+    ] },
+    { "category": "housing", "match": [
+      "hyra", "hyresavi", "brf", "bostadsrattsforening*", "riksbyggen", "hsb", "heimstaden", "akelius", "wallenstam", "stena fastigheter", "hemforsakring",
+      "if skadeforsakring", "folksam", "lansforsakringar sak", "trygg hansa", "moderna forsakringar", "gjensidige", "fastighetsavgift", "sophamtning"
+    ] },
+    { "category": "health", "match": [
+      "apotek*", "apoteket", "apotek hjartat", "kronans apotek", "lloyds apotek", "apohem", "apotea", "meds", "vardcentral*", "tandlakare", "tandvard*", "folktandvarden",
+      "kry", "min doktor", "mindoktor", "doktor se", "praktikertjanst", "capio", "sats", "nordic wellness", "actic", "friskis", "fitness24seven", "gym*", "optiker", "synsam", "specsavers"
+    ] },
+    { "category": "travel", "match": [
+      "sas", "norwegian", "ryanair", "wizz air", "wizzair", "klm", "lufthansa", "finnair", "booking com", "hotels com", "airbnb", "expedia", "ving", "tui", "apollo",
+      "scandic", "nordic choice", "strawberry", "elite hotels", "best western", "flixbus", "arlanda express", "hertz", "avis", "sixt", "europcar", "hotel*", "hostel*", "vandrarhem"
+    ] },
+    { "category": "leisure", "match": [
+      "steam", "steampowered", "playstation", "nintendo", "xbox", "twitch", "sf bio", "filmstaden", "ticketmaster", "tickster", "biljettkiosken", "liseberg", "grona lund",
+      "bowling*", "epic games", "blizzard", "riot games"
+    ] },
+    { "category": "shopping", "match": [
+      "amazon", "amazon se", "aliexpress", "temu", "shein", "wish", "zalando", "boozt", "ellos", "nelly", "hm", "h m", "hm com", "zara", "uniqlo", "lindex", "kappahl",
+      "dressmann", "stadium", "xxl", "intersport", "ikea", "clas ohlson", "jula", "biltema", "bauhaus", "byggmax", "hornbach", "rusta", "elgiganten", "mediamarkt",
+      "media markt", "netonnet", "webhallen", "inet", "kjell", "kjell co", "power", "komplett", "cdon", "tradera", "blocket", "ebay", "akademibokhandeln", "adlibris",
+      "bokus", "normal", "ahlens", "gekas", "apple store", "lager157", "bestseller", "jack jones", "vero moda"
+    ] }
+  ]
+}
