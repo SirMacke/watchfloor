@@ -141,7 +141,8 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   min-height: var(--header-height);
-  gap: 12px;
+  /* Wide enough that the menu and the right-hand group read as two groups when they come close. */
+  gap: 12px 28px;
 }
 .brand {
   display: inline-flex;
