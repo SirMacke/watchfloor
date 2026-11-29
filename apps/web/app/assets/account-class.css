@@ -73,7 +73,7 @@ a.class-row:focus-visible { position: relative; z-index: 1; outline-offset: -2px
   .class-value { grid-area: 1 / 2; }
   .class-share { display: none; }
   .class-change { display: none; }
-  .class-row .account-status { grid-area: 2 / 2; justify-self: end; font-size: 11px; }
+  .class-row .account-status { grid-area: 2 / 2; justify-self: end; font-size: 12px; }
   .class-row .account-arrow { grid-area: 1 / 3 / 3 / 4; }
   .class-list .zero-toggle { padding-inline: 12px; }
 }
@@ -82,3 +82,13 @@ a.class-row:focus-visible { position: relative; z-index: 1; outline-offset: -2px
 .book .account-columns { gap: 24px clamp(24px, 3.8vw, 60px); }
 .book .account-columns > div { gap: 24px; }
 .account-empty-line { padding: 12px 0; border-top: 1px solid var(--edge); color: var(--muted); font-size: 14px; }
+
+/* Touch: the two ways to update an account are 44 px (`--tap`) targets on a line of their own. */
+@media (pointer: coarse) {
+  .detail-actions { margin-top: 0; gap: 4px 20px; }
+  .detail-actions .quiet-link { white-space: nowrap; }
+}
+@media (pointer: coarse) and (max-width: 520px) {
+  .detail-status:has(.detail-actions) { flex-wrap: wrap; row-gap: 0; }
+  .detail-actions { flex-basis: 100%; justify-content: start; }
+}

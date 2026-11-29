@@ -5,7 +5,9 @@
 import { addPocket, closeAccount, createAccount, createEntity, reopenAccount, setOwnership, updateAccount } from './accounts'
 import { closeMonthHandler, correctionHandler } from './close'
 import type { WriteHandler } from './context'
-import { archiveListHandler, commitHandler, inspectHandler, namedCommitHandler, namedPreviewHandler, previewHandler, reparseHandler } from './imports'
+import {
+  archiveCoverageHandler, archiveListHandler, commitHandler, inspectHandler, namedCommitHandler, namedPreviewHandler, previewHandler, reparseHandler,
+} from './imports'
 import { namedInspectHandler } from './imports-named'
 import { fxBackfillHandler, fxRefreshHandler, jobsHandler, krakenHandler } from '../jobs/handlers'
 import { contextHandler, movementsHandler } from './reads'
@@ -31,6 +33,7 @@ export const WRITE_ROUTES = {
   'POST /api/imports/named': namedCommitHandler,
   'GET /api/imports/archive': archiveListHandler,
   'POST /api/imports/archive/reparse': reparseHandler,
+  'POST /api/imports/archive/coverage': archiveCoverageHandler,
   'GET /api/jobs': jobsHandler,
   'POST /api/jobs/fx-backfill': fxBackfillHandler,
   'POST /api/jobs/fx-refresh': fxRefreshHandler,
@@ -44,6 +47,20 @@ export const WRITE_ROUTES = {
 } satisfies Record<string, WriteHandler>
 
 export type WriteRoute = keyof typeof WRITE_ROUTES
+
+/**
+ * Non-GET routes that store nothing (or, for the archive coverage, nothing unless asked to): the read model
+ * survives them, so a preview does not make the next page rebuild it (`plugins/db.ts`). Every other route
+ * that succeeds is taken to have written.
+ */
+export const KEEPS_READ_MODEL: Partial<Record<WriteRoute, (result: unknown) => boolean>> = {
+  'POST /api/imports/inspect': () => true,
+  'POST /api/imports/preview': () => true,
+  'POST /api/imports/named/inspect': () => true,
+  'POST /api/imports/named/preview': () => true,
+  'POST /api/imports/archive/reparse': () => true,
+  'POST /api/imports/archive/coverage': result => !(result as { applied?: boolean } | undefined)?.applied,
+}
 
 /**
  * Second CSRF layer behind the gate's Origin check: mutations must be JSON. A cross-site HTML form cannot send

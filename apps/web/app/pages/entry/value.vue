@@ -79,7 +79,7 @@ async function save() {
           </select>
         </EntryField>
         <EntryField label="Month" for="v-month" :invalid="invalid === 'month'" hint="The month this value belongs to">
-          <input id="v-month" v-model="month" type="month" :max="context.currentMonth" required>
+          <input id="v-month" v-model="month" type="month" :max="context.currentMonth" required placeholder="YYYY-MM" pattern="\d{4}-\d{2}">
         </EntryField>
         <EntryField label="Date" for="v-date" :invalid="invalid === 'date'" hint="Leave empty for the last day of the month">
           <input id="v-date" v-model="date" type="date" :min="month + '-01'" :max="defaultDate" :placeholder="defaultDate">
@@ -105,7 +105,7 @@ async function save() {
             <button type="button" class="add" @click="pockets.push({ currency: '', amount: '' })">Add currency</button>
           </div>
           <div v-for="(p, i) in pockets" :key="'p' + i" class="row-input" :class="{ invalid: invalid === 'pockets' }">
-            <input v-model="p.currency" aria-label="Currency" maxlength="10" placeholder="SEK" class="mono">
+            <input v-model="p.currency" aria-label="Currency" maxlength="10" placeholder="SEK" class="mono" autocapitalize="characters" autocorrect="off" spellcheck="false">
             <input v-model="p.amount" aria-label="Amount" class="amount" inputmode="decimal" placeholder="0">
             <button type="button" class="remove" aria-label="Remove" @click="pockets.splice(i, 1)">×</button>
           </div>
@@ -114,7 +114,7 @@ async function save() {
             <button type="button" class="add" @click="holdings.push({ symbol: '', quantity: '', price: '', priceCurrency: context.baseCurrency })">Add holding</button>
           </div>
           <div v-for="(h, i) in holdings" :key="'h' + i" class="row-input holding">
-            <input v-model="h.symbol" aria-label="Symbol" maxlength="30" placeholder="Symbol" class="mono">
+            <input v-model="h.symbol" aria-label="Symbol" maxlength="30" placeholder="Symbol" class="mono" autocapitalize="characters" autocorrect="off" spellcheck="false">
             <input v-model="h.quantity" aria-label="Quantity" class="amount" inputmode="decimal" placeholder="Quantity">
             <input v-model="h.price" aria-label="Price" class="amount" inputmode="decimal" placeholder="Price per unit">
             <select v-model="h.priceCurrency" aria-label="Price currency">

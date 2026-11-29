@@ -394,8 +394,13 @@ export type AccountDetail = BrokerDetail | CryptoDetail | P2PDetail | PhysicalDe
 
 export interface FlowMonth extends Period {
   income: Amount
-  /** `null` when the month's spending feed is incomplete. Never shown as low spending. */
+  /** `null` when no cash account open in the month has a complete statement for it. Never shown as low spending. */
   spending: Amount | null
+  /**
+   * Set when `spending` is partial (D-0027): `covered` of the `accounts` cash accounts open in the month have a
+   * complete statement for it; `missing` names the others. The figure is what their imported rows add up to.
+   */
+  partial?: { covered: number; accounts: number; missing: string[] }
   salary: Amount
   other: Amount
   otherLabel?: string
@@ -410,6 +415,8 @@ export interface CashflowResponse {
   history: FlowMonth[]
   /** Months of the averaging window that are not closed yet: the averages can still change. */
   open: number
+  /** Months of the averaging window whose spending is partial; the averages include them. */
+  partial: number
   period: [string, string]
   averages: { income: Amount; spending: Amount; saved: Amount; rate: number }
   categories: { label: string; monthly: Amount }[]

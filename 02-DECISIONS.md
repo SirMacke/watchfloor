@@ -225,7 +225,62 @@ had no backup at all.
 - **Keys stay apart:** the sets never contain `master.key` or `WATCHFLOOR_MASTER_KEY`; the docs say to keep the age
   private key and the master key in a password manager, never on the server or next to the sets.
 
-## D-0028 — A class splits into its accounts; cash is said only on evidence (2026-11-29)
+## D-0027 — Cash flow shows partial months; exports count as complete over their own date span (2026-11-29)
+
+Cash flow showed no spending on a real instance with bank, card and payment-service imports: every month was
+"incomplete". Two causes. A closed or not yet opened cash account was required to have a complete statement in
+every month, so the accounts closed in a bank switch made every later month incomplete and a savings account
+opened recently made every earlier one incomplete. And only PDF bank statements recorded which months they list
+completely; no other importer did, so the accounts fed by exports could never be complete.
+
+- **Which accounts a month needs.** Every personal cash account open on some day of the month (its opening and
+  closing dates). Previously: only the accounts that had any coverage row, in every month.
+- **Complete, partial, unknown.** A month is complete when each of those accounts has a complete statement for it
+  (`coverage_interval`). When only some have, the month is **partial**: its spending is what the imported rows
+  add up to, shown with the share of accounts covered and the names of the others. When none has, or an amount
+  has no FX rate, spending stays unknown (`null`). Partial months count in the twelve-month averages and the
+  categories; the page says how many there are. The savings rate of a single month stays suppressed unless the
+  month is complete (the engine's rule is unchanged). This supersedes the rule that a month with any gap shows
+  no spending at all: hiding the figure entirely hid every month on a real instance. A partial month is still
+  never shown as complete or as plainly low spending.
+- **Evidence for exports.** An export lists every transaction of the period it was made for, and that period
+  holds at least the file's first to last row for every account or currency the file names. So an import counts
+  as complete over the whole calendar months between its first and last row. Files of one import whose spans
+  overlap are one export (the per-currency files of Wise and Revolut, overlapping yearly files); a gap between
+  files that do not overlap stays unknown. Partial months at either end are left out. A running balance that does
+  not follow, or a history the parser itself finds incomplete, means rows are missing, and then nothing is
+  claimed. PDF bank statements keep using their printed period. This assumes that the files of one import were
+  exported together, as the import guides ask.
+- **Imports from before.** `POST /api/imports/archive/coverage` runs each archived named import's parser again
+  with its stored mapping and lists the complete months it finds; with `{"apply": true}` it records them.
+  Nothing else is imported again.
+
+## D-0028 — Touch: 44 px controls, the menu stays, chart detail docked, the background starts still (2026-11-29)
+
+From the mobile audit of 29 Nov (929 of 1 004 controls under 44 px at 390 px; fields that make an iPhone zoom; two
+width ranges that overlapped). The rules, so later pages follow them:
+
+- **Size follows the pointer, not the width.** Under `pointer: coarse` every control is at least 44 px (`--tap`) in
+  its smaller dimension and every field has 16 px text. A mouse keeps the dense layout at any width. A control that
+  is drawn smaller (the round buttons of the top bar, a trail link, a chip) keeps its drawn size inside a box of
+  that size; boxes of two controls never overlap. Where rows are too close for that and taller rows would cost more
+  than they give, the control is dropped on touch instead: the class names in the Overview's change table are plain
+  text there, and the chart and the allocation pick a class.
+- **Top bar.** One row while both sides fit beside a centred menu; two rows up to 860 px. In two rows the menu row
+  stays at the top while the page scrolls (not on a screen under 520 px high) and the brand row scrolls away.
+- **History head.** Below 660 px (760 px on touch) it is laid out in rows, with the forecast switch and the ranges
+  directly above the plot in both the normal and the drill-down state.
+- **Chart detail on touch.** A tap selects a month; its detail is docked across the edge of the screen that is
+  farther from the plot and stays there while a sideways drag walks the months. Up and down scrolls the page and
+  dismisses it. The two company charts have the same detail.
+- **Background.** Refines D-0021: the clouds drift by default only on a screen with a mouse. On a phone or a touch
+  screen the field starts still (it costs about 12 composited frames a second and six screen-sized layers when
+  moving) and the switch in the top bar turns the motion on. Reduced motion leaves no animation and no layer.
+- **Text and fonts.** Nothing that carries information is under 12 px; the unit after a figure may be 11 px. The
+  font stacks name the Windows faces first and then each platform's own (San Francisco, Roboto).
+- Rates on Planning can be negative, so they keep the full keyboard on touch; amounts get the number pad.
+
+## D-0029 — A class splits into its accounts; cash is said only on evidence (2026-11-29)
 
 Owner: picking Companies on the Overview should split the columns into the companies, and likewise every class into
 the accounts it is made of. And a broker account listed "Cash" that was not cash.

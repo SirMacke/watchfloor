@@ -32,9 +32,10 @@ describe('nothing closed yet', () => {
     const flow = await getCashflow()
     expect(flow.history).toHaveLength(24)
     expect([flow.history.at(-1)!.year, flow.history.at(-1)!.month]).toEqual([2026, 10])
-    // Not closed: `open`. A month with a partial feed stays incomplete rather than cheap.
-    expect(new Set(flow.history.map(month => month.state))).toEqual(new Set(['open', 'incomplete']))
-    expect(flow.history.find(m => m.year === 2025 && m.month === 2)).toMatchObject({ state: 'incomplete', spending: null })
+    // Not closed: `open`. A month with a partial feed shows its spending marked partial (D-0027).
+    expect(new Set(flow.history.map(month => month.state))).toEqual(new Set(['open']))
+    expect(flow.history.find(m => m.year === 2025 && m.month === 2)).toMatchObject({ state: 'open', spending: '15042',
+      partial: { covered: 3, accounts: 4, missing: ['Demo Bank · Spending'] } })
     expect(flow.open).toBe(12)
     expect(flow.period).toEqual(['Nov 2025', 'Oct 2026'])
     expect(flow.basis[0]).toEqual({ label: 'Window', value: '12 months · 12 not closed yet' })
