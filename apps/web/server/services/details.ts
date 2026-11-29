@@ -10,7 +10,7 @@
 import { isoInstant } from '@watchfloor/db'
 import {
   Num, addMonths, buildWaterfall, monthEndCutoff, resolveFx, valueAsset,
-  type Asset, type AssetEvent, type OwnershipInterest,
+  type Asset, type AssetEvent, type FxRate, type OwnershipInterest,
 } from '@watchfloor/domain'
 import type {
   AccountDetail, BankDetail, BridgeStep, BrokerDetail, ClassAccount, ClassDetail, CompanyDetail, CryptoDetail, DetailStatus, P2PDetail, Period,
@@ -112,21 +112,47 @@ const base = (model: Model, infos: AccountInfo[]) => ({
 /** The other leg of an own-account transfer, else the counterparty or description. */
 function counterpart(model: Model, movement: Row<'movement'>) {
   if (movement.transferGroup) {
-    const other = [...model.movementRows.values()].find(m => m.transferGroup === movement.transferGroup && m.id !== movement.id)
+    const other = movementIndex(model).byGroup.get(movement.transferGroup)?.find(m => m.id !== movement.id)
     const account = other && model.accounts.find(a => a.row.id === other.accountId)
     if (account) return account.row.name
   }
   return movement.counterparty ?? movement.description
 }
-const movementsIn = (model: Model, infos: AccountInfo[], month: string) => {
-  const ids = new Set(infos.map(i => i.row.id))
-  return [...model.movementRows.values()].filter(m => ids.has(m.accountId) && m.effectiveDate.startsWith(month))
-    .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))
+type MovementRow = Model['movementRows'] extends Map<string, infer R> ? R : never
+/**
+ * Movement rows by account and by transfer group, in the model's row order, built once per model. A household
+ * has tens of thousands of movements; scanning all of them for every month of a page is what made pages slow.
+ */
+const movementIndexes = new WeakMap<Model, { byAccount: Map<string, MovementRow[]>; byGroup: Map<string, MovementRow[]> }>()
+function movementIndex(model: Model) {
+  let index = movementIndexes.get(model)
+  if (!index) {
+    index = { byAccount: new Map(), byGroup: new Map() }
+    for (const row of model.movementRows.values()) {
+      const own = index.byAccount.get(row.accountId)
+      if (own) own.push(row)
+      else index.byAccount.set(row.accountId, [row])
+      if (!row.transferGroup) continue
+      const legs = index.byGroup.get(row.transferGroup)
+      if (legs) legs.push(row)
+      else index.byGroup.set(row.transferGroup, [row])
+    }
+    movementIndexes.set(model, index)
+  }
+  return index
 }
+/** The movements of these accounts, in the model's row order. */
+function rowsOf(model: Model, infos: AccountInfo[]): MovementRow[] {
+  if (infos.length === 1) return movementIndex(model).byAccount.get(infos[0]!.row.id) ?? []
+  const ids = new Set(infos.map(i => i.row.id))
+  return [...model.movementRows.values()].filter(m => ids.has(m.accountId))
+}
+const movementsIn = (model: Model, infos: AccountInfo[], month: string, rows = rowsOf(model, infos)) =>
+  rows.filter(m => m.effectiveDate.startsWith(month))
+    .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))
 /** The latest movements of these accounts, newest first, and a label saying how many there are in all. */
 function latestMovements(model: Model, infos: AccountInfo[], limit = MOVEMENT_LIMIT) {
-  const ids = new Set(infos.map(i => i.row.id))
-  const all = [...model.movementRows.values()].filter(m => ids.has(m.accountId) && m.effectiveDate.slice(0, 7) <= model.currentMonth)
+  const all = rowsOf(model, infos).filter(m => m.effectiveDate.slice(0, 7) <= model.currentMonth)
     .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))
   return { rows: all.slice(0, limit), label: all.length > limit ? `Latest ${limit} of ${all.length}` : all.length === 1 ? '1 in all' : `${all.length} in all` }
 }
@@ -135,7 +161,15 @@ const since = (model: Model, held: (month: string) => boolean) => {
   const first = model.months.findIndex(held)
   return first < 0 ? model.months.slice(-1) : model.months.slice(first)
 }
-const fxInputs = (model: Model, month: string) => monthInputs(model.data, month, model.builtAt.getTime()).fxRates ?? []
+/** The FX rates that can win at a month's cutoff, once per model and month (`monthInputs` scans every input row). */
+const fxCache = new WeakMap<Model, Map<string, FxRate[]>>()
+function fxInputs(model: Model, month: string): readonly FxRate[] {
+  let months = fxCache.get(model)
+  if (!months) fxCache.set(model, months = new Map())
+  let rates = months.get(month)
+  if (!rates) months.set(month, rates = [...monthInputs(model.data, month, model.builtAt.getTime()).fxRates ?? []])
+  return rates
+}
 /** The engine's as-of point for a month-end cutoff (not exported by the domain index). */
 const asOfMonth = (model: Model, month: string) => ({
   effective: Date.parse(monthEndCutoff(month, model.policy.timezone)), recorded: model.builtAt.getTime(), timezone: model.policy.timezone,
@@ -309,7 +343,8 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
   const current = model.currentMonth
   const value = accountWorth(model, current, info.row.id) ?? 0
   const yearAgo = accountWorth(model, addMonths(current, -12), info.row.id)
-  const deposits = (month: string) => sum(movementsIn(model, [info], month).filter(m => m.flowType === 'transfer' && Number(m.amount) > 0)
+  const own = rowsOf(model, [info])
+  const deposits = (month: string) => sum(movementsIn(model, [info], month, own).filter(m => m.flowType === 'transfer' && Number(m.amount) > 0)
     .map(m => Number(m.amount)))
 
   // Positions are informational on a total-mode account: the account total stays the valued figure.
@@ -403,8 +438,9 @@ function crypto(model: Model, infos: AccountInfo[]): CryptoDetail {
   // money moved in adds to it, and money moved out removes basis in proportion to the value withdrawn.
   const first = model.months[0]!
   let invested = num(worth(model, first, infos))
+  const own = rowsOf(model, infos)
   for (const month of model.months.slice(1)) {
-    const moved = [...model.movementRows.values()].filter(m => ids.has(m.accountId) && m.effectiveDate.startsWith(month)
+    const moved = own.filter(m => m.effectiveDate.startsWith(month)
       && (m.flowType === 'transfer' || m.flowType === 'investment_reallocation'))
     const inflow = moved.filter(m => Number(m.amount) > 0).reduce((s, m) => s.plus(m.amount), new Num(0))
     const outflow = moved.filter(m => Number(m.amount) < 0).reduce((s, m) => s.minus(m.amount), new Num(0))
@@ -504,10 +540,15 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
 
   // Interest: each month's own change of the loan book after flows (the waterfall's income line).
   const trail = model.months.slice(-12)
+  // Only these accounts' lines are read, and they depend only on their own movements, movements naming them as
+  // counterparty, and the other legs of their transfer groups (which decide internal vs external).
+  const touches = (m: Model['movements'][number]) => ids.has(m.accountId) || (m.counterpartyAccountId !== undefined && ids.has(m.counterpartyAccountId))
+  const groups = new Set(model.movements.flatMap(m => touches(m) && m.transferGroup ? [m.transferGroup] : []))
+  const relevant = model.movements.filter(m => touches(m) || (m.transferGroup !== undefined && groups.has(m.transferGroup)))
   const interest = trail.map((month) => {
     const waterfall = buildWaterfall({
       opening: model.valuation(addMonths(month, -1)), closing: model.valuation(month),
-      movements: model.movements.filter(m => m.effectiveDate.startsWith(month)),
+      movements: relevant.filter(m => m.effectiveDate.startsWith(month)),
       fxRates: model.data.fxRates, policy: model.reportingPolicy, flowCoverage: [...ids],
     })
     const earned = waterfall.accounts.filter(a => ids.has(a.accountId)).reduce((s, a) => s.plus(a.lines.incomeAndPriceChange), new Num(0))
@@ -667,7 +708,7 @@ function bank(model: Model, infos: AccountInfo[]): BankDetail {
   const value = sign * worth(model, current, infos)
   if (pockets.length) pockets[0]!.sek = amount(value - sum(pockets.slice(1).map(p => Number(p.sek))))
   const year = current.slice(0, 4)
-  const interest = [...model.movementRows.values()].filter(m => ids.has(m.accountId) && m.flowType === 'interest' && m.effectiveDate.startsWith(year))
+  const interest = rowsOf(model, infos).filter(m => m.flowType === 'interest' && m.effectiveDate.startsWith(year))
   const heldAt = model.rows.observation.filter(o => ids.has(o.accountId)).map(o => o.effectiveDate).sort().at(-1) ?? endOf(current)
   const at = asOfMonth(model, current)
   const fxOf = (currency: string) => resolveFx(fxInputs(model, current), currency, model.policy, at)?.rate ?? new Num(0)

@@ -79,7 +79,16 @@ export function flowSummary(model: Model): FlowSummary {
     accounts: model.data.accounts.filter(a => cashIds.has(a.id)), fxRates: model.data.fxRates, policy: model.reportingPolicy,
     coverage, requiredAccountIds: required.length ? required : undefined,
   }) : []
-  const rowsIn = (month: string) => [...model.movementRows.values()].filter(m => cashIds.has(m.accountId) && m.effectiveDate.startsWith(month))
+  // Cash movement rows by month, in row order: one pass instead of a scan of every movement per month.
+  const byMonth = new Map<string, (typeof model.movementRows extends Map<string, infer R> ? R : never)[]>()
+  for (const m of model.movementRows.values()) {
+    if (!cashIds.has(m.accountId)) continue
+    const month = m.effectiveDate.slice(0, 7)
+    const list = byMonth.get(month)
+    if (list) list.push(m)
+    else byMonth.set(month, [m])
+  }
+  const rowsIn = (month: string) => byMonth.get(month) ?? []
   const months = engine.map((row): FlowMonthInfo => {
     const income = new Num(row.disposableIncome)
     const lines = rowsIn(row.month)
@@ -126,7 +135,9 @@ export function spendingTags(model: Model, includePlanned: boolean): SpendingTag
   const assumptions = loadAssumptions(model)
   const to = model.currentMonth
   const tags = model.rows.tag.map((tag) => {
-    const series = tagCostSeries({ movements: model.movements, tag: tag.id, to, fxRates: model.data.fxRates, policy: model.reportingPolicy })
+    // Only movements carrying the tag (on the movement or a split) can add to its cost.
+    const movements = model.movements.filter(m => m.tags?.includes(tag.id) || m.splits?.some(s => s.tags?.includes(tag.id)))
+    const series = tagCostSeries({ movements, tag: tag.id, to, fxRates: model.data.fxRates, policy: model.reportingPolicy })
     const tagged = series.movementIds.map(id => model.movementRows.get(id)!).filter(Boolean)
     const counts = new Map<string, number>()
     for (const row of tagged) if (row.category) counts.set(row.category, (counts.get(row.category) ?? 0) + 1)
