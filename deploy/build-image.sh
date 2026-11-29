@@ -8,9 +8,10 @@
 # macOS, or Docker Engine with the buildx plugin on Linux), git, sha256sum (or shasum), gzip.
 # On Windows run it from Git Bash or WSL with Docker Desktop running.
 #
-# Builds for linux/amd64, tags both images with the commit's short SHA:
-#   watchfloor:<sha>      web + migrate (deploy/Dockerfile)
-#   watchfloor-age:<sha>  age for backups on hosts without it (deploy/backup/age.Dockerfile)
+# Builds for linux/amd64, tags the images with the commit's short SHA:
+#   watchfloor:<sha>         web + migrate (deploy/Dockerfile)
+#   watchfloor-age:<sha>     age for backups on hosts without it (deploy/backup/age.Dockerfile)
+#   watchfloor-backup:<sha>  the optional Compose `backup` service (deploy/backup/backup.Dockerfile)
 # and writes <output-dir>/watchfloor-<sha>.tar.gz with its SHA-256 (.sha256) and the commit and
 # image IDs (.txt) next to it. Transfer the files, then on the target: verify the hash,
 # `docker load`, and compare the image IDs with `docker image inspect -f '{{.Id}}' watchfloor:<sha>`.
@@ -35,6 +36,7 @@ sha="$(git rev-parse --short=12 HEAD)"
 full_sha="$(git rev-parse HEAD)"
 app="watchfloor:${sha}"
 age_img="watchfloor-age:${sha}"
+backup_img="watchfloor-backup:${sha}"
 
 docker buildx build --platform "$platform" --load --pull \
   --label "org.opencontainers.image.revision=${full_sha}" \
@@ -43,6 +45,9 @@ docker buildx build --platform "$platform" --load --pull \
 docker buildx build --platform "$platform" --load --pull \
   --label "org.opencontainers.image.revision=${full_sha}" \
   -f deploy/backup/age.Dockerfile -t "$age_img" deploy/backup
+docker buildx build --platform "$platform" --load --pull \
+  --label "org.opencontainers.image.revision=${full_sha}" \
+  -f deploy/backup/backup.Dockerfile -t "$backup_img" deploy/backup
 
 # Sanity checks on what was built: platform, unprivileged user, migrator present.
 [ "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$app")" = "$platform" ] \
@@ -55,7 +60,7 @@ docker run --rm --network none --entrypoint node "$app" -e \
 
 mkdir -p "$out"
 archive="${out}/watchfloor-${sha}.tar.gz"
-docker save "$app" "$age_img" | gzip -n >"${archive}.partial"
+docker save "$app" "$age_img" "$backup_img" | gzip -n >"${archive}.partial"
 mv -f "${archive}.partial" "$archive"
 if command -v sha256sum >/dev/null; then hasher=(sha256sum); else hasher=(shasum -a 256); fi
 ( cd "$out" && "${hasher[@]}" "$(basename "$archive")" >"$(basename "$archive").sha256" )
@@ -66,6 +71,7 @@ info="${out}/watchfloor-${sha}.txt"
   echo "commit         ${full_sha}"
   echo "app image      ${app}  $(docker image inspect -f '{{.Id}}' "$app")"
   echo "age image      ${age_img}  $(docker image inspect -f '{{.Id}}' "$age_img")"
+  echo "backup image   ${backup_img}  $(docker image inspect -f '{{.Id}}' "$backup_img")"
   echo "archive        $(basename "$archive")"
   echo "sha256         $(cut -d' ' -f1 "${archive}.sha256")"
 } >"$info"

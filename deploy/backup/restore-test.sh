@@ -24,8 +24,10 @@
 #   BACKUP_ROOT        required. Directory that holds the sets
 #   AGE_IDENTITY_FILE  required. age identity (private key) file, readable by this user
 #   EVIDENCE_DIR       where the evidence file is written (default: BACKUP_ROOT/../restore-evidence)
-#   POSTGRES_IMAGE     image for the isolated server (default: the image ID in the manifest)
-#   APP_IMAGE          image whose migrator is checked (default: the image ID in the manifest)
+#   POSTGRES_IMAGE     image for the isolated server (default: the image ID in the manifest, or its image
+#                      reference when the ID is "none", as in sets of the Compose `backup` service)
+#   APP_IMAGE          image whose migrator is checked (default: the image ID in the manifest; a set of the
+#                      Compose `backup` service records none, so the check is skipped unless this is set)
 #   APP_DB_ROLE        runtime role expected in the database (default: watchfloor_app)
 #   RESTORE_TMPFS_SIZE size of the isolated data directory (default: 2g); counts as memory
 #   RESTORE_MEMORY     memory limit of the isolated container (default: 3g)
@@ -76,7 +78,10 @@ manifest="${set_dir}/manifest.txt"
 m() { local v; v="$(grep -m1 "^$1=" "$manifest" | cut -d= -f2-)"; [ -n "$v" ] || die "manifest lacks $1"; printf '%s' "$v"; }
 [ "$(m format)" = watchfloor-backup/1 ] || die "unknown manifest format"
 db_name="$(m db.name)"; db_owner="$(m db.owner_role)"
-POSTGRES_IMAGE="${POSTGRES_IMAGE:-$(m db.image_id)}"
+if [ -z "${POSTGRES_IMAGE:-}" ]; then
+  POSTGRES_IMAGE="$(m db.image_id)"
+  [ "$POSTGRES_IMAGE" != none ] || POSTGRES_IMAGE="$(m db.image_ref)"
+fi
 APP_IMAGE="${APP_IMAGE:-$(m app.image_id)}"
 docker image inspect "$POSTGRES_IMAGE" >/dev/null 2>&1 || die "Postgres image ${POSTGRES_IMAGE} is not present; load or pull it, or set POSTGRES_IMAGE"
 

@@ -42,18 +42,19 @@ To report a vulnerability, see [`SECURITY.md`](../SECURITY.md).
    `local`-mode port to the internet without an authenticating proxy in front.
 2. **Keep secrets out of git.** `deploy/.env` and `data/` are ignored; keep it that way. Generate secrets with
    `deploy/init-env.sh` or `openssl rand`.
-3. **Back up, and test the restore.** Nightly encrypted backups with a restore test are in
-   [`deploy/README.md`](../deploy/README.md#backups). For `pnpm local`, stop the app and copy `data/local/`
-   (database, archive and `master.key`) to encrypted storage. Store the master key and the backup key
-   apart from the backups they unlock (a password manager works).
+3. **Back up, and test the restore.** Compose: turn on the nightly `backup` service
+   ([self-hosting](self-hosting.md#backups)). `pnpm local`: `pnpm backup` and `pnpm restore-test`
+   ([quickstart](quickstart.md#7-back-up)). Both write age-encrypted sets and need only the public key.
+   Copy the sets off the machine. Store the age private key and the master key apart from the backups they
+   unlock and never on the server (a password manager works).
 4. **Update.** Pull new releases; the CI builds and scans every commit.
 
 ## Backups
 
 | Setup | What to back up |
 |---|---|
-| Compose | `deploy/backup/backup.sh` (encrypted `pg_dump` + archive + manifest), `WATCHFLOOR_MASTER_KEY`, `deploy/.env` |
-| `pnpm local` | The `data/local/` folder while the app is stopped (it contains `master.key`) |
+| Compose | The `backup` service or `deploy/backup/backup.sh` (encrypted `pg_dump` + archive + manifest) into `deploy/backups/`, copied off the server; `WATCHFLOOR_MASTER_KEY` and the age private key in a password manager |
+| `pnpm local` | `pnpm backup` (encrypted PGlite data directory + archive + manifest) into `data/backups/`, copied elsewhere; `data/local/master.key` and the age private key in a password manager |
 
 ## For contributors: the repository is public-safe
 
