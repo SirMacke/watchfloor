@@ -68,6 +68,21 @@ describe('cash flow (plan §15.1)', () => {
     expect(cashFlowBaseline(months)).toEqual({ monthlyIncome: '20000', monthlySpending: '0', months: ['2026-06'] })
   })
 
+  it('requires coverage only in the months an account was open (D-0026)', () => {
+    const life = [
+      account('old', 'cash', { lifecycle: [{ effectiveDate: '2020-01-01', kind: 'opened' }, { effectiveDate: '2026-05-31', kind: 'closed' }] }),
+      account('new', 'cash', { lifecycle: [{ effectiveDate: '2026-07-10', kind: 'opened' }] }),
+    ]
+    const months = cashFlow({
+      movements: [], from: '2026-05', to: '2026-08', accounts: life,
+      coverage: [{ accountId: 'old', from: '2020-01', to: '2026-05' }, { accountId: 'new', from: '2026-08', to: '2026-08' }],
+    })
+    expect(months.map((row) => [row.month, row.requiredCoverage, row.missingCoverage])).toEqual([
+      ['2026-05', ['old'], []], ['2026-06', [], []], ['2026-07', ['new'], ['new']], ['2026-08', ['new'], []],
+    ])
+    expect(months[2]!.suppressed).toContain('inadequateCoverage')
+  })
+
   it('builds a cumulative cost series for a spending tag from its first purchase (D-0019)', () => {
     const movements: Movement[] = [
       movement('bank', '2026-02-10', '-8000', 'spending', { tags: ['motorcycle'], category: 'transport' }),

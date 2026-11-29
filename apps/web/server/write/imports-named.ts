@@ -20,7 +20,7 @@
  */
 import { createHash } from 'node:crypto'
 import {
-  accountModeAt, accountPockets, accountsById, ensureInstrument, ensurePocket, existingFingerprints, findImportFile, importedSourceAccounts,
+  accountModeAt, accountPockets, accountsById, ensureInstrument, ensurePocket, existingFingerprints, findImportFile, importedScopes, importedSourceAccounts,
   insertPrices, linkTransferLegs, movementIdBySource, movementsByFingerprint, movementsForAccounts, observationsForAccounts, openAccountsWithInstitution,
   personNames, unlinkedMovements,
   type Database, type ImportCommit,
@@ -195,6 +195,40 @@ export interface PreparedNamed {
   files: NamedFile[]
   preview: Omit<NamedImportPreview, 'token'>
   build: () => Promise<{ commit: ImportCommit, reconstructed: Observations, positions: Observations, prices: Prices, links: PendingLink[], coverage: Coverage[] }>
+}
+
+/**
+ * The run's complete months mapped onto Watchfloor accounts. Coverage is per source account ref; a per-currency
+ * format (Wise, PayPal, Revolut) has one source per currency of the ref, and each account they map to gets it.
+ */
+export function namedCoverage(run: NamedRun, options: Pick<NamedOptions, 'mapping'>, evidence: string): Coverage[] {
+  const out: Coverage[] = []
+  for (const c of run.coverage ?? []) {
+    const accounts = new Set(run.sources.filter(s => s.ref === c.accountRef).map(s => options.mapping[s.key]).filter((id): id is string => !!id))
+    for (const accountId of [...accounts].sort()) out.push({ accountId, from: c.from, to: c.to, evidence })
+  }
+  return out
+}
+
+/**
+ * Coverage of named-format files under a stored mapping, for accounts that still exist, with their names. With
+ * `importId`, the accounts the import's rows were stored in count too: a file committed again with another
+ * mapping keeps the mapping of its first commit in the archive.
+ */
+export async function coverageOfFiles(db: Database, files: NamedFile[], options: NamedOptions, importId?: string) {
+  const run = await runFiles(db, options.format, files, options.ownNames)
+  const coverage = namedCoverage(run, options, NAMED_FORMAT_INFO[options.format].label)
+  if (importId) {
+    const scopes = await importedScopes(db, importId)
+    for (const c of run.coverage ?? []) {
+      for (const s of scopes) {
+        if (s.sourceScope !== scopeOf(options.format, c.accountRef) || coverage.some(x => x.accountId === s.accountId && x.from === c.from)) continue
+        coverage.push({ accountId: s.accountId, from: c.from, to: c.to, evidence: NAMED_FORMAT_INFO[options.format].label })
+      }
+    }
+  }
+  const names = new Map((await accountsById(db, [...new Set(coverage.map(c => c.accountId))])).map(a => [a.id, a.name]))
+  return coverage.filter(c => names.has(c.accountId)).map(c => ({ ...c, account: names.get(c.accountId)! }))
 }
 
 export async function prepareNamed(ctx: WriteContext, files: NamedFile[], options: NamedOptions): Promise<PreparedNamed> {
@@ -389,13 +423,10 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
     }
   }
 
-  // ── Coverage: a bank statement lists every row of its period ──
-  const coverage: Coverage[] = []
-  for (const c of run.coverage ?? []) {
-    const accountId = options.mapping[sourceKeyOf(format, { kind: 'movement', accountRef: c.accountRef, currency: '' } as NamedMovementCandidate)]
-    if (!accountId) continue
-    coverage.push({ accountId, from: c.from, to: c.to, evidence: info.label })
-    notes.push(`${name(accountId)}: every transaction from ${c.from.slice(0, 7)} to ${c.to.slice(0, 7)} is in the file, so cash flow counts these months as complete`)
+  // ── Coverage: a bank statement lists every row of its period, an export every row of its date span (D-0026) ──
+  const coverage = namedCoverage(run, options, info.label)
+  for (const c of coverage) {
+    notes.push(`${name(c.accountId)}: every transaction from ${c.from.slice(0, 7)} to ${c.to.slice(0, 7)} is in the file, so cash flow counts these months as complete`)
   }
   // ── Holdings (Avanza, Montrose): independent of the month-end cash toggle ──
   const positionRows: { accountId: string, position: DerivedObservationCandidate, instrument: HoldingInstrument }[] = []

@@ -11,8 +11,18 @@ export interface FlowMonthInfo {
   engine: CashFlowMonth
   /** Disposable income: income plus signed tax lines (a refund counts). */
   income: InstanceType<typeof Num>
-  /** Null when the spending feed is incomplete: never shown as low spending. */
+  /**
+   * Null when nothing about the month's spending is known: no cash account open in it has a complete
+   * statement, or an amount has no FX rate. Never shown as low spending.
+   */
   spending: InstanceType<typeof Num> | null
+  /**
+   * Cash accounts open in the month and those with a complete statement for it (`coverage_interval`). When
+   * some but not all are covered, `spending` is partial (D-0026): what the imported rows add up to.
+   */
+  coverage: { required: string[]; missing: string[] }
+  /** True when `spending` is shown but some open cash account has no complete statement for the month. */
+  partial: boolean
   salary: InstanceType<typeof Num>
   other: InstanceType<typeof Num>
   otherLabel?: string
@@ -27,6 +37,9 @@ export interface FlowSummary {
   window: FlowMonthInfo[]
   /** Months of the window that are not closed yet. */
   open: number
+  /** Months of the window whose spending is partial, and those without any (`spending: null`). */
+  partial: number
+  unknown: number
   income: InstanceType<typeof Num>
   spending: InstanceType<typeof Num>
   saved: InstanceType<typeof Num>
@@ -61,23 +74,23 @@ export function flowMonths(model: Model, cashIds: Set<string>): string[] {
 }
 
 /**
- * Monthly flows for every month of `flowMonths`. The boundary is the personal cash accounts; coverage
- * comes from `coverage_interval` (complete intervals only) for the accounts that have any, so a month
- * with a partial feed is incomplete rather than cheap.
+ * Monthly flows for every month of `flowMonths`. The boundary is the personal cash accounts. A month is
+ * complete when every cash account open in it has a complete statement for it (`coverage_interval`,
+ * complete intervals only); partial when only some have, and then its spending is what the imported rows
+ * add up to, marked partial (D-0026); unknown (`spending: null`) when none has. So a missing feed is never
+ * read as low spending without saying so.
  */
 export function flowSummary(model: Model): FlowSummary {
   const cached = cache.get(model)
   if (cached) return cached
   const cashIds = new Set(model.accounts.filter(a => a.cls === 'cash').map(a => a.row.id))
   const range = flowMonths(model, cashIds)
-  const coverageRows = model.rows.coverageInterval.filter(c => cashIds.has(c.accountId))
-  const coverage: CoverageInterval[] = coverageRows.filter(c => c.complete)
+  const coverage: CoverageInterval[] = model.rows.coverageInterval.filter(c => c.complete && cashIds.has(c.accountId))
     .map(c => ({ accountId: c.accountId, from: c.from.slice(0, 7), to: c.to.slice(0, 7) }))
-  const required = [...new Set(coverageRows.map(c => c.accountId))]
   const engine = range.length ? cashFlow({
     movements: model.movements.filter(m => cashIds.has(m.accountId)), from: range[0]!, to: range.at(-1)!,
     accounts: model.data.accounts.filter(a => cashIds.has(a.id)), fxRates: model.data.fxRates, policy: model.reportingPolicy,
-    coverage, requiredAccountIds: required.length ? required : undefined,
+    coverage, requiredAccountIds: [...cashIds],
   }) : []
   // Cash movement rows by month, in row order: one pass instead of a scan of every movement per month.
   const byMonth = new Map<string, (typeof model.movementRows extends Map<string, infer R> ? R : never)[]>()
@@ -97,9 +110,11 @@ export function flowSummary(model: Model): FlowSummary {
     const other = income.minus(salary)
     const largestOther = lines.filter(m => (m.flowType === 'income' && !isSalaryText(m.description)) || (m.flowType === 'tax' && Number(m.amount) > 0))
       .sort((a, b) => Number(b.amount) - Number(a.amount))[0]
-    const incomplete = row.suppressed.includes('inadequateCoverage') || row.suppressed.includes('missingFx')
+    const covered = row.requiredCoverage.length - row.missingCoverage.length
+    const known = !row.suppressed.includes('missingFx') && (row.missingCoverage.length === 0 || covered > 0)
     return {
-      month: row.month, engine: row, income, spending: incomplete ? null : new Num(row.consumption), salary, other,
+      month: row.month, engine: row, income, spending: known ? new Num(row.consumption) : null, salary, other,
+      coverage: { required: row.requiredCoverage, missing: row.missingCoverage }, partial: known && row.missingCoverage.length > 0,
       otherLabel: other.isZero() || !largestOther ? undefined : largestOther.flowType === 'tax' ? 'Tax refund' : largestOther.description,
       amortization: new Num(row.debtPrincipal), closed: model.closes.has(row.month),
     }
@@ -116,7 +131,8 @@ export function flowSummary(model: Model): FlowSummary {
     label: capital(key), monthly: mean(usable.map(m => new Num(m.engine.byCategory[key as keyof CashFlowMonth['byCategory']]))),
   })).filter(c => !c.monthly.isZero()).sort((a, b) => b.monthly.comparedTo(a.monthly))
   const summary: FlowSummary = {
-    months, window, open: window.filter(m => !m.closed).length, income, spending, saved: income.minus(spending),
+    months, window, open: window.filter(m => !m.closed).length, partial: window.filter(m => m.partial).length,
+    unknown: window.filter(m => m.spending === null).length, income, spending, saved: income.minus(spending),
     rate: income.isZero() ? 0 : income.minus(spending).div(income).toNumber(),
     salaryShare: totalIncome.isZero() ? 0 : window.reduce((sum, m) => sum.plus(m.salary), new Num(0)).div(totalIncome).toNumber(),
     amortization: mean(window.map(m => m.amortization)),

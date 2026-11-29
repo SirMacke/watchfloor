@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClient, schema, type Client } from '@watchfloor/db'
 import type {
-  ArchiveListResponse, NamedImportPreview, NamedImportResult, NamedInspectResponse, ReparseResponse,
+  ArchiveCoverageResponse, ArchiveListResponse, NamedImportPreview, NamedImportResult, NamedInspectResponse, ReparseResponse,
 } from '../shared/types/imports'
+import { KEEPS_READ_MODEL } from '../server/write/routes'
 import type { CreatedResponse, EntryContext, ImportPreview, ImportResult } from '../shared/types/write'
 import type { BrokerDetail } from '../shared/types/dashboard'
 import { NAMED_FORMAT_INFO, NAMED_FORMATS } from '@watchfloor/importers'
@@ -375,6 +376,28 @@ describe('raw-file archive', () => {
     const reparsed = await ok<ReparseResponse>('POST', '/api/imports/archive/reparse', { importId: result.importId })
     expect(reparsed.parser).toBe('named')
     expect(reparsed.fileNames).toEqual(['paypal-activity.csv'])
+  })
+
+  it('records the coverage of archived imports again from their files, only when asked (D-0026)', async () => {
+    const recorded = async () => (await client.db.select().from(schema.coverageInterval)).map(c => [c.accountId, c.from, c.to].join('|')).sort()
+    const before = await recorded()
+    expect(before.length).toBeGreaterThan(0)
+    await client.db.delete(schema.coverageInterval)
+    const dry = await ok<ArchiveCoverageResponse>('POST', '/api/imports/archive/coverage', {})
+    expect(dry.applied).toBe(false)
+    expect(await recorded()).toEqual([])
+    expect(dry.imports.find(i => i.label === 'PayPal')?.months).toContainEqual({ account: 'PayPal', from: '2025-02', to: '2025-02' })
+    expect(dry.imports.every(i => !i.error)).toBe(true)
+    const applied = await ok<ArchiveCoverageResponse>('POST', '/api/imports/archive/coverage', { apply: true })
+    expect(applied.applied).toBe(true)
+    expect([...new Set(await recorded())]).toEqual([...new Set(before)])
+    await ok<ArchiveCoverageResponse>('POST', '/api/imports/archive/coverage', { apply: true })
+    expect((await recorded()).length).toBe(new Set(before).size)
+    // Previews and a dry run keep the cached read model; commits and an applied run do not (plugins/db.ts).
+    expect(KEEPS_READ_MODEL['POST /api/imports/named/preview']?.({})).toBe(true)
+    expect(KEEPS_READ_MODEL['POST /api/imports/archive/coverage']?.(dry)).toBe(true)
+    expect(KEEPS_READ_MODEL['POST /api/imports/archive/coverage']?.(applied)).toBe(false)
+    expect(KEEPS_READ_MODEL['POST /api/imports/named']).toBeUndefined()
   })
 
   it('keys: a rotated ring still opens old files; production refuses to import without a key', async () => {

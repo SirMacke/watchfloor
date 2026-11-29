@@ -197,3 +197,33 @@ Owner: an id in the path says nothing (`/accounts/<uuid>`), and a class page is 
   `/broker`, `/company`. The API takes a slug or an id wherever it took an id; ids stay the stable key in the database
   and in request bodies.
 - The Overview's drill-down uses the same class words in its query (`/?class=brokerage`).
+
+## D-0026 — Cash flow shows partial months; exports count as complete over their own date span (2026-11-29)
+
+Cash flow showed no spending on a real instance with bank, card and payment-service imports: every month was
+"incomplete". Two causes. A closed or not yet opened cash account was required to have a complete statement in
+every month, so the accounts closed in a bank switch made every later month incomplete and a savings account
+opened recently made every earlier one incomplete. And only PDF bank statements recorded which months they list
+completely; no other importer did, so the accounts fed by exports could never be complete.
+
+- **Which accounts a month needs.** Every personal cash account open on some day of the month (its opening and
+  closing dates). Previously: only the accounts that had any coverage row, in every month.
+- **Complete, partial, unknown.** A month is complete when each of those accounts has a complete statement for it
+  (`coverage_interval`). When only some have, the month is **partial**: its spending is what the imported rows
+  add up to, shown with the share of accounts covered and the names of the others. When none has, or an amount
+  has no FX rate, spending stays unknown (`null`). Partial months count in the twelve-month averages and the
+  categories; the page says how many there are. The savings rate of a single month stays suppressed unless the
+  month is complete (the engine's rule is unchanged). This supersedes the rule that a month with any gap shows
+  no spending at all: hiding the figure entirely hid every month on a real instance. A partial month is still
+  never shown as complete or as plainly low spending.
+- **Evidence for exports.** An export lists every transaction of the period it was made for, and that period
+  holds at least the file's first to last row for every account or currency the file names. So an import counts
+  as complete over the whole calendar months between its first and last row. Files of one import whose spans
+  overlap are one export (the per-currency files of Wise and Revolut, overlapping yearly files); a gap between
+  files that do not overlap stays unknown. Partial months at either end are left out. A running balance that does
+  not follow, or a history the parser itself finds incomplete, means rows are missing, and then nothing is
+  claimed. PDF bank statements keep using their printed period. This assumes that the files of one import were
+  exported together, as the import guides ask.
+- **Imports from before.** `POST /api/imports/archive/coverage` runs each archived named import's parser again
+  with its stored mapping and lists the complete months it finds; with `{"apply": true}` it records them.
+  Nothing else is imported again.

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ImportParseError, detectNamedFile, parseEtoroStatement, readEtoroWorkbook, readWorkbookSheets, runNamedImport,
+  ImportParseError, detectNamedFile, exportCoverage, parseEtoroStatement, readEtoroWorkbook, readWorkbookSheets, runNamedImport,
   savelendPortfolioFromFileName,
 } from '../../src/index.js'
-import type { SheetRows } from '../../src/index.js'
+import type { NamedMovementCandidate, NamedParseResult, SheetRows } from '../../src/index.js'
 import { fixture, fixtureText } from './helpers.js'
 
 const sheets = JSON.parse(fixtureText('etoro-statement.json')) as { accountActivity: SheetRows; closedPositions: SheetRows; accountSummary: SheetRows }
@@ -51,6 +51,30 @@ describe('named format detection and runs', () => {
     expect(savelend.sources.map((s) => s.label)).toEqual(['Portfolio andra-depa', 'Portfolio primary'])
     const etoro = await runNamedImport('etoro-statement', [file('etoro-account-statement.xlsx')])
     expect(etoro.sources).toMatchObject([{ key: 'etoro', currencies: ['USD'], from: '2024-12-31', to: '2025-02-28' }])
+  })
+
+  it('export coverage: whole months between the first and last row of each file, overlapping files joined (D-0026)', async () => {
+    const mv = (accountRef: string, date: string) => ({ kind: 'movement', accountRef, date, amount: '-1', currency: 'SEK' }) as NamedMovementCandidate
+    const fileOf = (...moves: NamedMovementCandidate[]) => ({ candidates: moves, warnings: [] }) as unknown as NamedParseResult
+    // One file: every account in it is complete over the file's span, even one with rows in a single month.
+    expect(exportCoverage([fileOf(mv('a', '2025-01-15'), mv('b', '2025-03-10'), mv('a', '2025-04-03'))], [])).toEqual([
+      { accountRef: 'a', from: '2025-02-01', to: '2025-03-31' }, { accountRef: 'b', from: '2025-02-01', to: '2025-03-31' },
+    ])
+    // Yearly files with a gap between them: the gap (and the partial months at either end) stays unknown.
+    expect(exportCoverage([fileOf(mv('a', '2024-01-03'), mv('a', '2024-12-28')), fileOf(mv('a', '2025-01-02'), mv('a', '2025-12-30'))], [])).toEqual([
+      { accountRef: 'a', from: '2024-02-01', to: '2024-11-30' }, { accountRef: 'a', from: '2025-02-01', to: '2025-11-30' },
+    ])
+    // Overlapping files are one export; rows on the first and last day make those months whole.
+    expect(exportCoverage([fileOf(mv('a', '2024-06-30'), mv('a', '2024-12-31')), fileOf(mv('a', '2024-01-01'), mv('a', '2024-06-30'))], [])).toEqual([
+      { accountRef: 'a', from: '2024-01-01', to: '2024-12-31' },
+    ])
+    // A running balance that does not follow means rows are missing: nothing is claimed.
+    expect(exportCoverage([fileOf(mv('a', '2024-01-01'), mv('a', '2024-12-31'))], [{ code: 'balance-break', message: 'x' }])).toEqual([])
+    // The named runs record it: the PayPal fixture lists January 3 to February 28, so February is complete.
+    const paypal = await runNamedImport('paypal-activity', [file('paypal-activity.csv')])
+    expect(paypal.coverage).toEqual([{ accountRef: 'paypal', from: '2025-02-01', to: '2025-02-28' }])
+    const avanza = await runNamedImport('avanza-transactions', [file('avanza-transactions.csv')])
+    expect(avanza.coverage?.map((c) => c.accountRef)).toEqual(['avanza:1111111', 'avanza:2222222', 'avanza:3333333'])
   })
 
   it('pairs Avanza transfers across files', async () => {

@@ -1,4 +1,5 @@
 import { ImportParseError, decodeImport } from '../shared.js'
+import type { ImportWarning } from '../shared.js'
 import { AVANZA_PARSER_ID, AVANZA_PARSER_VERSION, avanzaParser, parseAvanzaTransactions } from './avanza.js'
 import type { AvanzaAccountSummary } from './avanza.js'
 import { pairTransfers, summarize } from './common.js'
@@ -15,8 +16,8 @@ import {
   FUNDINGPARTNER_PARSER_ID, FUNDINGPARTNER_PARSER_VERSION, fundingpartnerParser, parseFundingpartnerTransactions,
 } from './fundingpartner.js'
 import { REVOLUT_PARSER_ID, REVOLUT_PARSER_VERSION, parseRevolutStatements, revolutParser } from './revolut.js'
-import { readStatementPdfs } from './bank-pdf.js'
-import type { BankStatementResult } from './bank-pdf.js'
+import { readStatementPdfs, wholeMonths } from './bank-pdf.js'
+import type { BankStatementResult, StatementCoverage } from './bank-pdf.js'
 import { firstPageLines, looksLikePdf, readPdfText } from './pdf.js'
 import { SKANDIA_PARSER_ID, SKANDIA_PARSER_VERSION, parseSkandiaStatements, skandiaParser } from './skandia.js'
 import { NORTHMILL_PARSER_ID, NORTHMILL_PARSER_VERSION, northmillParser, parseNorthmillStatements } from './northmill.js'
@@ -170,7 +171,10 @@ export interface NamedRun {
   parserVersion: string
   result: NamedParseResult
   sources: NamedSource[]
-  /** Whole months a statement lists completely, per source account ref (PDF bank statements). */
+  /**
+   * Whole months the files list completely, per source account ref: the statement period of a PDF bank statement,
+   * or the rows' own date span for an export (`exportCoverage`, D-0026).
+   */
   coverage?: { accountRef: string; from: string; to: string }[]
   /** Broker formats (Avanza, Montrose): month-end holdings per source account, rebuilt from the trades. */
   holdings?: AccountHoldings[]
@@ -185,6 +189,45 @@ const PER_CURRENCY = new Set<NamedFormat>([WISE_PARSER_ID, PAYPAL_PARSER_ID, REV
 export function sourceKeyOf(format: NamedFormat, candidate: NamedCandidate): string {
   const currency = candidate.kind === 'movement' ? candidate.currency : candidate.unit
   return PER_CURRENCY.has(format) ? `${candidate.accountRef}|${currency}` : candidate.accountRef
+}
+
+/**
+ * Whole months an export provably lists completely (D-0026). An export lists every transaction of the period it was
+ * made for, and that period holds at least the file's first to last row, for every account or currency in the file
+ * (the file names them, so they were part of the export). Files of one import whose spans overlap are one export
+ * (the per-currency files of Wise and Revolut, overlapping yearly files); a gap between files that do not overlap
+ * stays unknown. Only whole calendar months count, so the months at either end are left out unless a row falls on
+ * the first or the last day. A running balance that does not follow, or a history the parser finds incomplete,
+ * means rows are missing: then nothing is claimed.
+ */
+export function exportCoverage(perFile: readonly NamedParseResult[], warnings: readonly ImportWarning[]): StatementCoverage[] {
+  if (warnings.some((w) => w.code === 'balance-break' || w.code === 'partial-history')) return []
+  const spans = new Map<string, { from: string; to: string }[]>()
+  for (const file of perFile) {
+    const moves = file.candidates.filter((c): c is NamedMovementCandidate => c.kind === 'movement')
+    if (!moves.length) continue
+    const dates = moves.map((m) => m.date).sort()
+    for (const ref of new Set(moves.map((m) => m.accountRef))) {
+      const span = { from: dates[0]!, to: dates.at(-1)! }
+      const list = spans.get(ref)
+      if (list) list.push(span)
+      else spans.set(ref, [span])
+    }
+  }
+  const out: StatementCoverage[] = []
+  for (const [accountRef, list] of [...spans].sort((a, b) => a[0].localeCompare(b[0]))) {
+    list.sort((a, b) => a.from.localeCompare(b.from))
+    const merged: { from: string; to: string }[] = []
+    for (const span of list) {
+      const last = merged.at(-1)
+      if (last && span.from <= last.to) { if (span.to > last.to) last.to = span.to } else merged.push({ ...span })
+    }
+    for (const span of merged) {
+      const months = wholeMonths(span.from, span.to)
+      if (months) out.push({ accountRef, ...months })
+    }
+  }
+  return out
 }
 
 function merge(results: NamedParseResult[], parserId: NamedFormat, parserVersion: string, pairPrefix?: string): NamedParseResult {
@@ -202,12 +245,15 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
   let avanzaAccounts: AvanzaAccountSummary[] = []
   let montroseAccounts: MontroseAccountSummary[] = []
   let coverage: NamedRun['coverage']
+  /** Each file parsed on its own, for `exportCoverage` (the files of a joint parse are parsed again one by one). */
+  let perFile: NamedParseResult[] = []
   const labels = new Map<string, string>()
   switch (format) {
     case AVANZA_PARSER_ID: {
       const parsed = files.map((f) => parseAvanzaTransactions(f.bytes))
       avanzaAccounts = parsed.flatMap((p) => p.accounts)
       result = files.length === 1 ? parsed[0]! : merge(parsed, format, AVANZA_PARSER_VERSION, 'avanza')
+      perFile = parsed
       for (const a of avanzaAccounts) labels.set(a.accountRef, `Account ${a.number}`)
       break
     }
@@ -216,15 +262,20 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
       const refs = portfolios.map((p) => savelendAccountRef(p.portfolio))
       if (new Set(refs).size !== refs.length) throw new ImportParseError('Two files name the same SaveLend portfolio')
       result = parseSavelendTransactions(portfolios)
+      perFile = portfolios.length === 1 ? [result] : portfolios.map((p) => parseSavelendTransactions([p]))
       for (const p of portfolios) labels.set(savelendAccountRef(p.portfolio), `Portfolio ${p.portfolio}`)
       break
     }
-    case WISE_PARSER_ID:
-      result = parseWiseStatements(files.map((f) => f.bytes), { ownNames: options.ownNames ?? [] })
+    case WISE_PARSER_ID: {
+      const own = { ownNames: options.ownNames ?? [] }
+      result = parseWiseStatements(files.map((f) => f.bytes), own)
+      perFile = files.length === 1 ? [result] : files.map((f) => parseWiseStatements([f.bytes], own))
       break
+    }
     case PAYPAL_PARSER_ID: {
       const parsed = files.map((f) => parsePaypalActivity(f.bytes, { ownNames: options.ownNames ?? [] }))
       result = files.length === 1 ? parsed[0]! : merge(parsed, format, PAYPAL_PARSER_VERSION)
+      perFile = parsed
       break
     }
     case ETORO_PARSER_ID: {
@@ -234,17 +285,20 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
         parsed.push(parseEtoroStatement(etoroInputFromSheets(await readWorkbookSheets(f.bytes))))
       }
       result = parsed.length === 1 ? parsed[0]! : merge(parsed, format, ETORO_PARSER_VERSION)
+      perFile = parsed
       break
     }
     case MONTROSE_PARSER_ID: {
       const parsed = files.map((f) => parseMontroseTransactions(f.bytes))
       montroseAccounts = parsed.flatMap((p) => p.accounts)
       result = files.length === 1 ? parsed[0]! : merge(parsed, format, MONTROSE_PARSER_VERSION, 'montrose')
+      perFile = parsed
       for (const a of montroseAccounts) labels.set(a.accountRef, `Account ${a.number}`)
       break
     }
     case KAMEO_PARSER_ID:
       result = parseKameoTransactions(files.map((f) => f.bytes))
+      perFile = files.length === 1 ? [result] : files.map((f) => parseKameoTransactions([f.bytes]))
       break
     case FUNDINGPARTNER_PARSER_ID: {
       const sheets = []
@@ -256,12 +310,14 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
         sheets.push(sheet.rows)
       }
       result = parseFundingpartnerTransactions(sheets)
+      perFile = sheets.length === 1 ? [result] : sheets.map((s) => parseFundingpartnerTransactions([s]))
       break
     }
     case REVOLUT_PARSER_ID: {
       const parsed = parseRevolutStatements(files.map((f) => f.bytes), { ownNames: options.ownNames ?? [] })
       for (const b of parsed.balances) if (b.product) labels.set(b.accountRef, `${NAMED_FORMAT_INFO[format].institution} ${b.product}`)
       result = parsed
+      perFile = files.length === 1 ? [parsed] : files.map((f) => parseRevolutStatements([f.bytes], { ownNames: options.ownNames ?? [] }))
       break
     }
     case SKANDIA_PARSER_ID: case NORTHMILL_PARSER_ID: case LANSFORSAKRINGAR_PARSER_ID: case FRODA_PARSER_ID: case FEDELTA_PARSER_ID: {
@@ -279,6 +335,7 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
     default:
       throw new ImportParseError('Unknown format')
   }
+  coverage ??= exportCoverage(perFile, result.warnings)
   const info = NAMED_FORMAT_INFO[format]
   const sources = new Map<string, NamedSource>()
   for (const c of result.candidates) {

@@ -7,7 +7,9 @@ import {
   decodeImport, IMPORT_LIMITS, ImportParseError, parseCsv, parseSie4, type CsvColumns, type CsvConfig, type NamedFile, type Sie4Result,
 } from '@watchfloor/importers'
 import { classifyImported, contentHash } from '@watchfloor/domain'
-import type { ArchiveListResponse, NamedImportPreview, NamedImportResult, NamedOptions, ReparseResponse } from '../../shared/types/imports'
+import type {
+  ArchiveCoverageResponse, ArchiveListResponse, NamedImportPreview, NamedImportResult, NamedOptions, ReparseResponse,
+} from '../../shared/types/imports'
 import type {
   CsvOptions, ImportCommitRequest, ImportPreview, ImportRequest, ImportResult, InspectResponse, SieOptions,
 } from '../../shared/types/write'
@@ -15,7 +17,7 @@ import { audit, closePolicy, type WriteContext, type WriteHandler } from './cont
 import { notFound, WriteError } from './errors'
 import { archiveConfig, archivedFiles, loadArchive, sha256, storeArchive, type ArchivePayload } from './imports-archive'
 import { fileBytes, parseError } from './imports-files'
-import { applyLinks, importLabel, namedArchivePayload, namedOptions, namedRequest, prepareNamed } from './imports-named'
+import { applyLinks, coverageOfFiles, importLabel, namedArchivePayload, namedOptions, namedRequest, prepareNamed } from './imports-named'
 import * as v from './validate'
 
 /**
@@ -450,4 +452,38 @@ export const reparseHandler: WriteHandler<ReparseResponse> = async (ctx) => {
   const parser = payload.parser === 'sie4' ? 'sie4' : 'csv'
   const { token, options, prepared } = await prepareFrom(ctx.db, parser, payloadFiles(payload)[0]!.bytes, payload.options)
   return { importId, parser, fileNames, options, preview: { token, ...prepared.preview } }
+}
+
+/**
+ * POST /api/imports/archive/coverage — the complete months (cash-flow coverage, D-0026) of every archived named
+ * import, from its parser run again on the archived files with the stored mapping. Writes nothing unless
+ * `{ "apply": true }`, which records them (a month range already recorded is kept once). Nothing else is imported
+ * again. For imports committed before their format recorded coverage.
+ */
+export const archiveCoverageHandler: WriteHandler<ArchiveCoverageResponse> = async (ctx) => {
+  const apply = v.bool(v.object(ctx.body ?? {}, ['apply']), 'apply', false)
+  const imports: ArchiveCoverageResponse['imports'] = []
+  const rows: { accountId: string, from: string, to: string, evidence: string }[] = []
+  for (const file of await listImportFiles(ctx.db, 10_000)) {
+    if (!file.archivedPath || file.parser === 'generic-csv' || file.parser === 'sie4') continue
+    const entry: ArchiveCoverageResponse['imports'][number] = { importId: file.id, label: importLabel(file.parser), months: [] }
+    imports.push(entry)
+    try {
+      const payload = loadArchive(file.archivedPath, file.checksum)
+      if (payload.parser !== 'named') { entry.error = 'Not a named-format import'; continue }
+      const found = await coverageOfFiles(ctx.db, payloadFiles(payload), namedOptions(payload.options), file.id)
+      for (const c of found) {
+        entry.months.push({ account: c.account, from: c.from.slice(0, 7), to: c.to.slice(0, 7) })
+        rows.push({ accountId: c.accountId, from: c.from, to: c.to, evidence: c.evidence })
+      }
+    } catch (error) {
+      // The archive key, a changed format or a file the parser now refuses: report it, go on with the others.
+      entry.error = error instanceof WriteError ? error.body.message : 'The archived files could not be read'
+    }
+  }
+  if (apply && rows.length) {
+    await recordCoverage(ctx.db, rows)
+    await audit(ctx, 'import.coverage', null)
+  }
+  return { applied: apply && rows.length > 0, imports }
 }

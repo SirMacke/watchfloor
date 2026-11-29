@@ -515,6 +515,8 @@ export function buildDemoDataset(): DemoDataset {
     { id: 'cov_spending_2', accountId: 'acc_spending', from: '2025-02-01', to: '2025-02-28', complete: false, evidence: 'Card feed outage, partial month' },
     { id: 'cov_spending_3', accountId: 'acc_spending', from: '2025-03-01', to: '2026-10-31', complete: true, evidence: 'PSD2 transactions' },
     { id: 'cov_savings_1', accountId: 'acc_savings', from: '2022-01-01', to: '2026-10-31', complete: true, evidence: 'Bank CSV export and PSD2' },
+    { id: 'cov_fx_buffer_1', accountId: 'acc_fx_buffer', from: '2022-01-01', to: '2026-10-31', complete: true, evidence: 'PSD2 transactions' },
+    { id: 'cov_travel_1', accountId: 'acc_travel', from: '2022-01-01', to: '2026-10-31', complete: true, evidence: 'PSD2 transactions' },
   )
 
   // ─── Physical register (design/rev5/account-physical.js) ─────────────────────
