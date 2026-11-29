@@ -18,7 +18,10 @@ it; otherwise set it on the Watchfloor account.
 - Buys and sells with signed quantities per ISIN, price, currency.
 - Deposits and withdrawals (Swish, Trustly and bankgiro suggested as transfers), dividends, interest, taxes,
   fees, currency exchanges.
-- Transfers between your Montrose accounts paired; month-end holdings rebuilt from the trades.
+- Transfers between your Montrose accounts paired.
+- Month-end holdings rebuilt from the trades, valued at each instrument's last trade price. They are stored
+  whether or not "Month ends" (the cash rebuild) is on. On an account valued as one total they fill the holdings
+  list on the account page and do not change the total.
 
 ## Quirks
 
@@ -26,3 +29,7 @@ it; otherwise set it on the Watchfloor account.
 - Whether the total already includes brokerage is decided per trade from quantity × price; when currencies
   differ it is assumed included, with one warning.
 - Security transfers and corporate actions import as "other" with their quantity.
+- **Holdings need the whole history.** They are counted from the first trade in the file; units bought before
+  the file starts are missing. The current month's holdings appear once the month has ended (import again then).
+- **Prices are trade prices.** A holding is valued at its last buy or sell, so a fund held without trading keeps
+  an old price until you enter one.

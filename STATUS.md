@@ -11,7 +11,8 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   formats), `packages/market` (Riksbank/ECB FX, Kraken prices), `apps/web` (Nuxt 4 app and API).
 - **Data in:** accounts, manual month-end values (a total or currency pockets plus holdings), CSV import with a
   remembered column mapping, named importers (see `docs/importers/`), SIE4 company books, an encrypted raw
-  archive of every imported file (`WATCHFLOOR_MASTER_KEY`), reconstruction of month-ends from anchors.
+  archive of every imported file (`WATCHFLOOR_MASTER_KEY`), reconstruction of month-ends from anchors, month-end
+  holdings and trade prices rebuilt from Avanza and Montrose trades (listed on a total-mode account, not counted).
 - **Pages:** Overview (net worth, change per class, history, allocation, forecast), Accounts with a page per
   account and per class, Cash flow, Planning, Data (the month to close next, missing values, import, sources,
   coverage), help for each importer at `/help/import`. Months that are not closed show as provisional.
@@ -43,6 +44,8 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - Planning's P2P wind-down is a fixed figure.
 - The cash class page does not list transfers in transit.
 - Entry tables for tags and the CSV column step use the older styling.
+- Imported broker holdings are valued at their last trade price: no provider prices funds or ETPs by ISIN, and
+  the import wizard does not show the holdings and prices counts that the API returns.
 
 ## Hosting target
 

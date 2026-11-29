@@ -7,7 +7,8 @@ import {
 import type {
   Dec, DerivedObservationCandidate, NamedFlowType, NamedMovementCandidate, NamedParseResult, NamedParserInfo, TransferHint,
 } from './common.js'
-import { reconstructMonthEndPositions } from './reconstruct.js'
+import { monthEndHoldings, reconstructMonthEndPositions } from './reconstruct.js'
+import type { AccountHoldings } from './reconstruct.js'
 
 export const MONTROSE_PARSER_ID = 'montrose-transactions'
 export const MONTROSE_PARSER_VERSION = '1'
@@ -237,4 +238,13 @@ export function montroseMonthEndPositions(
   return reconstructMonthEndPositions(movements, {
     accountRef, ...(opening ? { opening: opening.holdings, openingDate: opening.date } : {}),
   })
+}
+
+/**
+ * Month-end holdings of every account in the file, from the first trade to the file's last row, with the last
+ * trade price per instrument and month. Holdings older than the file need opening holdings and are not included.
+ */
+export function montroseMonthEndHoldings(result: MontroseParseResult): AccountHoldings[] {
+  const movements = result.candidates.filter((c): c is NamedMovementCandidate => c.kind === 'movement')
+  return monthEndHoldings(movements, result.summary.dateRange ? { to: result.summary.dateRange.to } : {})
 }

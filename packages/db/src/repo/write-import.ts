@@ -14,7 +14,7 @@ export async function findImportFile(db: Database, checksum: string, parser: str
 }
 
 /** Fingerprints among `fingerprints` already stored for the account under the source kind and scope. */
-export async function existingFingerprints(db: Database, table: 'observation' | 'movement', accountId: string, sourceKind: 'import',
+export async function existingFingerprints(db: Database, table: 'observation' | 'movement', accountId: string, sourceKind: 'import' | 'reconstructed',
   sourceScope: string, fingerprints: string[]) {
   const found = new Set<string>()
   const t = table === 'observation' ? observation : movement

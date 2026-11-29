@@ -224,6 +224,10 @@ use them only with a same-scope anchor and continuous movements.
 - `reconstructMonthEndPositions(movements, { accountRef, opening })` gives
   month-end quantities per instrument from signed trade quantities. A closed
   position is reported once as zero.
+- `monthEndHoldings(movements, { to })` gives, per account, those month-end
+  positions up to `to`, the instruments behind them (name, ISIN, symbol, quote
+  currency, `fund` when a quantity is fractional or the name says fund, else
+  `security`) and the last trade price per instrument and month.
 - `monthEndsBetween(from, to)`.
 
 ### Avanza transactions (`parseAvanzaTransactions`, id `avanza-transactions`)
@@ -268,7 +272,8 @@ The "Transaktioner" export puts all selected accounts in one file:
 
   A configured type that contradicts the rows gives `account-type-mismatch`.
 - **Positions:** `avanzaMonthEndPositions(result, accountRef, opening?)`
-  rebuilds month-end holdings.
+  rebuilds month-end holdings; `avanzaMonthEndHoldings(result)` does it for
+  every account up to the file's last row, with instruments and trade prices.
 - **Known gaps:**
   - No balances, so cash needs an anchor such as an account statement or
     year-end report.
@@ -456,7 +461,9 @@ Callers with rows already extracted pass that object to `parseEtoroStatement`.
   `Antal × Kurs` when price, total and brokerage share a currency; otherwise it
   is assumed included (one `courtage-assumed` warning). `courtageIncluded`
   forces either reading.
-- **Positions:** `montroseMonthEndPositions(result, accountRef, opening?)`.
+- **Positions:** `montroseMonthEndPositions(result, accountRef, opening?)`;
+  `montroseMonthEndHoldings(result)` for every account, with instruments and
+  trade prices.
 - **Known gaps:** no balance column (cash needs an anchor); other type labels
   (security transfers, corporate actions) import as `other` with their
   quantity.

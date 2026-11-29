@@ -15,6 +15,8 @@ import {
   FUNDINGPARTNER_PARSER_ID, FUNDINGPARTNER_PARSER_VERSION, fundingpartnerParser, parseFundingpartnerTransactions,
 } from './fundingpartner.js'
 import { REVOLUT_PARSER_ID, REVOLUT_PARSER_VERSION, parseRevolutStatements, revolutParser } from './revolut.js'
+import { monthEndHoldings } from './reconstruct.js'
+import type { AccountHoldings } from './reconstruct.js'
 
 /** Named file formats the import wizard can run end to end. */
 export const NAMED_FORMATS = [
@@ -142,7 +144,12 @@ export interface NamedRun {
   parserVersion: string
   result: NamedParseResult
   sources: NamedSource[]
+  /** Broker formats (Avanza, Montrose): month-end holdings per source account, rebuilt from the trades. */
+  holdings?: AccountHoldings[]
 }
+
+/** Formats whose trades carry quantities per ISIN, so month-end holdings can be rebuilt from them. */
+const HOLDING_FORMATS = new Set<NamedFormat>([AVANZA_PARSER_ID, MONTROSE_PARSER_ID])
 
 /** Sources split by currency for formats whose balances are per currency inside one account. */
 const PER_CURRENCY = new Set<NamedFormat>([WISE_PARSER_ID, PAYPAL_PARSER_ID, REVOLUT_PARSER_ID])
@@ -256,8 +263,13 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
     if (!source.to || date > source.to) source.to = date
   }
   for (const s of sources.values()) s.currencies.sort()
+  const holdings = HOLDING_FORMATS.has(format)
+    ? monthEndHoldings(result.candidates.filter((c): c is NamedMovementCandidate => c.kind === 'movement'),
+      result.summary.dateRange ? { to: result.summary.dateRange.to } : {})
+    : undefined
   return {
     format, parserId: format, parserVersion: result.parserVersion, result,
     sources: [...sources.values()].sort((a, b) => a.key.localeCompare(b.key)),
+    ...(holdings ? { holdings } : {}),
   }
 }
