@@ -7,6 +7,7 @@
 // - with a valid assertion every page renders, hydrates and passes the Content Security Policy
 // SMOKE_BROWSER=0 skips the browser part.
 import { spawn } from 'node:child_process'
+import { request } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 
@@ -124,6 +125,19 @@ try {
   check('every script tag carries the nonce', (html.match(/<script(?![^>]*\snonce=)/g) ?? []).length, 0)
   check('page shows the net worth', /5\s317\s400/.test(html), true)
   check('page links its favicon and manifest', /rel="icon" href="\/favicon\.svg"/.test(html) && /rel="manifest" href="\/site\.webmanifest"/.test(html), true)
+  // Compression: pages and API JSON per response (server/utils/compress.ts), the built files ahead of time.
+  const encodingOf = (path, accept) => new Promise((resolve, reject) => {
+    const req = request(base + path, { headers: { ...auth, Accept: 'text/html', 'Accept-Encoding': accept } }, (res) => {
+      res.resume()
+      res.on('end', () => resolve(res.headers['content-encoding'] ?? 'none'))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+  check('API JSON is compressed (brotli)', await encodingOf('/api/overview', 'gzip, deflate, br'), 'br')
+  check('pages are compressed (gzip-only client)', await encodingOf('/', 'gzip'), 'gzip')
+  check('built assets are served pre-compressed', await encodingOf(bundle, 'gzip, br'), 'br')
+  check('nothing is compressed for a client that asks for none', await encodingOf('/api/overview', 'identity'), 'none')
   // Cloudflare Rocket Loader defers every script without data-cfasync="false", which breaks hydration.
   for (const path of [...pages, '/entry/accounts', '/entry/import', '/no-such-page']) {
     // Accept: text/html, as a browser sends it; otherwise the 404 is answered as JSON.

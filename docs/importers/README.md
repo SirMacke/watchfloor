@@ -42,6 +42,14 @@ Anything else: enter a month-end value by hand (`+` → Value), which is always 
 (Avanza, Montrose, SaveLend) needs one known balance to work out the month-end values from; enter it in the
 import preview or as a value by hand. Months before the earliest value stay "no value", never zero.
 
+**Complete months.** Cash flow counts a month as complete only when every cash account open in it has a file
+that lists all of that month's transactions; otherwise its spending is shown as partial, naming the accounts
+without one. A PDF bank statement covers its printed period. An export covers the whole calendar months between
+its first and last row: export from the account's first transaction (or the period you want) to today, and import
+all files of one export together. Yearly files that do not overlap leave the days between them uncovered.
+Imports made before an importer recorded this can be counted without importing again:
+`POST /api/imports/archive/coverage` lists what the archived files cover, and `{"apply": true}` records it.
+
 **Own-account transfers.** Moving money between your own accounts is not income or spending. Importers mark
 likely transfers; you confirm them in the preview. Wise, PayPal and Revolut recognise transfers to or from
 you by name: the wizard lists the names it uses (by default your holder names).

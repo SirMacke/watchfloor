@@ -59,7 +59,8 @@ docker compose up -d --build
 ```
 
 Point the proxy at `http://watchfloor:3000`, **pass the original `Host` header** (the app serves only the
-hosts in `WATCHFLOOR_ORIGINS`), and require authentication in the proxy. In local mode the app does not sign
+hosts in `WATCHFLOOR_ORIGINS`), and require authentication in the proxy. The app compresses its own pages, API
+responses and built files (brotli or gzip), so the proxy need not. In local mode the app does not sign
 anyone in; the proxy is the only gate. Examples:
 
 **Caddy** (passes `Host` by default):

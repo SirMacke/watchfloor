@@ -41,6 +41,13 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - **Scale:** every page answers in under 0.3 s on a real-scale instance (~60k movements, ~20k daily FX rates);
   scale tests hold them to a budget (`apps/web/server/README.md`, "Scale"). Until 2026-11-29 a P2P account page
   pinned the server for minutes (an FX scan per movement).
+- **Cash flow coverage (D-0027):** a month is complete when every cash account open in it has a complete
+  statement, partial (spending shown, with the accounts it lacks) when some have, unknown when none has. PDF
+  statements and every named export record the months they list completely; `POST /api/imports/archive/coverage`
+  (`{"apply": true}`) records them for imports from before.
+- **Speed:** previews and inspections no longer drop the read model, a write rebuilds it in the background straight
+  away, and month inputs are indexed once per model (all months' valuations ~3.5 s → ~0.4 s on real-scale data).
+  Pages and API JSON are compressed (brotli or gzip) and the built files are served pre-compressed.
 
 ## In flight
 
@@ -66,7 +73,10 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   the import wizard does not show the holdings and prices counts that the API returns.
 - A broker account valued by its total has no screen to record positions by hand: they come from an importer.
   Until then its history stays undivided.
-- A read-model rebuild after a data change takes about 3 s on a real-scale instance.
+- A read-model rebuild after a data change still reloads every table: about 3 s on PGlite at real scale, most of it
+  the ~60k movement rows. Next: reload only the tables a write changed (per-table versions).
+- The Cash flow chart does not yet mark partial months apart from complete ones (the API sends `partial`; the
+  projection inputs say how many months are partial and which accounts lack statements).
 - The README screenshots in `design/app-screenshots/` predate the drill-down and the history by holding.
 
 ## Hosting target

@@ -395,8 +395,15 @@ describe('cash flow', () => {
     expect(flow.averages.rate).toBeCloseTo(0.5094616639477978, 9)
     near(flow.averages.income, 51083.33, 0.01)
     near(flow.averages.spending, 25058.33, 0.01)
+    // Every cash account has a complete statement for the window; February 2025 lacks one for one account (D-0027).
+    expect(flow.partial).toBe(0)
+    expect(flow.history.filter(month => month.partial).map(month => [month.year, month.month])).toEqual([[2025, 2]])
+    expect(flow.basis[1]).toEqual({ label: 'Spending', value: '12 complete months' })
     const february = flow.history.find(m => m.year === 2025 && m.month === 2)!
-    expect(february).toMatchObject({ state: 'incomplete', spending: null, income: '47500', amortization: '2600' })
+    expect(february).toMatchObject({
+      state: 'closed', spending: '15042', income: '47500', amortization: '2600',
+      partial: { covered: 3, accounts: 4, missing: ['Demo Bank · Spending'] },
+    })
     expect(flow.tags.flatMap(tag => tag.entries).every(entry => !entry.planned)).toBe(true)
     expect(flow.categories[0]).toMatchObject({ label: 'Housing' })
   })

@@ -7,7 +7,7 @@ import type { H3Event } from 'h3'
 import { useDatabase } from '../services/db'
 import type { Identity } from '../utils/access'
 import { WriteError } from './errors'
-import { mutationRejection, WRITE_ROUTES, type WriteRoute } from './routes'
+import { KEEPS_READ_MODEL, mutationRejection, WRITE_ROUTES, type WriteRoute } from './routes'
 
 const MAX_BODY = 96 * 1024 * 1024
 
@@ -37,11 +37,14 @@ export function writeRoute(route: WriteRoute) {
     const identity = event.context.identity as Identity | null | undefined
     try {
       const client = await useDatabase()
-      return await handler({
+      const result = await handler({
         db: client.db, actor: identity?.subject ?? 'dev', params: getRouterParams(event), body,
         query: Object.fromEntries(Object.entries(getQuery(event)).map(([k, v]) => [k, typeof v === 'string' ? v : undefined])),
         now: () => new Date(),
       })
+      // Read by plugins/db.ts after the response: a route that stored nothing keeps the cached read model.
+      if (KEEPS_READ_MODEL[route]?.(result)) event.context.keepsReadModel = true
+      return result
     } catch (error) {
       if (error instanceof WriteError) {
         setResponseStatus(event, error.status)

@@ -229,19 +229,35 @@ export function cashflow(model: Model): CashflowResponse {
   const flows = flowSummary(model)
   const months = flows.months.slice(-24)
   const window = flows.window
+  const names = new Map(model.accounts.map(a => [a.row.id, a.row.name]))
+  const named = (ids: string[]) => ids.map(id => names.get(id) ?? id).sort((a, b) => a.localeCompare(b))
+  // Accounts without a complete statement in some month of the window, most often missing first.
+  const gaps = new Map<string, number>()
+  for (const m of window) for (const id of m.partial || m.spending === null ? m.coverage.missing : []) gaps.set(id, (gaps.get(id) ?? 0) + 1)
+  const gapNames = [...gaps].sort((a, b) => b[1] - a[1] || (names.get(a[0]) ?? a[0]).localeCompare(names.get(b[0]) ?? b[0]))
+    .map(([id]) => names.get(id) ?? id)
+  const known = window.length - flows.unknown
+  const spendingBasis = !window.length ? '—'
+    : !flows.partial && !flows.unknown ? `${window.length} complete months`
+      : [`${known - flows.partial} complete · ${flows.partial} partial${flows.unknown ? ` · ${flows.unknown} unknown` : ''}`,
+        `No full statement: ${gapNames.slice(0, 3).join(', ')}${gapNames.length > 3 ? ` +${gapNames.length - 3}` : ''}`].join('\n')
   return {
     history: months.map(m => ({
       ...splitMonth(m.month), state: m.spending === null ? 'incomplete' : m.closed ? 'closed' : 'open',
-      income: amount(m.income), spending: m.spending === null ? null : amount(m.spending), salary: amount(m.salary),
+      income: amount(m.income), spending: m.spending === null ? null : amount(m.spending),
+      ...(m.partial ? { partial: { covered: m.coverage.required.length - m.coverage.missing.length, accounts: m.coverage.required.length,
+        missing: named(m.coverage.missing) } } : {}),
+      salary: amount(m.salary),
       other: amount(m.other), ...(m.otherLabel ? { otherLabel: m.otherLabel } : {}), amortization: amount(m.amortization),
     })),
     period: [window[0] ? monthLabel(window[0].month) : '', window.at(-1) ? monthLabel(window.at(-1)!.month) : ''],
-    open: flows.open,
+    open: flows.open, partial: flows.partial,
     averages: { income: amount(flows.income, 2), spending: amount(flows.spending, 2), saved: amount(flows.saved, 2), rate: flows.rate },
     categories: flows.categories.map(c => ({ label: c.label, monthly: amount(c.monthly, 2) })),
     tags: spendingTags(model, false),
     basis: [
       { label: 'Window', value: flows.open ? `${window.length} months · ${flows.open} not closed yet` : `${window.length} closed months` },
+      { label: 'Spending', value: spendingBasis },
       { label: 'Income', value: 'Own-company salary, bonus, refund' },
       { label: 'Excluded', value: 'Own transfers, dividends,\ncontribution repayments' },
     ],

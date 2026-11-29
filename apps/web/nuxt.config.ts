@@ -13,7 +13,9 @@ export default defineNuxtConfig({
     '~/assets/account-class.css',
     '~/assets/flow-plan-data.css',
   ],
-  nitro: { preset: 'node-server' },
+  // The built files are stored gzip- and brotli-compressed next to the originals and served that way; pages and
+  // API JSON are compressed per response (server/utils/compress.ts).
+  nitro: { preset: 'node-server', compressPublicAssets: { gzip: true, brotli: true } },
   // Asset classes have pages (/assets/brokerage); the list of them is the Accounts page.
   routeRules: { '/assets': { redirect: { to: '/accounts', statusCode: 301 } } },
   app: {
