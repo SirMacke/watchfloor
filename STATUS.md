@@ -16,6 +16,17 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - **Pages:** Overview (net worth, change per class, history, allocation, forecast), Accounts with a page per
   account and per class, Cash flow, Planning, Data (the month to close next, missing values, import, sources,
   coverage), help for each importer at `/help/import`. Months that are not closed show as provisional.
+- **Drill-down:** on the Overview, a class segment of the History chart, a row of the change table or an entry
+  of the allocation shows that class alone, on its own scale, with a link to its page and a way back (Escape,
+  Back, or picking it again). The state is the query, `/?class=brokerage` (`app/utils/drilldown.ts`).
+- **History by holding:** the chart of a broker account or a crypto wallet is stacked by holding in the colours
+  of its holdings table: the largest holdings, "Other (n)", "Cash", and "No breakdown" for months before
+  holdings were recorded (`holdingHistory` in `apps/web/server/services/details.ts`). An account valued by its
+  total uses the positions on record at each month-end to explain the total; the column stays the valued
+  figure. An account with no holdings on record keeps one column per month and says so.
+- **Addresses (D-0025):** accounts at `/accounts/<slug>`, asset classes at `/assets/<class>`. The slug follows
+  the account's name; account ids, slugs from before a rename and the old `/accounts/<class>` pages redirect
+  with a 301. The API takes a slug or an id.
 - **Running it:** `pnpm demo` (synthetic data, no Docker), `pnpm local` (your own data on PGlite),
   Docker Compose for a server (`docs/self-hosting.md`). Auth is Cloudflare Access or `AUTH_MODE=local`
   (D-0024).
@@ -24,8 +35,7 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 
 ## In flight
 
-- UI polish rounds from owner review: class drill-down on the Overview, holdings in account charts, readable
-  account URLs, mobile layout and load performance.
+- UI polish rounds from owner review: mobile layout and load performance.
 - Bank statement PDFs as a named importer, so cash flow has spending for banks that only offer PDFs.
 
 ## Next
@@ -46,6 +56,9 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - Entry tables for tags and the CSV column step use the older styling.
 - Imported broker holdings are valued at their last trade price: no provider prices funds or ETPs by ISIN, and
   the import wizard does not show the holdings and prices counts that the API returns.
+- A broker account valued by its total has no screen to record positions by hand: they come from an importer.
+  Until then its history stays undivided.
+- The README screenshots in `design/app-screenshots/` predate the drill-down and the history by holding.
 
 ## Hosting target
 

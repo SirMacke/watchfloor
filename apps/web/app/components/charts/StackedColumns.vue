@@ -9,6 +9,10 @@ import type { AssetClass, AssetClassInfo, Milestone, MonthState, SpendingTag, We
  *
  * The columns always fill the width: a short range gets wide columns, and a range too long for one column
  * per month is drawn from quarter-, half-year- or year-ends instead.
+ *
+ * Drill-down: a class segment can be picked (click; or arrow up and down to a class, then Enter), which emits
+ * `pick`. With `only` set the chart shows that class alone, at its own value and on its own scale; the layers
+ * that describe net worth (the forecast band, the cost of a tag) are left out. Picking it again asks to go back.
  */
 const props = withDefaults(defineProps<{
   history: WealthMonth[]
@@ -20,9 +24,12 @@ const props = withDefaults(defineProps<{
   classes: AssetClassInfo[]
   milestones: Milestone[]
   tag?: SpendingTag | null
+  /** Show this class alone. */
+  only?: AssetClass | null
   stateTrack?: boolean
   label: string
-}>(), { forecast: () => [], upside: () => [], downside: () => [], tag: null, stateTrack: true })
+}>(), { forecast: () => [], upside: () => [], downside: () => [], tag: null, only: null, stateTrack: true })
+const emit = defineEmits<{ pick: [key: AssetClass] }>()
 
 interface Column {
   key: string
@@ -47,7 +54,7 @@ const toColumn = (d: WealthMonth, projected: boolean, step: number): Column => (
   gap: d.gap, projected, step,
 })
 
-const { host, width, height, ready, viewBox, selected, anchor, hit, listeners } = usePlot({
+const { host, width, height, ready, viewBox, selected, anchor, select, hit, dismiss, listeners } = usePlot({
   count: () => series.value.length,
   center: index => layout.value.x(index),
   start: () => past.value - 1,
@@ -77,7 +84,10 @@ const columnOf = (month: string) => series.value.findIndex(d => d.key >= month)
 /** The month before a column's period starts, so `after < month <= key` picks what the column covers. */
 const after = (index: number) => series.value[index - 1]?.key ?? ''
 
-const tagEntries = computed(() => (props.tag?.entries ?? []).map(entry => ({ ...entry, cost: Number(entry.amount) })))
+/** What a column stands for: net worth, or the value of the one class shown. */
+const worth = (d: Column) => props.only ? d.assets[props.only] : d.net
+// The cost of a tag is drawn on top of net worth; it has no place on a single class.
+const tagEntries = computed(() => (props.only ? [] : props.tag?.entries ?? []).map(entry => ({ ...entry, cost: Number(entry.amount) })))
 const tagStart = computed(() => tagEntries.value.length ? columnOf(tagEntries.value[0]!.month) : -1)
 const tagTotal = computed(() => tagEntries.value.reduce((sum, entry) => sum + entry.cost, 0))
 const costTo = (month: string) => tagEntries.value.reduce((sum, entry) => month >= entry.month ? sum + entry.cost : sum, 0)
@@ -92,12 +102,16 @@ const flags = computed(() => {
 })
 
 const onFlag = ref(false)
+/** The class under the pointer, or reached with the arrow keys: the one a click or Enter picks. */
+const aimed = ref<AssetClass | null>(null)
+const touched = ref(false)
+watch(() => props.only, () => { aimed.value = null })
 const hatch = 'tag-hatch'
 const shade = (key: AssetClass, dimmed: boolean) => dimmed ? `color-mix(in srgb, var(--${key}) 54%, #171717)` : `var(--${key})`
 
 const layout = computed(() => {
   const small = compactPlot.value
-  const peak = Math.max(1, ...series.value.map(d => d.net + costTo(d.key)), ...projected.value.map(d => props.upside[d.step - 1] ?? 0))
+  const peak = Math.max(1, ...series.value.map(d => worth(d) + costTo(d.key)), ...(props.only ? [] : projected.value.map(d => props.upside[d.step - 1] ?? 0)))
   // A little headroom, so the tallest column and its flag never touch the top line.
   const scale = niceScale(peak * 1.04, small || height.value < 300 ? 4 : 5)
   const labels = scale.marks.map(mark => compact(mark))
@@ -119,23 +133,24 @@ const columns = computed(() => {
   return series.value.map((d, index) => {
     const left = x(index) - barWidth / 2
     const tagCost = costTo(d.key)
-    // Deduct debt from the first classes so the column height equals net worth.
-    let debt = d.debt
-    const parts = d.net > 0 ? props.classes.map(({ key }) => {
+    const total = worth(d)
+    // Deduct debt from the first classes so the column height equals net worth. One class alone is shown whole.
+    let debt = props.only ? 0 : d.debt
+    const parts = total > 0 ? props.classes.filter(({ key }) => !props.only || key === props.only).map(({ key }) => {
       const offset = Math.min(debt, d.assets[key])
       debt -= offset
       return [key, d.assets[key] - offset] as const
     }).filter(([, value]) => value > 0) : []
-    const available = Math.max(0, y(0) - y(d.net) - gap * (parts.length - 1 + Number(tagCost > 0)))
+    const available = Math.max(0, y(0) - y(total) - gap * (parts.length - 1 + Number(tagCost > 0)))
     let bottom = y(0)
     const segments = parts.map(([key, value], position) => {
-      const segmentHeight = Math.max(0, available * value / d.net)
+      const segmentHeight = Math.max(0, available * value / total)
       const top = bottom - segmentHeight
       bottom = top - gap
       return { key, x: left, y: top, height: segmentHeight, rounded: position === parts.length - 1, fill: shade(key, d.projected) }
     })
     const cap = tagCost > 0 ? { path: topBar(left + .5, y(d.net + tagCost), Math.max(1, barWidth - 1), y(d.net) - y(d.net + tagCost)), cost: tagCost } : null
-    const gapY = d.gap ? y(d.net) + (tagCost ? 2 : 0) - 3 : null
+    const gapY = d.gap && (!props.only || d.gap.asset === props.only) ? y(total) + (tagCost ? 2 : 0) - 3 : null
     return { d, left, segments, cap, gapY }
   })
 })
@@ -173,7 +188,7 @@ const markers = computed(() => {
     const d = series.value[index]!
     const starts = index === tagStart.value
     const events = flags.value.get(index) ?? []
-    const cx = x(index), top = y(d.net + costTo(d.key)) - 10
+    const cx = x(index), top = y(worth(d) + costTo(d.key)) - 10
     const reach = starts ? 12 : 8, notch = starts ? 9 : 6
     return {
       index, x: cx, y: top, starts,
@@ -260,38 +275,102 @@ const tip = computed(() => {
       tagRows.push(['Includes planned', money(tagTotal.value - costTo(current.value.key))])
     }
   }
+  const only = props.only
+  const gross = props.classes.reduce((total, asset) => total + d.assets[asset.key], 0)
   // Rows read like the column: the top segment first, each keyed with its colour. Classes that hold nothing stay out.
-  const values: (readonly [string, string, string?])[] = onFlag.value ? [] : [
-    ...props.classes.slice().reverse().flatMap((asset) => {
-      const unknown = d.gap?.asset === asset.key && !d.assets[asset.key]
-      return unknown || d.assets[asset.key] ? [[asset.label, unknown ? 'Unknown' : fmt(d.assets[asset.key]), shade(asset.key, d.projected)] as const] : []
-    }),
-    ...(d.debt ? [['Liabilities', fmt(-d.debt), 'outline'] as const] : []),
-  ]
-  const range: (readonly [string, string])[] = d.projected
+  const values: (readonly [string, string, string?])[] = onFlag.value ? [] : only
+    ? (d.assets[only] && gross > 0 ? [['Share of assets', percent(d.assets[only] / gross, 1)] as const] : [])
+    : [
+        ...props.classes.slice().reverse().flatMap((asset) => {
+          const unknown = d.gap?.asset === asset.key && !d.assets[asset.key]
+          return unknown || d.assets[asset.key] ? [[asset.label, unknown ? 'Unknown' : fmt(d.assets[asset.key]), shade(asset.key, d.projected)] as const] : []
+        }),
+        ...(d.debt ? [['Liabilities', fmt(-d.debt), 'outline'] as const] : []),
+      ]
+  const range: (readonly [string, string])[] = d.projected && !only
     ? [['Upside', money(props.upside[d.step - 1] ?? 0)], ['Downside', money(props.downside[d.step - 1] ?? 0)]]
     : []
   const notes = (flags.value.get(index) ?? []).filter(event => event.label !== tag?.label && !(tag && event.tagId === tag.id) && index !== tagStart.value)
+  const aim = onFlag.value ? undefined : props.classes.find(asset => asset.key === aimed.value)
+  const again = touched.value ? 'Tap again' : 'Click'
   return {
-    title: monthName(d, true), status: STATUS[d.state], value: money(d.net),
+    title: monthName(d, true), status: STATUS[d.state], value: money(worth(d)),
     tagName: tagRows.length ? tag!.label : '', tagRows, values, range, note: notes.map(event => event.label).join(' · '),
-    gap: d.gap ? d.gap.source + ' · ' + d.gap.reason : '',
+    gap: d.gap && (!only || d.gap.asset === only) ? d.gap.source + ' · ' + d.gap.reason : '',
+    aim: only ? undefined : aim?.label,
+    hint: !aim ? '' : only ? `${again} to show all classes` : `${again} to show only ${aim.name}`,
   }
 })
 
+/** The class segment of a column under the pointer. */
+function segmentUnder(index: number, event: MouseEvent) {
+  const box = host.value?.getBoundingClientRect()
+  return box ? segmentAt(columns.value[index]?.segments ?? [], event.clientY - box.top) : null
+}
 function inspect(index: number, flag: boolean) {
   const handlers = hit(index, flag)
   return {
-    pointermove: (event: PointerEvent) => { onFlag.value = flag; handlers.pointermove(event) },
-    click: (event: MouseEvent) => { onFlag.value = flag; handlers.click(event) },
+    pointermove: (event: PointerEvent) => {
+      onFlag.value = flag
+      if (event.pointerType === 'touch') return
+      touched.value = false
+      aimed.value = flag ? null : segmentUnder(index, event)
+      handlers.pointermove(event)
+    },
+    click: (event: MouseEvent) => {
+      onFlag.value = flag
+      const key = flag ? null : segmentUnder(index, event)
+      // A mouse click picks the class at once. A tap first shows the month; a second tap on the class picks it.
+      touched.value = (event as PointerEvent).pointerType === 'touch'
+      const pick = key && (!touched.value || (selected.value === index && aimed.value === key))
+      aimed.value = key
+      handlers.click(event)
+      if (pick) emit('pick', key)
+    },
   }
 }
+/** Arrow up and down walk the classes of the selected month (bottom of the stack first); Enter picks. */
+function onKeydown(event: KeyboardEvent) {
+  onFlag.value = false
+  if (event.key === 'Escape') {
+    // The first Escape closes the detail; only the next one is left for the page (back to all classes).
+    if (selected.value !== null) event.stopPropagation()
+    aimed.value = null
+    return dismiss()
+  }
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    event.preventDefault()
+    touched.value = false
+    if (selected.value === null) select(past.value - 1)
+    const keys = (columns.value[selected.value ?? 0]?.segments ?? []).map(segment => segment.key)
+    const at = aimed.value ? keys.indexOf(aimed.value) : -1
+    aimed.value = keys.length ? keys[Math.max(0, Math.min(keys.length - 1, at < 0 ? (event.key === 'ArrowUp' ? 0 : keys.length - 1) : at + (event.key === 'ArrowUp' ? 1 : -1)))]! : null
+    return
+  }
+  if ((event.key === 'Enter' || event.key === ' ') && aimed.value && selected.value !== null) {
+    event.preventDefault()
+    return emit('pick', aimed.value)
+  }
+  listeners.keydown(event)
+  // A class stays aimed at only while the month it was found in still shows it.
+  if (aimed.value && selected.value !== null && !columns.value[selected.value]?.segments.some(segment => segment.key === aimed.value)) aimed.value = null
+}
+function onLeave(event: PointerEvent) {
+  if (event.pointerType !== 'touch') aimed.value = null
+  listeners.pointerleave(event)
+}
+function onBlur() {
+  aimed.value = null
+  listeners.blur()
+}
 const tagFlag = computed(() => markers.value.find(marker => marker.starts))
+/** Segments of the other classes step back while one class is aimed at. */
+const faded = (key: AssetClass) => Boolean(aimed.value && !props.only && aimed.value !== key)
 </script>
 
 <template>
-  <div ref="host" class="plot wealth-plot" role="group" tabindex="0" :aria-label="label"
-    v-on="listeners" @keydown="onFlag = false">
+  <div ref="host" class="plot wealth-plot" role="group" tabindex="0" :aria-label="label" :data-aim="aimed ?? undefined"
+    @keydown="onKeydown" @pointerleave="onLeave" @blur="onBlur">
     <svg aria-hidden="true" :viewBox="viewBox">
       <template v-if="ready">
         <defs>
@@ -308,13 +387,13 @@ const tagFlag = computed(() => markers.value.find(marker => marker.starts))
           <line :x1="layout.left" :y1="guide.y" :x2="layout.right" :y2="guide.y" :class="guide.mark ? 'grid-line' : 'zero-line'" stroke-width="1" />
           <text class="axis-label" :x="layout.left - 7" :y="guide.y + 4" text-anchor="end">{{ guide.label }}</text>
         </template>
-        <polygon v-if="projected.length" class="scenario-band" :points="scenario.band" />
+        <polygon v-if="projected.length && !only" class="scenario-band" :points="scenario.band" />
 
         <g v-for="column in columns" :key="column.d.key">
           <template v-for="segment in column.segments" :key="segment.key">
-            <path v-if="segment.rounded" class="class-segment" :d="topBar(segment.x, segment.y, layout.barWidth, segment.height)"
+            <path v-if="segment.rounded" class="class-segment" :class="{ faded: faded(segment.key) }" :d="topBar(segment.x, segment.y, layout.barWidth, segment.height)"
               :fill="segment.fill" :data-class="segment.key" :data-month="column.d.key" />
-            <rect v-else class="class-segment" :x="segment.x" :y="segment.y" :width="layout.barWidth" :height="segment.height"
+            <rect v-else class="class-segment" :class="{ faded: faded(segment.key) }" :x="segment.x" :y="segment.y" :width="layout.barWidth" :height="segment.height"
               :fill="segment.fill" :data-class="segment.key" :data-month="column.d.key" />
           </template>
           <rect v-if="column.gapY !== null" :x="column.left" :y="column.gapY" :width="layout.barWidth" height="3" :fill="`url(#${hatch})`" />
@@ -322,8 +401,10 @@ const tagFlag = computed(() => markers.value.find(marker => marker.starts))
         </g>
 
         <template v-if="projected.length">
-          <polyline v-for="edge in scenario.edges" :key="edge" class="scenario-edge" :points="edge" />
-          <text v-for="name in scenario.names" :key="name.text" class="axis-label" :x="layout.right - 5" :y="name.y" text-anchor="end">{{ name.text }}</text>
+          <template v-if="!only">
+            <polyline v-for="edge in scenario.edges" :key="edge" class="scenario-edge" :points="edge" />
+            <text v-for="name in scenario.names" :key="name.text" class="axis-label" :x="layout.right - 5" :y="name.y" text-anchor="end">{{ name.text }}</text>
+          </template>
           <line class="today-line" :x1="layout.todayX" :y1="layout.top - 8" :x2="layout.todayX" :y2="layout.bottom" stroke-width="1" />
           <text class="axis-label plot-name" :x="layout.todayX - 7" :y="layout.top - 14" text-anchor="end">Today</text>
           <text v-if="layout.right - layout.todayX > 70" class="axis-label plot-name" :x="layout.todayX + 7" :y="layout.top - 14" text-anchor="start">Forecast</text>
@@ -358,10 +439,11 @@ const tagFlag = computed(() => markers.value.find(marker => marker.starts))
           <strong>{{ tip.tagName }}</strong>
           <TipRows :rows="tip.tagRows" />
         </div>
-        <div v-if="tip.values.length" class="tooltip-note"><TipRows :rows="tip.values" /></div>
+        <div v-if="tip.values.length" class="tooltip-note"><TipRows :rows="tip.values" :active="tip.aim" /></div>
         <div v-if="tip.range.length" class="tooltip-note"><TipRows :rows="tip.range" /></div>
         <p v-if="tip.note" class="tooltip-note">{{ tip.note }}</p>
         <p v-if="tip.gap" class="tooltip-note">{{ tip.gap }}</p>
+        <p v-if="tip.hint" class="tooltip-note tooltip-hint">{{ tip.hint }}</p>
       </template>
     </ChartTooltip>
   </div>

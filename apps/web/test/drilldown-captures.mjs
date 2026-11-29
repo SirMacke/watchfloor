@@ -1,0 +1,208 @@
+// Checks and captures the Overview drill-down, the account pages stacked by holding and the readable
+// addresses, at 1440 and 390 px. Works on the synthetic demo seed only.
+// Usage: start the demo (`pnpm demo`), then
+//   BASE_URL=http://127.0.0.1:3000 node test/drilldown-captures.mjs
+// OUT overrides the output folder (default test/screenshots/, gitignored). Exits 1 when a check fails.
+import { mkdir } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { chromium } from '@playwright/test'
+
+const base = process.env.BASE_URL ?? 'http://127.0.0.1:3000'
+const out = process.env.OUT ?? fileURLToPath(new URL('./screenshots/', import.meta.url))
+await mkdir(out, { recursive: true })
+
+const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))
+const failures = []
+const expect = (name, actual, wanted) => {
+  const pass = typeof wanted === 'function' ? wanted(actual) : actual === wanted
+  if (!pass) throw new Error(`${name}: got ${JSON.stringify(actual)}${typeof wanted === 'function' ? '' : ', wanted ' + JSON.stringify(wanted)}`)
+}
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  const phone = width < 500
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', timezoneId: 'Europe/Stockholm',
+    deviceScaleFactor: 1, hasTouch: phone, isMobile: phone })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', error => errors.push(String(error)))
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  const shot = async (name, fullPage = phone) => {
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: `${out}drilldown-${name}-${width}.png`, fullPage })
+  }
+  const go = async (path) => { await page.goto(base + path, { waitUntil: 'networkidle' }); await page.waitForTimeout(400) }
+  const step = async (name, fn) => {
+    try {
+      const note = await fn()
+      console.log('ok  ', name, width, note === undefined ? '' : JSON.stringify(note))
+    } catch (error) {
+      failures.push(`${name}-${width}`)
+      console.log('FAIL', name, width, String(error).slice(0, 400))
+    }
+  }
+  const query = () => new URL(page.url()).searchParams
+  // The chart follows the address a moment after it changes, so let it settle before reading what is drawn.
+  const shownClasses = async () => {
+    await page.waitForTimeout(250)
+    return page.locator('.wealth-plot .class-segment').evaluateAll(nodes => [...new Set(nodes.map(node => node.dataset.class))].sort())
+  }
+  const fits = async () => expect('no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), over => over <= 0)
+  /** Centre of a class segment in a column about `at` of the way through the history. */
+  const segment = async (key, at = .7) => {
+    const boxes = await page.locator(`.wealth-plot .class-segment[data-class="${key}"]`).evaluateAll(nodes => nodes.map((node) => {
+      const box = node.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2, height: box.height }
+    }))
+    return boxes[Math.floor(boxes.length * at)]
+  }
+
+  await step('segment', async () => {
+    await go('/')
+    await fits()
+    expect('all classes at first', (await shownClasses()).length, count => count > 3)
+    const target = await segment('broker')
+    if (phone) {
+      // A tap shows the month; a second tap on the same class shows it alone.
+      await page.touchscreen.tap(target.x, target.y)
+      await page.waitForTimeout(200)
+      expect('first tap keeps all classes', query().get('class'), null)
+      expect('the tooltip says how', await page.locator('.wealth-plot .tooltip-hint').innerText(), 'Tap again to show only Brokerage')
+      await shot('tap', false)
+      await page.touchscreen.tap(target.x, target.y)
+    } else {
+      await page.mouse.move(target.x, target.y)
+      await page.waitForTimeout(150)
+      expect('aimed class', await page.locator('.wealth-plot').getAttribute('data-aim'), 'broker')
+      expect('pointer cursor', await page.locator('.wealth-plot .hit').first().evaluate(node => getComputedStyle(node).cursor), 'pointer')
+      expect('the tooltip says how', await page.locator('.wealth-plot .tooltip-hint').innerText(), 'Click to show only Brokerage')
+      await shot('hover', false)
+      await page.mouse.click(target.x, target.y)
+    }
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('class') === 'brokerage')
+    expect('only brokerage is drawn', await shownClasses(), list => list.join() === 'broker')
+    expect('heading', (await page.locator('.isolated-head h2').innerText()).trim(), text => text.startsWith('Brokerage'))
+    expect('link to the class page', await page.locator('.isolated-link').getAttribute('href'), '/assets/brokerage')
+    expect('change table marks it', await page.locator('.change-table .class-pick[aria-pressed="true"]').innerText(), text => text.trim() === 'Brokerage')
+    await fits()
+    await page.mouse.move(2, 2)
+    await shot('isolated')
+    await page.goBack()
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
+    expect('Back shows all classes', (await shownClasses()).length, count => count > 3)
+  })
+
+  await step('legends', async () => {
+    await go('/')
+    await page.locator('.change-table .class-pick', { hasText: 'Crypto' }).click()
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('class') === 'crypto')
+    expect('change-table row isolates', await shownClasses(), list => list.join() === 'crypto')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
+    const entry = page.locator('.allocation-legend .class-pick', { hasText: 'Cash' })
+    await entry.click()
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('class') === 'cash')
+    expect('allocation entry isolates', await shownClasses(), list => list.join() === 'cash')
+    await entry.click()
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
+    await page.locator('.allocation-legend .class-pick', { hasText: 'Physical' }).click()
+    await page.locator('.back-all').click()
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
+    expect('the button goes back', (await shownClasses()).length, count => count > 3)
+  })
+
+  if (!phone) {
+    await step('keyboard', async () => {
+      await go('/')
+      await page.locator('.wealth-plot').focus()
+      await page.keyboard.press('ArrowLeft')
+      await page.keyboard.press('ArrowUp')
+      await page.keyboard.press('ArrowUp')
+      const aimed = await page.locator('.wealth-plot').getAttribute('data-aim')
+      expect('arrow keys aim at a class', aimed, key => Boolean(key))
+      await shot('keyboard', false)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => new URL(location.href).searchParams.has('class'))
+      expect('Enter isolates it', await shownClasses(), list => list.join() === aimed)
+      // The first Escape closes the month detail, the second goes back to all classes.
+      await page.keyboard.press('Escape')
+      expect('still isolated', query().has('class'), true)
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
+      // The class names are buttons in tab order.
+      await page.locator('.change-table .class-pick').first().focus()
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => new URL(location.href).searchParams.has('class'))
+      return { aimed, picked: query().get('class') }
+    })
+  }
+
+  await step('address', async () => {
+    await go('/?class=physical&range=12&forecast=0')
+    expect('a link opens isolated', await shownClasses(), list => list.join() === 'physical')
+    await page.locator('.ranges button', { hasText: /^All$/ }).click()
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('range') === 'all')
+    expect('the class survives a range change', query().get('class'), 'physical')
+    await shot('isolated-all')
+    await go('/?class=nonsense')
+    expect('an unknown class shows everything', (await shownClasses()).length, count => count > 3)
+  })
+
+  for (const [name, path, check] of [
+    ['account-isk', '/accounts/demo-broker-isk', async () => {
+      expect('split by holding', await page.locator('.holding-chart-head .series-key span').count(), count => count >= 6)
+      const key = await page.locator('.holding-chart-head .series-key span').evaluateAll(nodes => nodes.map(node => [node.innerText.trim(), getComputedStyle(node.querySelector('.swatch')).backgroundColor]))
+      const table = await page.locator('.broker-holdings tbody th').evaluateAll(nodes => nodes.map(node => [node.childNodes[1]?.textContent?.trim() ?? node.innerText.trim(), node.querySelector('.swatch') ? getComputedStyle(node.querySelector('.swatch')).backgroundColor : null]))
+      for (const [label, color] of key) {
+        const row = table.find(([holding]) => holding === label)
+        if (row) expect('table colour of ' + label, row[1], color)
+      }
+      return key.map(([label]) => label)
+    }],
+    ['account-isk-all', '/accounts/demo-broker-isk', async () => {
+      await page.locator('.ranges button', { hasText: /^All$/ }).click()
+      await page.waitForTimeout(200)
+      expect('months without holdings are named', await page.locator('.holding-chart-head .series-key').innerText(), text => text.includes('No breakdown'))
+    }],
+    ['account-kf', '/accounts/demo-broker-kf', async () => {
+      expect('empty state', await page.locator('.holdings-empty-title').innerText(), 'No holdings recorded')
+      expect('one series', await page.locator('.holding-chart-head').count(), 0)
+    }],
+    ['account-exchange', '/accounts/demo-exchange-spot-staking', async () => page.locator('.summary-chart .series-key').innerText()],
+    ['account-wallet', '/accounts/cold-wallet-btc', async () => page.locator('.summary-chart .series-key').innerText()],
+    ['class-brokerage', '/assets/brokerage', async () => {
+      expect('breadcrumb', await page.locator('.breadcrumb a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), list => list.join() === '/accounts')
+      expect('account links', await page.locator('.class-row[href]').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), list => list.length > 1 && list.every(href => /^\/accounts\/[a-z0-9-]+$/.test(href)))
+    }],
+    ['class-crypto', '/assets/crypto', async () => {}],
+  ]) {
+    await step(name, async () => {
+      await go(path)
+      const note = await check()
+      await fits()
+      await shot(name, true)
+      return note
+    })
+  }
+
+  await step('old-addresses', async () => {
+    const seen = {}
+    for (const [old, now] of [['/accounts/acc_isk', '/accounts/demo-broker-isk'], ['/accounts/brokerage', '/assets/brokerage'],
+      ['/accounts/bank', '/assets/cash'], ['/assets', '/accounts']]) {
+      const response = await page.request.get(base + old, { maxRedirects: 0 })
+      expect(old + ' status', response.status(), 301)
+      expect(old + ' target', new URL(response.headers().location, base).pathname, now)
+      await go(old)
+      expect(old + ' lands on', new URL(page.url()).pathname, now)
+      seen[old] = now
+    }
+    await go('/accounts/demo-broker-isk')
+    expect('breadcrumb to the class', await page.locator('.breadcrumb a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), list => list.join() === '/accounts,/assets/brokerage')
+    expect('entry link names the slug', await page.locator('.detail-actions a').first().getAttribute('href'), '/entry/value?account=demo-broker-isk')
+    return seen
+  })
+
+  await step('no-errors', async () => expect('console errors', errors, list => list.length === 0))
+  await context.close()
+}
+await browser.close()
+if (failures.length) { console.error('Failed:', failures.join(', ')); process.exit(1) }

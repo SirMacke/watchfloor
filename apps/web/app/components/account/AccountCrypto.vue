@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type { CryptoDetail } from '#shared/types/dashboard'
 
-/** Crypto portfolio: value by coin over time, holdings with custody breakdown, locations and movements. */
+/**
+ * Crypto portfolio: value by coin over time, holdings with custody breakdown, locations and movements. The
+ * history is stacked by coin in the colours of the holdings table, as a broker account is by holding.
+ */
 const props = defineProps<{ detail: CryptoDetail }>()
 
 const ICONS = {
@@ -13,10 +16,7 @@ const STATUS = { ok: 'OK', stale: 'Stale', action: 'Action', manual: 'Manual' }
 // Months before anything was held are not history.
 const held = computed(() => props.detail.history.slice(Math.max(0, props.detail.history.findIndex(month => month.values.some(value => Number(value) !== 0)))))
 const { ranges, range, months: shown } = useHistoryRange(() => held.value)
-const months = computed(() => shown.value.map(month => ({
-  year: month.year, month: month.month, state: month.state, values: month.values.map(Number),
-})))
-const guides = computed(() => niceScale(Math.max(1, ...months.value.map(month => month.values.reduce((sum, value) => sum + value, 0))), 3).marks)
+const { series, months, guides } = useStackedHistory(() => props.detail.series, () => shown.value, { guides: 3 })
 const expanded = ref(new Set<string>())
 function toggle(symbol: string) {
   const next = new Set(expanded.value)
@@ -27,7 +27,7 @@ function toggle(symbol: string) {
 
 <template>
   <main class="frame detail book">
-    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :account-id="detail.accountId" />
+    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :slug="detail.slug" />
     <section class="tile summary" aria-label="Portfolio valuation">
       <div class="summary-value">
         <h2 class="label">Market value</h2>
@@ -38,13 +38,13 @@ function toggle(symbol: string) {
       </div>
       <div class="summary-chart">
         <div class="section-head">
-          <h2>History</h2>
+          <h2>{{ detail.series.length > 1 ? 'History by coin' : 'History' }}</h2>
           <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
         </div>
-        <MonthlyColumns :months="months" :series="detail.series" :guides="guides" :status="month => month.state === 'open' ? 'Open' : ''"
-          label="Monthly value by coin in SEK. Use the arrow keys to explore each month." />
-        <div class="series-key">
-          <span v-for="key in detail.series" :key="key.label"><i class="swatch" :style="{ '--swatch': key.color }" />{{ key.label }}</span>
+        <MonthlyColumns :months="months" :series="series" :guides="guides" :status="month => month.state === 'open' ? 'Not closed' : ''"
+          label="Month-end value in SEK, stacked by coin. Arrow keys explore months. Escape closes details." />
+        <div class="series-key" aria-label="Coins in the chart">
+          <span v-for="key in series" :key="key.label"><i class="swatch" aria-hidden="true" :style="{ '--swatch': key.color }" />{{ key.label }}</span>
           <span class="series-unit">SEK</span>
         </div>
       </div>
@@ -59,11 +59,11 @@ function toggle(symbol: string) {
             <tr><th scope="col">Coin</th><th scope="col">Units</th><th scope="col" class="wide-only">Price</th><th scope="col">Value</th><th scope="col">Share</th><th scope="col" class="wide-only">Avg. cost / unit</th><th scope="col" class="wide-only">Unrealised</th></tr>
           </thead>
           <tbody>
-            <template v-for="(coin, index) in detail.holdings" :key="coin.symbol">
+            <template v-for="coin in detail.holdings" :key="coin.symbol">
               <tr>
                 <th scope="row">
                   <button type="button" class="disclosure coin-sym" :aria-expanded="expanded.has(coin.symbol)" @click="toggle(coin.symbol)">
-                    <i class="swatch" :style="{ '--swatch': detail.series[index]?.color }" /><span>{{ coin.symbol }}</span>
+                    <i class="swatch" aria-hidden="true" :style="{ '--swatch': coin.color }" /><span>{{ coin.symbol }}</span>
                   </button>
                   <span class="coin-name">{{ coin.name }}</span>
                 </th>

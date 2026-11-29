@@ -15,11 +15,16 @@ const base = `http://127.0.0.1:${port}`
 const team = 'watchfloor-smoke.cloudflareaccess.com'
 const audience = 'synthetic-smoke-audience'
 const origin = 'https://wf.example.test'
-// Class pages, one account of each layout, the old short links (`bank`, `broker`, `company`) and the in-app guides.
-const pages = ['/', '/accounts', '/accounts/cash', '/accounts/brokerage', '/accounts/companies', '/accounts/crypto', '/accounts/p2p', '/accounts/physical',
-  '/accounts/liabilities', '/accounts/acc_spending', '/accounts/acc_isk', '/accounts/acc_konsult', '/accounts/acc_p2p', '/accounts/acc_rigs',
-  '/accounts/acc_exchange', '/accounts/acc_student_loan', '/accounts/bank', '/accounts/broker', '/accounts/company', '/cashflow', '/planning', '/data',
-  '/help/import', '/help/import/avanza']
+// Class pages, one account of each layout, a drill-down and the in-app guides.
+const pages = ['/', '/?class=brokerage', '/accounts', '/assets/cash', '/assets/brokerage', '/assets/companies', '/assets/crypto', '/assets/p2p', '/assets/physical',
+  '/assets/liabilities', '/accounts/demo-bank-spending', '/accounts/demo-broker-isk', '/accounts/demo-broker-kf', '/accounts/demo-konsult-ab',
+  '/accounts/demo-p2p-loan-book', '/accounts/mining-rigs-3', '/accounts/demo-exchange-spot-staking', '/accounts/demo-lender-student-loan', '/cashflow',
+  '/planning', '/data', '/help/import', '/help/import/avanza']
+// Addresses from before slugs (D-0025): an account id, the class pages under /accounts, the old short links. Each moved for good.
+const moved = [['/accounts/acc_isk', '/accounts/demo-broker-isk'], ['/accounts/acc_spending?from=bookmark', '/accounts/demo-bank-spending?from=bookmark'],
+  ['/accounts/cash', '/assets/cash'], ['/accounts/brokerage', '/assets/brokerage'], ['/accounts/liabilities', '/assets/liabilities'],
+  ['/accounts/bank', '/assets/cash'], ['/accounts/broker', '/accounts/demo-broker-isk'], ['/accounts/company', '/accounts/demo-konsult-ab'],
+  ['/assets', '/accounts']]
 
 const { publicKey, privateKey } = await generateKeyPair('RS256')
 const jwks = JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid: 'smoke', alg: 'RS256', use: 'sig' }] })
@@ -94,6 +99,15 @@ try {
   check('nosniff header', api.headers.get('x-content-type-options'), 'nosniff')
   check('frame protection', api.headers.get('x-frame-options'), 'DENY')
   check('unknown account is a 404', await status('/api/accounts/unknown', { headers: auth }), 404)
+  check('unknown asset class is a 404', await status('/api/assets/unknown', { headers: auth }), 404)
+  check('an account answers by slug and by id', [await status('/api/accounts/demo-broker-isk', { headers: auth }), await status('/api/accounts/acc_isk', { headers: auth })].join(), '200,200')
+  for (const [old, now] of moved) {
+    const response = await fetch(base + old, { headers: { ...auth, Accept: 'text/html' }, redirect: 'manual' })
+    const target = new URL(response.headers.get('location') ?? '/missing', base)
+    check(`old address moved permanently: ${old}`, `${response.status} ${target.pathname}${target.search}`, `301 ${now}`)
+  }
+  check('an old address is not redirected without an assertion', await status('/accounts/acc_isk', { redirect: 'manual' }), 401)
+  check('an unknown account page is a 404', await status('/accounts/no-such-account', { headers: { ...auth, Accept: 'text/html' }, redirect: 'manual' }), 404)
 
   check('mutation without Origin', await status('/api/overview', { method: 'POST', headers: auth }), 403)
   check('mutation from a foreign origin', await status('/api/overview', { method: 'POST', headers: { ...auth, Origin: 'https://evil.example.test' } }), 403)
@@ -169,24 +183,43 @@ try {
     check('the KPI rail is gone', await tab.locator('.metrics').count(), 0)
     await tab.getByRole('button', { name: /^Forecast/ }).click()
     check('the forecast can be switched off', await tab.locator('.wealth-plot .scenario-band').count(), 0)
+    // Drill-down: a class name shows that class alone, the address holds it, Escape and Back return to all classes.
+    // The chart follows the address a moment after it changes: wait for what is drawn, `all` or one class.
+    const draws = wanted => tab.waitForFunction((want) => {
+      const drawn = [...new Set([...document.querySelectorAll('.wealth-plot .class-segment')].map(node => node.dataset.class))]
+      return want === 'all' ? drawn.length > 3 : drawn.join() === want
+    }, wanted, { timeout: 10000 }).then(() => true, () => false)
+    await tab.locator('.change-table').getByRole('button', { name: 'Brokerage' }).click()
+    await tab.waitForURL(url => url.searchParams.get('class') === 'brokerage')
+    check('a class can be shown alone', await draws('broker'), true)
+    check('the isolated chart links to the class page', await tab.locator('.isolated-link').getAttribute('href'), '/assets/brokerage')
+    await tab.keyboard.press('Escape')
+    await tab.waitForURL(url => !url.searchParams.has('class'))
+    check('Escape returns to all classes', await draws('all'), true)
+    await tab.goBack()
+    await tab.waitForURL(url => url.searchParams.get('class') === 'brokerage')
+    check('the address holds the drill-down', await draws('broker'), true)
+    await tab.getByRole('button', { name: 'All classes' }).click()
+    await tab.waitForURL(url => !url.searchParams.has('class'))
+    check('the button returns to all classes', await draws('all'), true)
 
     await tab.getByRole('link', { name: 'Accounts', exact: true }).click()
     // Owner (round 3): a class name opens the class page, which lists its accounts; an account opens that account alone.
     await tab.getByRole('link', { name: /^Cash & savings/ }).click()
-    await tab.waitForURL('**/accounts/cash')
+    await tab.waitForURL('**/assets/cash')
     await tab.locator('.class-list a.class-row').first().waitFor({ timeout: 10000 })
     check('the class page lists its accounts', await tab.locator('.class-list a.class-row').count() >= 3, true)
     check('the breadcrumb does not repeat the title', await tab.locator('.breadcrumb').innerText().then(text => text.includes('Cash & savings')), false)
     check('a currency never held is not listed', await tab.locator('.class-side').innerText().then(text => /GBP/.test(text)), false)
     await tab.locator('.class-list a.class-row', { hasText: 'Spending' }).click()
-    await tab.waitForURL('**/accounts/acc_spending')
+    await tab.waitForURL('**/accounts/demo-bank-spending')
     await tab.locator('.movements-table tbody tr').first().waitFor({ timeout: 10000 })
     check('an account page is that account alone', await tab.locator('h1').innerText(), 'Demo Bank · Spending')
     check('its breadcrumb leads back to the class', await tab.locator('.breadcrumb a').allInnerTexts().then(labels => labels.join(' / ')), 'Accounts / Cash & savings')
     check('it lists its own transactions', await tab.locator('.movements-table tbody tr').count() > 5, true)
     await tab.getByRole('link', { name: 'Accounts', exact: true }).first().click()
     await tab.getByRole('link', { name: /Demo Konsult AB/ }).click()
-    await tab.waitForURL('**/accounts/acc_konsult')
+    await tab.waitForURL('**/accounts/demo-konsult-ab')
     await tab.getByRole('button', { name: 'Cash & bank' }).waitFor({ timeout: 10000 })
     check('client navigation marks the section', await tab.locator('.nav a[aria-current]').innerText(), 'Accounts')
     const rows = () => tab.locator('.statement-table tbody tr').count()

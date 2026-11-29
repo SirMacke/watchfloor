@@ -10,12 +10,7 @@ const props = defineProps<{ detail: ClassDetail }>()
 const liability = computed(() => props.detail.asset === 'loan')
 const { ranges, range, months: shown, note } = useHistoryRange(() => props.detail.history)
 /** Only the accounts that held something in the months on screen. */
-const kept = computed(() => props.detail.series.map((_, index) => index).filter(index => shown.value.some(month => Number(month.values[index]) !== 0)))
-const series = computed(() => kept.value.map(index => props.detail.series[index]!))
-const months = computed(() => shown.value.map(month => ({
-  year: month.year, month: month.month, state: month.state, values: kept.value.map(index => Number(month.values[index])),
-})))
-const guides = computed(() => niceScale(Math.max(1, ...months.value.map(month => month.values.reduce((sum, value) => sum + value, 0))), 4).marks)
+const { series, months, guides } = useStackedHistory(() => props.detail.series, () => shown.value)
 
 const change = computed(() => {
   if (props.detail.yearAgo === null) return null

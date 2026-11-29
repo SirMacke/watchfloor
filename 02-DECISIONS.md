@@ -178,3 +178,22 @@ rebinding) and keeps the Origin check on changes. The port binding (loopback by 
 tunnel, or an authenticating reverse proxy is the gate. Cloudflare Access stays the default in Compose and the
 documented hardening. A built-in login (passkeys or OIDC, as the architecture research proposed) remains a
 later option. Audit and open owner decisions: `research/2026-11-29-public-readiness.md`.
+
+## D-0025 — Readable addresses: account slugs follow the name, old slugs redirect; asset classes at /assets (2026-11-29)
+
+Owner: an id in the path says nothing (`/accounts/<uuid>`), and a class page is an asset, not an account.
+
+- An account lives at `/accounts/<slug>`. The slug is the account's name in lowercase ASCII (å/ä/ö → a/a/o, other
+  diacritics folded, words joined by hyphens, at most 60 characters), unique, with `-2`, `-3` on a clash. It is stored
+  (`account.slug`, migration 0003, which backfills existing accounts oldest first).
+- The slug follows the name. A slug that stayed fixed would keep bookmarks alive but go stale, which is the unclear
+  address this decision removes. So a rename gives a new slug, and the old one is kept in `account_slug_alias`: it
+  redirects (301) to the new address for good and is never handed to another account. Renaming back takes the old
+  slug up again. Bookmarks, links in notes and the browser history therefore survive any number of renames.
+- Asset classes live at `/assets/<class>` (`cash`, `brokerage`, `companies`, `p2p`, `physical`, `crypto`, and
+  `liabilities`, which is kept under the same rule rather than given a route of its own). `/assets` leads to the
+  Accounts list. The class words are reserved: an account named "Crypto" gets `crypto-2`.
+- Everything older redirects permanently: `/accounts/<id>`, `/accounts/<class>` and the short `/accounts/bank`,
+  `/broker`, `/company`. The API takes a slug or an id wherever it took an id; ids stay the stable key in the database
+  and in request bodies.
+- The Overview's drill-down uses the same class words in its query (`/?class=brokerage`).

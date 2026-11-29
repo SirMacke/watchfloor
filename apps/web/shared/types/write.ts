@@ -34,6 +34,8 @@ export interface EntryPocket { id: string; currency: string }
 export interface EntryInstrument { id: string; name: string; symbol: string; kind: string; quoteUnit: string }
 export interface EntryAccount {
   id: string
+  /** The account's address is `/accounts/<slug>`; links to the entry screens name the account by it too. */
+  slug: string
   name: string
   type: string
   holderId: string
@@ -111,7 +113,8 @@ export type AccountPatch = Partial<Omit<AccountInput, 'currencies' | 'openedOn'>
 export interface EntityInput { name: string; kind: EntityKind }
 /** PUT /api/entities/:id/ownership — the holder's share of the company, 0 < percent ≤ 100. */
 export interface OwnershipInput { holderId: string; percent: DecimalString | number }
-export interface CreatedResponse { id: string }
+/** `slug` comes back from the account routes: the account's address is `/accounts/<slug>`. */
+export interface CreatedResponse { id: string; slug?: string }
 
 // ─── Manual values ───────────────────────────────────────────────────────────
 

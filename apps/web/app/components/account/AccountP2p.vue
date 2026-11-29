@@ -16,7 +16,7 @@ const longest = computed(() => Math.max(1, ...props.detail.maturity.map(band => 
 
 <template>
   <main class="frame detail book">
-    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :account-id="detail.accountId" />
+    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :slug="detail.slug" />
     <section class="tile summary" aria-label="Loan book valuation">
       <div class="summary-value">
         <h2 class="label">Book value</h2>

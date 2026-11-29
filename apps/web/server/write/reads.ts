@@ -21,7 +21,7 @@ export const contextHandler: WriteHandler<EntryContext> = async (ctx) => {
     entities: data.entities.map(e => ({ id: e.id, name: e.name, kind: e.kind })),
     institutions: data.institutions.map(i => ({ id: i.id, name: i.name })),
     accounts: data.accounts.map((a): EntryAccount => ({
-      id: a.id, name: a.name, type: a.type, holderId: a.holderEntityId, institutionId: a.institutionId, institution: a.institution,
+      id: a.id, slug: a.slug, name: a.name, type: a.type, holderId: a.holderEntityId, institutionId: a.institutionId, institution: a.institution,
       reportingClass: a.reportingClass as ReportingClass, liquidityTier: a.liquidityTier, freshnessDays: a.freshnessDays, openedOn: a.openedOn,
       closedOn: a.closedOn, maturityDate: a.maturityDate, companyId: a.companyEntityId, mode: a.mode as ValuationMode, pockets: a.pockets,
     })),

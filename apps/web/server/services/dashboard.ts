@@ -99,11 +99,12 @@ export function overview(model: Model): OverviewResponse {
 }
 
 /* ── Accounts ─────────────────────────────────────────────────────────── */
-/** Every account has its own page; the class pages are `/accounts/<group id>`. */
-export const accountHref = (info: AccountInfo) => '/accounts/' + info.row.id
+/** Every account has its own page at `/accounts/<slug>`; the class pages are `/assets/<group id>` (D-0025). */
+export const accountHref = (info: AccountInfo) => '/accounts/' + info.row.slug
+export const classHref = (cls: ClassKey) => '/assets/' + GROUPS[cls].id
 
 /**
- * The account behind the short detail links `/accounts/broker` and `/accounts/company`: the ISK
+ * The account behind the old short links `/accounts/broker` and `/accounts/company`: the ISK
  * (else the largest brokerage account), and the company with the most revenue in its latest year.
  */
 export function primaryAccount(model: Model, cls: 'broker' | 'company'): AccountInfo | undefined {
@@ -214,7 +215,7 @@ export function data(model: Model): DataResponse {
       valued: due.length - missing.length, total: due.length, missing,
     },
     accounts: model.accounts.map(info => ({
-      id: info.row.id, name: info.row.name, short: info.short, source: sources.find(s => s.accounts.includes(info))!.name, asset: info.cls,
+      id: info.row.id, slug: info.row.slug, name: info.row.name, short: info.short, source: sources.find(s => s.accounts.includes(info))!.name, asset: info.cls,
       value: amount(accountWorth(model, model.currentMonth, info.row.id) ?? 0),
       ...(isClosed(model, info) ? { closed: info.row.closedOn!.slice(0, 7) } : {}), coverage: coverage(info),
     })),

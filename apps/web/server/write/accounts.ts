@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js'
 import {
-  createAccount as insertAccount, createEntity as insertEntity, ensureInstitution, ensurePocket, getAccount, getEntity, getInstitution,
+  createAccount as insertAccount, createEntity as insertEntity, ensureInstitution, ensurePocket, findAccount, getEntity, getInstitution,
   setOwnership as storeOwnership, updateAccount as patchAccount,
 } from '@watchfloor/db'
 import { LIQUIDITY_TIERS, REPORTING_CLASSES, VALUATION_MODES, type CreatedResponse } from '../../shared/types/write'
@@ -10,6 +10,13 @@ import * as v from './validate'
 
 const ACCOUNT_FIELDS = ['name', 'type', 'holderId', 'institutionId', 'institutionName', 'reportingClass', 'liquidityTier', 'freshnessDays',
   'openedOn', 'maturityDate', 'mode', 'currencies', 'modeFrom', 'companyId'] as const
+
+/** The account a route names in its path: by id, by slug, or by a slug it had before a rename. */
+export async function accountOf(ctx: Parameters<WriteHandler>[0]) {
+  const account = await findAccount(ctx.db, v.param(ctx.params, 'id'))
+  if (!account) throw notFound('Account')
+  return account
+}
 
 export const createEntity: WriteHandler<CreatedResponse> = async (ctx) => {
   const body = v.object(ctx.body, ['name', 'kind'])
@@ -65,13 +72,12 @@ export const createAccount: WriteHandler<CreatedResponse> = async (ctx) => {
   }
   const row = await insertAccount(ctx.db, input)
   await audit(ctx, 'account.created', row.id)
-  return { id: row.id }
+  return { id: row.id, slug: row.slug }
 }
 
 export const updateAccount: WriteHandler<CreatedResponse> = async (ctx) => {
-  const id = v.param(ctx.params, 'id')
-  const current = await getAccount(ctx.db, id)
-  if (!current) throw notFound('Account')
+  const current = await accountOf(ctx)
+  const id = current.id
   const body = v.object(ctx.body, ACCOUNT_FIELDS.filter(f => f !== 'currencies'))
   const patch: Parameters<typeof patchAccount>[2] = {}
   if (body.name !== undefined) patch.name = v.text(body, 'name', { max: 120 })
@@ -94,9 +100,10 @@ export const updateAccount: WriteHandler<CreatedResponse> = async (ctx) => {
   const mode = body.mode === undefined ? undefined : v.oneOf(body, 'mode', VALUATION_MODES)
   const from = v.optDate(body, 'modeFrom') ?? localDate(ctx.now())
   if (mode && from < opened) throw new WriteError(400, 'invalid_date', 'Before the opening date', 'modeFrom')
-  await patchAccount(ctx.db, id, patch, mode ? { mode, from } : undefined)
+  // A new name moves the slug; the old one keeps leading here (D-0025).
+  const row = await patchAccount(ctx.db, id, patch, mode ? { mode, from } : undefined)
   await audit(ctx, 'account.updated', id)
-  return { id }
+  return { id, slug: row.slug }
 }
 
 /**
@@ -121,9 +128,8 @@ export const setOwnership: WriteHandler<CreatedResponse> = async (ctx) => {
 }
 
 export const closeAccount: WriteHandler<CreatedResponse> = async (ctx) => {
-  const id = v.param(ctx.params, 'id')
-  const current = await getAccount(ctx.db, id)
-  if (!current) throw notFound('Account')
+  const current = await accountOf(ctx)
+  const id = current.id
   const body = v.object(ctx.body, ['closedOn'])
   const closedOn = v.optDate(body, 'closedOn') ?? localDate(ctx.now())
   if (closedOn < current.openedOn) throw new WriteError(400, 'invalid_date', 'Before the opening date', 'closedOn')
@@ -133,8 +139,7 @@ export const closeAccount: WriteHandler<CreatedResponse> = async (ctx) => {
 }
 
 export const reopenAccount: WriteHandler<CreatedResponse> = async (ctx) => {
-  const id = v.param(ctx.params, 'id')
-  if (!await getAccount(ctx.db, id)) throw notFound('Account')
+  const { id } = await accountOf(ctx)
   v.object(ctx.body ?? {}, [])
   await patchAccount(ctx.db, id, { closedOn: null })
   await audit(ctx, 'account.reopened', id)
@@ -142,8 +147,7 @@ export const reopenAccount: WriteHandler<CreatedResponse> = async (ctx) => {
 }
 
 export const addPocket: WriteHandler<CreatedResponse> = async (ctx) => {
-  const id = v.param(ctx.params, 'id')
-  if (!await getAccount(ctx.db, id)) throw notFound('Account')
+  const { id } = await accountOf(ctx)
   const body = v.object(ctx.body, ['currency'])
   const { pocket, created } = await ensurePocket(ctx.db, id, v.currency(body, 'currency'))
   if (created) await audit(ctx, 'pocket.created', pocket.id)

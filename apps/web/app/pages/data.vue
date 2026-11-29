@@ -143,7 +143,7 @@ function inspect(source: Source) {
           <ul v-if="lacking.length" class="lacking" aria-label="Accounts without a value">
             <li v-for="account in lacking.slice(0, SHOWN)" :key="account.id">
               <span :title="account.name">{{ account.name }}</span>
-              <NuxtLink class="quiet-link" :to="{ path: '/entry/value', query: { account: account.id, month: target } }" :aria-label="'Enter value for ' + account.name">Enter value</NuxtLink>
+              <NuxtLink class="quiet-link" :to="{ path: '/entry/value', query: { account: account.slug, month: target } }" :aria-label="'Enter value for ' + account.name">Enter value</NuxtLink>
             </li>
             <li v-if="lacking.length > SHOWN" class="lacking-more">
               and {{ lacking.length - SHOWN }} more, marked "No value" in the table below
@@ -218,7 +218,7 @@ function inspect(source: Source) {
                   <th scope="row" :title="account.name">{{ account.short }}</th>
                   <td v-for="column in columns" :key="column.month" :class="{ 'close-month': column.key === close.month }" :title="cellLabel(account, column)">
                     <NuxtLink v-if="stateAt(account, column) === 'unknown'" class="coverage-link"
-                      :to="{ path: '/entry/value', query: { account: account.id, month: column.key } }" :aria-label="cellLabel(account, column) + ' · enter value'">
+                      :to="{ path: '/entry/value', query: { account: account.slug, month: column.key } }" :aria-label="cellLabel(account, column) + ' · enter value'">
                       <i class="coverage-mark unknown" />
                     </NuxtLink>
                     <i v-else-if="stateAt(account, column) !== 'idle'" class="coverage-mark" :class="stateAt(account, column)" role="img" :aria-label="cellLabel(account, column)" />
@@ -241,7 +241,7 @@ function inspect(source: Source) {
         <div v-for="account in linked" :key="account.id" class="dialog-row">
           <span>{{ account.short }}</span>
           <span class="dialog-value"><b class="mono">{{ money(account.value) }}</b>
-            <NuxtLink class="quiet-link" :to="{ path: '/entry/value', query: { account: account.id } }" :aria-label="'Enter value for ' + account.name">Enter value</NuxtLink>
+            <NuxtLink class="quiet-link" :to="{ path: '/entry/value', query: { account: account.slug } }" :aria-label="'Enter value for ' + account.name">Enter value</NuxtLink>
           </span>
         </div>
         <div v-if="linked.length" class="dialog-actions">

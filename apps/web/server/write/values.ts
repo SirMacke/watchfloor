@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { accountModeAt, accountPockets, ensureInstrument, ensurePocket, getAccount, insertManualObservations, insertPrice, type NewObservation } from '@watchfloor/db'
+import { accountModeAt, accountPockets, ensureInstrument, ensurePocket, insertManualObservations, insertPrice, type NewObservation } from '@watchfloor/db'
 import type { ValueResult } from '../../shared/types/write'
+import { accountOf } from './accounts'
 import { audit, closePolicy, localDate, localMonth, monthEndDate, type WriteHandler } from './context'
-import { notFound, WriteError } from './errors'
+import { WriteError } from './errors'
 import * as v from './validate'
 
 /** Manual values are statement evidence read by the owner; this scope keeps them apart from imports. */
@@ -16,9 +17,8 @@ const isZero = (value: string) => Number(value) === 0
  * value for the same date is stored as a correction (`revision_of`), never an edit.
  */
 export const enterValue: WriteHandler<ValueResult> = async (ctx) => {
-  const id = v.param(ctx.params, 'id')
-  const account = await getAccount(ctx.db, id)
-  if (!account) throw notFound('Account')
+  const account = await accountOf(ctx)
+  const id = account.id
   const body = v.object(ctx.body, ['month', 'date', 'balance', 'currency', 'pockets', 'holdings', 'complete', 'note'])
   const month = v.month(body, 'month')
   const today = localDate(ctx.now())
