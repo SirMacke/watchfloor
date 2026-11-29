@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ImportParseError, decodeLenientUtf8, detectNamedFormat, fixMojibake, kameoLedger, kameoParser, labelIs,
+  parseKameoTransactions,
+} from '../../src/index.js'
+import { fixture, movements, observations } from './helpers.js'
+
+const HEADER = 'Valuta,Kontonummer,Kontotyp,Typ,Belopp,Saldo,Datum,Referens,Beskrivning'
+
+describe('Kameo transactions', () => {
+  const result = parseKameoTransactions([fixture('kameo-transactions.csv')])
+  const all = movements(result)
+  const sek = all.filter((m) => m.currency === 'SEK')
+
+  it('detects the header', () => {
+    expect(kameoParser.detect(HEADER.split(','))).toBe(true)
+    expect(detectNamedFormat(HEADER.split(','))).toEqual(['kameo-transactions'])
+  })
+
+  it('reads Latin-1 bytes inside a UTF-8 file, and double-encoded labels', () => {
+    expect(result.warnings).toContainEqual(expect.objectContaining({ code: 'encoding-mixed' }))
+    const latin1 = new Uint8Array([0x4b, 0xf6, 0x70, 0x20, 0xc3, 0xa4]) // "K" ö(Latin-1) "p " ä(UTF-8)
+    expect(decodeLenientUtf8(latin1)).toBe('Köp ä')
+    expect(fixMojibake('TillgÃ¤ngligt')).toBe('Tillgängligt')
+    expect(labelIs('Ins�ttning', 'Insättning')).toBe(true)
+    expect(labelIs('INSÄTTNING', 'Insättning')).toBe(true)
+    expect(kameoLedger('Tillg�ngligt f�r k�p eller uttag')).toBe('available')
+    // Every row was read; the NOK exchange leg is spelled `VÃ¤xling` in the file.
+    expect(result.warnings.filter((w) => w.code === 'invalid-row' || w.code === 'unknown-type')).toEqual([])
+    expect(all.find((m) => m.currency === 'NOK')).toMatchObject({ sourceType: 'Växling', amount: '980' })
+  })
+
+  it('keeps external flows, interest and loan movements, and drops moves between sub-ledgers', () => {
+    expect(sek.map((m) => [m.date, m.sourceType, m.amount, m.flowType])).toEqual([
+      ['2025-01-05', 'Insättning', '10000', 'deposit'],
+      ['2025-01-15', 'Köp', '-4000', 'buy'],
+      ['2025-01-20', 'Köp', '-1000', 'buy'],
+      ['2025-01-20', 'Köp', '1000', 'sell'],
+      ['2025-02-15', 'Ränta', '40', 'interest'],
+      ['2025-02-15', 'Amortering', '500', 'sell'],
+      ['2025-02-15', 'Dröjsmålsränta', '5', 'interest'],
+      ['2025-02-20', 'Uttag', '-2000', 'withdrawal'],
+      ['2025-02-25', 'Växling', '-1000', 'transfer'],
+    ])
+    expect(result.internalRows).toBe(10)
+    expect(result.summary).toMatchObject({ rows: 20, movements: 10, skipped: 10, accountRefs: ['kameo:NOK', 'kameo:SEK'] })
+    expect(all.find((m) => m.flowType === 'withdrawal')).toMatchObject({ sourceId: 'PAY-0001', transferHint: { direction: 'out' } })
+  })
+
+  it('values each currency as available + reserved + outstanding loans', () => {
+    expect(result.balances).toEqual([
+      { currency: 'NOK', accountRef: 'kameo:NOK', openingCash: '0', available: '980', reserved: '0', loans: '0', value: '980', complete: true },
+      { currency: 'SEK', accountRef: 'kameo:SEK', openingCash: '0', available: '3545', reserved: '0', loans: '3500', value: '7045', complete: true },
+    ])
+    const totals = observations(result).filter((o) => o.accountRef === 'kameo:SEK')
+    expect(totals.every((o) => o.scope === 'account_total')).toBe(true)
+    expect(totals.map((o) => [o.effectiveDate, o.amount])).toEqual([
+      ['2025-01-05', '10000'], ['2025-01-10', '10000'], ['2025-01-12', '10000'], ['2025-01-15', '10000'],
+      ['2025-01-20', '10000'], ['2025-02-15', '10045'], ['2025-02-20', '8045'], ['2025-02-25', '7045'],
+    ])
+    // The value walks with deposits, interest, withdrawals and the exchange only.
+    const external = sek.filter((m) => m.flowType !== 'buy' && m.flowType !== 'sell').reduce((s, m) => s + Number(m.amount), 0)
+    expect(external).toBe(7045)
+  })
+
+  it('pairs the exchange legs across currencies', () => {
+    const [out, into] = [all.find((m) => m.sourceType === 'Växling' && m.currency === 'SEK')!, all.find((m) => m.currency === 'NOK')!]
+    expect(out.transferGroupHint).toMatch(/^kameo-fx:/u)
+    expect(out.transferGroupHint).toBe(into.transferGroupHint)
+    expect(out).toMatchObject({ fxCounter: { amount: '980', currency: 'NOK' }, fxRate: '0.98', transferHint: { counterpartyRef: 'kameo:NOK' } })
+  })
+
+  it('withholds values when the file does not start at the first deposit', () => {
+    const partial = `${HEADER}\n"SEK","1","Tillgängligt för köp eller uttag","Ränta","10,00","510,00","2025-03-01","L-1","Ränta"\n`
+    const r = parseKameoTransactions([partial])
+    expect(observations(r)).toEqual([])
+    expect(r.balances[0]).toMatchObject({ openingCash: '500', complete: false })
+    expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'partial-history' }))
+    const given = parseKameoTransactions([partial], { openingLoans: { SEK: '1000' } })
+    expect(observations(given).map((o) => o.amount)).toEqual(['1510'])
+  })
+
+  it('flags broken running balances', () => {
+    const text = `${HEADER}\n"SEK","1","Reserverade belopp","Insättning","100","100","2025-01-01","BG","x"\n"SEK","1","Reserverade belopp","Insättning","100","250","2025-01-02","BG","x"\n`
+    expect(parseKameoTransactions([text]).warnings).toContainEqual(expect.objectContaining({ code: 'balance-break' }))
+  })
+
+  it('gives the same fingerprints on re-import', () => {
+    const again = parseKameoTransactions([fixture('kameo-transactions.csv')])
+    expect(again.candidates).toEqual(result.candidates)
+  })
+
+  it('rejects other files', () => {
+    expect(() => parseKameoTransactions(['Belopp,Typ,Datum,Valuta\n'])).toThrow(ImportParseError)
+  })
+})

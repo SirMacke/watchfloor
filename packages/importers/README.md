@@ -429,18 +429,138 @@ Callers with rows already extracted pass that object to `parseEtoroStatement`.
 - The Dividends sheet (withholding tax) and the Financial Summary are not
   parsed.
 
+### Montrose transactions (`parseMontroseTransactions`, id `montrose-transactions`)
+
+- **Format:** UTF-8 with BOM (cp1252 fallback), `,` separators, quoted text, ISO
+  dates, newest first. All selected accounts are in one file (`Konto`).
+- **Columns:** `Datum`, `Typ`, `Konto`, `Värdepapper / Beskr.`, `Ticker`,
+  `ISIN`, `Antal`, `Kurs` in `Kursvaluta`, `Totalt` (signed cash effect) in
+  `Totalvaluta`, `Courtage` in `Courtagevaluta`.
+- **Account ref:** `montrose:<Konto>`. `accounts` maps a `Konto` value to
+  `{ accountRef, type }` (`ISK | AF | KF`); without it the type is inferred
+  only when the value names it (`ISK …`, `Depå …`).
+
+| `Typ` | flowType |
+|---|---|
+| Köp / Sälj | buy / sell, quantity signed by direction (buys positive) |
+| Insättning / Uttag | deposit / withdrawal (Swish, Trustly and bankgiro give a medium-confidence hint) |
+| Utdelning | dividend |
+| Ränta, Inlåningsränta, "…ränta" | interest |
+| Skatt, Preliminärskatt, Källskatt, Schablonskatt, "…skatt" | tax |
+| Avgift, "…avgift" | fee |
+| Överföring, Intern överföring | transfer, paired between accounts in the file |
+| Växling, Valutaväxling | fx |
+
+- **Brokerage:** a non-zero `Courtage` in the cash currency becomes its own fee
+  movement. Whether `Totalt` already includes it is decided per trade from
+  `Antal × Kurs` when price, total and brokerage share a currency; otherwise it
+  is assumed included (one `courtage-assumed` warning). `courtageIncluded`
+  forces either reading.
+- **Positions:** `montroseMonthEndPositions(result, accountRef, opening?)`.
+- **Known gaps:** no balance column (cash needs an anchor); other type labels
+  (security transfers, corporate actions) import as `other` with their
+  quantity.
+
+### Kameo transactions (`parseKameoTransactions`, id `kameo-transactions`)
+
+- **Format:** `,` separators, quoted text, Swedish or dot decimals. The file is
+  UTF-8 but some fields may carry Latin-1 bytes: `decodeLenientUtf8` reads valid
+  UTF-8 sequences as UTF-8 and other bytes as Windows-1252 (`encoding-mixed`
+  warning), `fixMojibake` repairs double-encoded labels, and type labels are
+  matched by `labelIs` (case, diacritics and lost characters tolerated).
+- **Columns:** `Valuta`, `Kontonummer`, `Kontotyp`, `Typ`, `Belopp`, `Saldo`
+  (running balance of that sub-ledger), `Datum`, `Referens`, `Beskrivning`.
+- **Sub-ledgers (`Kontotyp`):** `Tillgängligt för köp eller uttag` (available
+  cash), `Reserverade belopp` (reserved cash), `Betalningsskyldigheter` (bid
+  commitments, not part of the value).
+- **Account ref:** one cash account per currency, `kameo:<CUR>`.
+
+| Row | Result |
+|---|---|
+| Reserved `Insättning` +, reserved `Uttag` − with a payment reference | deposit / withdrawal |
+| Reserved `Köp` − (paid out to a loan) | buy, loans + |
+| Available `Köp` + (cancelled loan refunded) | sell, loans − |
+| `Amortering` | sell, loans − |
+| `Ränta`, `Dröjsmålsränta` | interest |
+| `Växling` | transfer between the currency accounts, legs paired across currencies |
+| Other moves between sub-ledgers (bid reservations, the `Uttag` pair referenced `Uttag`), commitments | not imported, counted in `internalRows` and `summary.skipped` |
+
+- **Value per currency** = available + reserved `Saldo` + outstanding loans,
+  emitted as one `account_total` per day. The loan book starts at zero, which
+  is right only when the file starts at the first deposit: a non-zero opening
+  balance (or loans below zero) gives `partial-history` and no values unless
+  `openingLoans` is passed. `balances` holds the closing state per currency.
+- **Checks:** `balance-break` per sub-ledger; `internal-imbalance` when the
+  dropped sub-ledger moves do not net to zero.
+
+### FundingPartner past transactions (`parseFundingpartnerTransactions`, id `fundingpartner-transactions`)
+
+- **Format:** the "Past Transactions" xlsx, one workbook per currency. The
+  header may sit under a title row (the first ten rows are searched). Cells are
+  numbers, `Date`s or text (Swedish or dot decimals).
+- **Columns:** `Transaktionsdatum`, `Låntagare`, `Lånenummer`, `Beskrivning`,
+  `Valuta`, `Investerat belopp` (signed cash movement), `Avdrag` (principal
+  repaid), `Bruttoränta`, `Dröjsmålsränta`, `Plattformsarvode`, `Nettoränta`,
+  `Utbetalningdatum`, `Utbetalningsbelopp`, `Annan valuta`.
+- **Account ref:** `fundingpartner:<CUR>`.
+
+| `Beskrivning` | flowType |
+|---|---|
+| Inbetalning / Automatisk utbetalning | deposit / withdrawal (payout to the owner's bank) |
+| Till annan valuta / Från annan valuta | transfer between the currency accounts, paired by date and `Annan valuta` |
+| Utbetalning till låntagare | buy (loan disbursed) |
+| Inbetalning från låntagare | sell for `Avdrag`, plus interest: gross interest and a platform fee when they reconcile, else the remainder (`interest-mismatch` when it differs from `Nettoränta`) |
+
+- **Value per currency** = running cash + disbursed − sum of `Avdrag`, one
+  `account_total` per day. Cash or loans below zero mean a partial history:
+  `partial-history` and no values unless `opening` is passed.
+- `runNamedImport` reads each workbook with `readWorkbookSheets` (ExcelJS, raw
+  XML fallback).
+
+### Revolut statement (`parseRevolutStatements`, id `revolut-statement`)
+
+- **Format:** the personal account statement CSV, one file per currency,
+  oldest first, Swedish (`Typ,Produkt,Startdatum,Slutfört datum,Beskrivning,
+  Belopp,Avgift,Valuta,State,Saldo`) or English headers.
+- **Rows:** completed only (`State` `KLAR`/`COMPLETED`); the others are skipped
+  and counted per state (`skippedStates`, one `skipped-state` warning). The
+  date is `Slutfört datum`.
+- **Account ref:** `revolut:<product>` (e.g. `revolut:aktuellt`); sources are
+  per product and currency.
+- **Balance:** `Saldo` is the product's balance after `Belopp − Avgift`; a
+  non-zero `Avgift` becomes its own fee movement. End-of-day `pocket`
+  observations per product and currency.
+
+| `Typ` | flowType |
+|---|---|
+| Påfyllning | deposit, medium-confidence hint |
+| Kortbetalning, Uttag (ATM) | payment |
+| Kortåterbetalning, Återbetalning, Cashback | refund |
+| Växling | fx, legs in different currency files paired by `Startdatum` |
+| Överföringen to/from a vault, savings or flexible account (description or product) | transfer, high-confidence hint, paired across products |
+| Överföringen naming one of `ownNames` | withdrawal / deposit, high-confidence hint |
+| Överföringen otherwise | payment |
+| Ränta / Avgift / Utdelning | interest / fee / dividend |
+
+**Known gaps:** money-market ("Flexibelt konto") and vault statements are
+separate exports and are not parsed; the transfer leg on the current account is
+hinted only.
+
 ### Running a named import (`src/named/run.ts`)
 
 - `detectNamedFile({ fileName, bytes })` sniffs a file: an xlsx with an eToro Account
-  Activity sheet, or a CSV whose header row (`;`, `,` or tab) matches a named parser.
-  `format: null` means the generic CSV mapper (or SIE4).
+  Activity sheet or a FundingPartner sheet (header in the first ten rows), or a CSV whose
+  header row (`;`, `,` or tab) matches a named parser. `format: null` means the generic
+  CSV mapper (or SIE4).
 - `runNamedImport(format, files, { ownNames })` runs the parser over one or more files of
-  that format (Wise: one per currency; SaveLend: one per portfolio, named from the file name
-  by `savelendPortfolioFromFileName`; Avanza and PayPal files are concatenated and Avanza
-  transfers paired across files) and lists `sources`: one per source account (Avanza
-  account number, SaveLend portfolio, eToro) or per currency balance (Wise, PayPal), keyed
-  `ref` or `ref|CUR`, with rows, range and Avanza's account type. The web app maps each
-  source key onto a Watchfloor account.
+  that format (Wise, Revolut and FundingPartner: one per currency, parsed together so
+  conversions pair across files; SaveLend: one per portfolio, named from the file name
+  by `savelendPortfolioFromFileName`; Avanza, Montrose and PayPal files are concatenated
+  and broker transfers paired across files) and lists `sources`: one per source account
+  (Avanza or Montrose account number, SaveLend portfolio, Kameo or FundingPartner
+  currency account, eToro) or per currency balance (Wise, PayPal, Revolut product),
+  keyed `ref` or `ref|CUR`, with rows, range and the broker account type. The web app
+  maps each source key onto a Watchfloor account.
 - `NAMED_FORMAT_INFO` gives each format's label, institution and parser version.
 
 `test/named/fixtures/etoro-account-statement.xlsx` is the JSON fixture written as a

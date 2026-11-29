@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ImportParseError, detectNamedFile, fundingpartnerParser, parseFundingpartnerTransactions, readWorkbookSheets, runNamedImport,
+} from '../../src/index.js'
+import { fixture, movements, observations } from './helpers.js'
+
+const sheetOf = async (name: string) => (await readWorkbookSheets(fixture(name)))[0]!.rows
+
+describe('FundingPartner past transactions', async () => {
+  const result = parseFundingpartnerTransactions([await sheetOf('fundingpartner-SEK.xlsx'), await sheetOf('fundingpartner-EUR.xlsx')])
+  const all = movements(result)
+  const sek = all.filter((m) => m.currency === 'SEK')
+
+  it('detects the workbook, also below a title row', async () => {
+    expect(fundingpartnerParser.detect(['Transaktionsdatum', 'Låntagare', 'Lånenummer', 'Beskrivning', 'Valuta', 'Investerat belopp', 'Avdrag', 'Nettoränta'])).toBe(true)
+    expect(await detectNamedFile({ fileName: 'a.xlsx', bytes: fixture('fundingpartner-SEK.xlsx') })).toMatchObject({ format: 'fundingpartner-transactions', container: 'xlsx' })
+    expect(await detectNamedFile({ fileName: 'b.xlsx', bytes: fixture('fundingpartner-EUR.xlsx') })).toMatchObject({ format: 'fundingpartner-transactions' })
+  })
+
+  it('maps descriptions to flows and splits borrower payments', () => {
+    expect(sek.map((m) => [m.date, m.sourceType, m.amount, m.flowType])).toEqual([
+      ['2025-01-03', 'Inbetalning', '20000', 'deposit'],
+      ['2025-01-10', 'Utbetalning till låntagare', '-15000', 'buy'],
+      ['2025-01-20', 'Till annan valuta', '-2000', 'transfer'],
+      ['2025-02-10', 'Inbetalning från låntagare', '1000', 'sell'],
+      ['2025-02-10', 'Bruttoränta', '125', 'interest'],
+      ['2025-02-10', 'Plattformsarvode', '-25', 'fee'],
+      ['2025-03-10', 'Inbetalning från låntagare', '1000', 'sell'],
+      ['2025-03-10', 'Nettoränta', '90', 'interest'],
+      ['2025-03-31', 'Automatisk utbetalning', '-3000', 'withdrawal'],
+      ['2025-03-31', 'Okänd händelse', '0', 'other'],
+    ])
+    expect(sek.find((m) => m.flowType === 'buy')).toMatchObject({ sourceId: 'FP-1001', counterparty: 'Exempel Bygg AB' })
+    expect(sek.find((m) => m.flowType === 'withdrawal')).toMatchObject({ transferHint: { direction: 'out', confidence: 'medium' } })
+    expect(result.warnings.map((w) => w.code)).toEqual(['unknown-type'])
+  })
+
+  it('values each currency as cash + disbursed − repaid principal', () => {
+    expect(result.balances).toEqual([
+      { currency: 'EUR', accountRef: 'fundingpartner:EUR', cash: '76.5', loans: '100', value: '176.5', complete: true },
+      { currency: 'SEK', accountRef: 'fundingpartner:SEK', cash: '2190', loans: '13000', value: '15190', complete: true },
+    ])
+    expect(observations(result).filter((o) => o.unit === 'SEK').map((o) => [o.scope, o.effectiveDate, o.amount])).toEqual([
+      ['account_total', '2025-01-03', '20000'], ['account_total', '2025-01-10', '20000'], ['account_total', '2025-01-20', '18000'],
+      ['account_total', '2025-02-10', '18100'], ['account_total', '2025-03-10', '18190'], ['account_total', '2025-03-31', '15190'],
+    ])
+    expect(observations(result).filter((o) => o.unit === 'EUR').map((o) => o.amount)).toEqual(['175', '175', '176.5'])
+  })
+
+  it('pairs transfers between the currency accounts', () => {
+    const out = all.find((m) => m.sourceType === 'Till annan valuta')!
+    const into = all.find((m) => m.sourceType === 'Från annan valuta')!
+    expect(out.transferGroupHint).toBe(into.transferGroupHint)
+    expect(out).toMatchObject({ fxCounter: { amount: '175', currency: 'EUR' }, fxRate: '0.0875', transferHint: { counterpartyRef: 'fundingpartner:EUR' } })
+  })
+
+  it('withholds values for a partial history', () => {
+    const header = ['Transaktionsdatum', 'Beskrivning', 'Valuta', 'Investerat belopp', 'Avdrag', 'Nettoränta']
+    const r = parseFundingpartnerTransactions([[header, ['2025-05-01', 'Inbetalning från låntagare', 'SEK', 110, 100, 10]]])
+    expect(observations(r)).toEqual([])
+    expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'partial-history' }))
+    const given = parseFundingpartnerTransactions([[header, ['2025-05-01', 'Inbetalning från låntagare', 'SEK', 110, 100, 10]]], { opening: { SEK: { cash: '0', loans: '500' } } })
+    expect(observations(given).map((o) => o.amount)).toEqual(['510'])
+  })
+
+  it('runs end to end from the workbooks with one source per currency', async () => {
+    const run = await runNamedImport('fundingpartner-transactions', [
+      { fileName: 'sek.xlsx', bytes: fixture('fundingpartner-SEK.xlsx') }, { fileName: 'eur.xlsx', bytes: fixture('fundingpartner-EUR.xlsx') },
+    ])
+    expect(run.sources.map((s) => [s.key, s.label])).toEqual([['fundingpartner:EUR', 'FundingPartner EUR'], ['fundingpartner:SEK', 'FundingPartner SEK']])
+    expect(run.result.candidates).toEqual(result.candidates)
+  })
+
+  it('rejects other sheets', () => {
+    expect(() => parseFundingpartnerTransactions([[['Date', 'Amount']]])).toThrow(ImportParseError)
+  })
+})

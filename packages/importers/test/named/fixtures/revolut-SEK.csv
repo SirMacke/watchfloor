@@ -1,0 +1,13 @@
+Typ,Produkt,Startdatum,Slutfört datum,Beskrivning,Belopp,Avgift,Valuta,State,Saldo
+Påfyllning,Aktuellt,2025-01-02 10:00:00,2025-01-02 10:00:05,Påfyllning via kort,1000.00,0.00,SEK,KLAR,1000.00
+Kortbetalning,Aktuellt,2025-01-05 12:00:00,2025-01-06 08:00:00,Exempel Kafé,-45.50,0.00,SEK,KLAR,954.50
+Kortbetalning,Aktuellt,2025-01-06 13:00:00,,Exempel Butik,-99.00,0.00,SEK,AVVISAD,
+Växling,Aktuellt,2025-01-10 09:00:00,2025-01-10 09:00:00,Växlat till EUR,-200.00,1.00,SEK,KLAR,753.50
+Överföringen,Aktuellt,2025-01-15 09:00:00,2025-01-15 09:00:00,Till SEK-valv,-100.00,0.00,SEK,KLAR,653.50
+Överföringen,Sparande,2025-01-15 09:00:00,2025-01-15 09:00:00,Från Aktuellt,100.00,0.00,SEK,KLAR,100.00
+Överföringen,Aktuellt,2025-01-20 18:00:00,2025-01-20 18:00:00,Till Exempel Vän,-50.00,0.00,SEK,KLAR,603.50
+Överföringen,Aktuellt,2025-01-25 07:00:00,2025-01-25 07:00:00,Från Test Person,500.00,0.00,SEK,KLAR,1103.50
+Kortåterbetalning,Aktuellt,2025-01-27 10:00:00,2025-01-28 10:00:00,Exempel Kafé,45.50,0.00,SEK,KLAR,1149.00
+Kortbetalning,Aktuellt,2025-01-28 11:00:00,2025-01-28 11:30:00,Exempel Butik,-20.00,0.00,SEK,ÅTERFÖRD,1129.00
+Okänd händelse,Aktuellt,2025-01-30 09:00:00,2025-01-30 09:00:00,Något,0.00,0.00,SEK,KLAR,1149.00
+Överföringen,Aktuellt,2025-02-01 09:00:00,2025-02-01 09:00:00,Till Flexibelt konto,-300.00,0.00,SEK,KLAR,849.00

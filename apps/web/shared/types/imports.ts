@@ -5,6 +5,7 @@
 import type { DecimalString, ImportFileInput, ImportPreview, ImportResult } from './write'
 
 export type NamedFormatId = 'avanza-transactions' | 'savelend-transactions' | 'wise-statement' | 'paypal-activity' | 'etoro-statement'
+  | 'montrose-transactions' | 'kameo-transactions' | 'fundingpartner-transactions' | 'revolut-statement'
 
 // ─── Named imports ───────────────────────────────────────────────────────────
 
@@ -37,7 +38,7 @@ export interface NamedInspectResponse {
   sources: NamedSourceInfo[]
   rows: number
   warnings: number
-  /** Formats that recognise own-account transfers by name (Wise, PayPal): the names in use. */
+  /** Formats that recognise own-account transfers by name (Wise, PayPal, Revolut): the names in use. */
   ownNames?: string[]
 }
 
