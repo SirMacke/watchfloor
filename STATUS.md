@@ -70,7 +70,8 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   before. A cash account marked savings only is not waited for (D-0031); P2P and broker accounts never are.
 - **Own categorisation rules (D-0032):** words in a movement's text → a category or an own transfer, kept in the
   instance's database and tried before the built-in list, on read. Cash flow lists the unclassified texts and the
-  rules; `/api/rules` creates, edits and deletes them.
+  rules; `/api/rules` creates, edits and deletes them (`apps/web/test/cashflow-rules-check.mjs` checks the page and
+  the savings-only setting in a browser at 1440 and 390 px).
 - **Speed:** previews and inspections no longer drop the read model, a write rebuilds it in the background straight
   away, and month inputs are indexed once per model (all months' valuations ~3.5 s → ~0.4 s on real-scale data).
   Pages and API JSON are compressed (brotli or gzip) and the built files are served pre-compressed.

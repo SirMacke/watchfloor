@@ -51,12 +51,14 @@ export const createRuleHandler: WriteHandler<CreatedResponse> = async (ctx) => {
 /** PATCH /api/rules/:id — any of `match`, `category` or `flow` (together they replace the target), `enabled`. */
 export const updateRuleHandler: WriteHandler<CreatedResponse> = async (ctx) => {
   const id = v.param(ctx.params, 'id')
-  if (!await getRule(ctx.db, id)) throw notFound('Rule')
+  const current = await getRule(ctx.db, id)
+  if (!current) throw notFound('Rule')
   const body = v.object(ctx.body, FIELDS)
   const patch: Parameters<typeof updateRule>[2] = {}
   if (body.match !== undefined) {
     const match = matchOf(body)
-    Object.assign(patch, { name: match, matchers: [{ field: 'description', pattern: match }] })
+    // A rule that matched on the payer or payee keeps that field.
+    Object.assign(patch, { name: match, matchers: [{ field: current.matchers[0]?.field ?? 'description', pattern: match }] })
   }
   if (body.category !== undefined || body.flow !== undefined) Object.assign(patch, targetOf(body))
   if (body.enabled !== undefined) patch.enabled = v.bool(body, 'enabled')

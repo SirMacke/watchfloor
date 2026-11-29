@@ -65,6 +65,21 @@
 .basis-list > div, .dialog-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-block: 7px; border-top: 1px solid var(--edge); font-size: 14px; }
 .basis-list dt { color: var(--muted); }
 .basis-list dd { text-align: right; }
+/* Unclassified texts and the instance's own rules (D-0032): rows divided by hairlines; the form opens in its row. */
+.own-rules.entry { padding-bottom: 0; }
+.own-rules > :only-child { grid-column: 1 / -1; }
+.rule-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.rule-list li { border-top: 1px solid var(--edge); }
+.rule-row { display: flex; align-items: center; gap: 12px; min-height: 46px; padding-block: 6px; font-size: 14px; }
+.rule-text { display: grid; flex: 1; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.rule-text small, .rule-row b { color: var(--muted); font-size: 13px; font-weight: 400; }
+.rule-row b { white-space: nowrap; }
+.rule-actions { display: flex; flex: none; gap: 6px; }
+.rule-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 12px; }
+.rule-form input { flex: 2 1 140px; min-width: 0; }
+.rule-form select { flex: 1 1 190px; min-width: 0; }
+.rule-form .field-hint { flex-basis: 100%; color: var(--quiet); font-size: 12px; line-height: 1.35; }
+.rule-list .note:not(:empty) { padding-bottom: 10px; }
 .plan-grid { display: grid; grid-template-columns: minmax(0,2.4fr) minmax(275px,1fr); gap: clamp(18px,2.3vw,38px); }
 .forecast { display: flex; flex-direction: column; }
 .fi-pair { display: flex; align-items: end; gap: 7%; padding-block: 9px 24px; }
@@ -209,6 +224,7 @@ dialog::backdrop { background: #000a; }
   .section-line h2 { font-size: 16px; }
   .category-list { margin-top: 16px; }
   .basis { padding-top: 6px; }
+  .rule-form :is(input, select) { flex-basis: 100%; }
   .basis-list { margin-top: 8px; }
   .basis-list > div { font-size: 13px; }
   .fi-pair { gap: 18px; flex-wrap: wrap; }
