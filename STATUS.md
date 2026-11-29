@@ -64,8 +64,13 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   chart outlines a partial month's spending column, its detail (floating by mouse, docked by touch) gives the share
   of accounts covered and names the others, and a note under the chart counts the partial months
   (`apps/web/test/cashflow-partial-check.mjs` checks it in a browser at 1440 and 390 px). PDF
-  statements and every named export record the months they list completely; `POST /api/imports/archive/coverage`
-  (`{"apply": true}`) records them for imports from before.
+  statements and every named export record the months they list completely: an export over the period it states
+  (file name, report year or summary), months without rows included (D-0030; evidence per format in
+  `docs/importers/README.md`); `POST /api/imports/archive/coverage` (`{"apply": true}`) records them for imports from
+  before. A cash account marked savings only is not waited for (D-0031); P2P and broker accounts never are.
+- **Own categorisation rules (D-0032):** words in a movement's text → a category or an own transfer, kept in the
+  instance's database and tried before the built-in list, on read. Cash flow lists the unclassified texts and the
+  rules; `/api/rules` creates, edits and deletes them.
 - **Speed:** previews and inspections no longer drop the read model, a write rebuilds it in the background straight
   away, and month inputs are indexed once per model (all months' valuations ~3.5 s → ~0.4 s on real-scale data).
   Pages and API JSON are compressed (brotli or gzip) and the built files are served pre-compressed.

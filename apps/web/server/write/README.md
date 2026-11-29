@@ -19,6 +19,7 @@ runs them through the real gate decision (`authorize`) on in-memory PGlite.
 | `GET /api/jobs`, `POST /api/jobs/fx-backfill`, `/fx-refresh`, `/kraken` | Market-data jobs (`server/jobs/README.md`) |
 | `POST /api/closes`, `POST /api/closes/corrections` | Close a month; superseding revisions with a reason |
 | `POST /api/tags`, `PUT /api/movements/:id/tags`, `POST /api/milestones`, `DELETE /api/milestones/:id` | Tags and milestones |
+| `GET /api/rules`, `POST /api/rules`, `PATCH /api/rules/:id`, `DELETE /api/rules/:id` | Own categorisation rules (D-0032): `{ match, category }` or `{ match, flow }`, `enabled` |
 
 Rules:
 

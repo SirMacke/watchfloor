@@ -269,7 +269,7 @@ export function cashflow(model: Model): CashflowResponse {
 
 /**
  * The unclassified imported spending of the window by text, and the own rules with how many of the window's movements
- * each decides (D-0031). Only imported rows: a rule never changes a movement set by hand.
+ * each decides (D-0032). Only imported rows: a rule never changes a movement set by hand.
  */
 function ownRuleLists(model: Model, months: Set<string>): Pick<CashflowResponse, 'unclassified' | 'rules'> {
   const cash = new Set(model.accounts.filter(a => a.cls === 'cash').map(a => a.row.id))

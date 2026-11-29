@@ -1,5 +1,5 @@
 /**
- * An instance's own categorisation rules (D-0031): rows of the `rule` table as `@watchfloor/domain` spending rules,
+ * An instance's own categorisation rules (D-0032): rows of the `rule` table as `@watchfloor/domain` spending rules,
  * tried before the built-in ones when imported movements are classified at read time.
  */
 import { foldWords, spendingCategories, type RuleFlow, type SpendingCategory, type SpendingRule } from '@watchfloor/domain'

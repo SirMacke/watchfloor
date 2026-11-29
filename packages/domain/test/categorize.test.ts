@@ -85,7 +85,7 @@ describe('built-in spending rules', () => {
   })
 })
 
-describe('own rules (D-0031)', () => {
+describe('own rules (D-0032)', () => {
   const own = withOwnRules([
     { id: 'r1', category: 'leisure', match: ['Swish till Exempel Klubb'] },
     { id: 'r2', flow: 'transfer', match: ['exempel sparbolag'] },

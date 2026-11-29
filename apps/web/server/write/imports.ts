@@ -455,7 +455,7 @@ export const reparseHandler: WriteHandler<ReparseResponse> = async (ctx) => {
 }
 
 /**
- * POST /api/imports/archive/coverage — the complete months (cash-flow coverage, D-0027, D-0029) of every archived
+ * POST /api/imports/archive/coverage — the complete months (cash-flow coverage, D-0027, D-0030) of every archived
  * named import, from its parser run again on the archived files (with their names, which may state the export's
  * period) and the stored mapping, as of the day the import was first committed. Writes nothing unless
  * `{ "apply": true }`, which records them (a month range already recorded is kept once). Nothing else is imported

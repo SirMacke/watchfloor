@@ -75,7 +75,7 @@ export function flowMonths(model: Model, cashIds: Set<string>): string[] {
 
 /**
  * Monthly flows for every month of `flowMonths`. The boundary is the personal cash accounts. A month is
- * complete when every cash account open in it, savings-only accounts aside (D-0030), has a complete statement for it (`coverage_interval`,
+ * complete when every cash account open in it, savings-only accounts aside (D-0031), has a complete statement for it (`coverage_interval`,
  * complete intervals only); partial when only some have, and then its spending is what the imported rows
  * add up to, marked partial (D-0027); unknown (`spending: null`) when none has. So a missing feed is never
  * read as low spending without saying so.
@@ -84,7 +84,7 @@ export function flowSummary(model: Model): FlowSummary {
   const cached = cache.get(model)
   if (cached) return cached
   const cashIds = new Set(model.accounts.filter(a => a.cls === 'cash').map(a => a.row.id))
-  // A savings-only account never pays for anything: its rows still count, but no month waits for its statement (D-0030).
+  // A savings-only account never pays for anything: its rows still count, but no month waits for its statement (D-0031).
   const required = model.accounts.filter(a => a.cls === 'cash' && !a.row.savingsOnly).map(a => a.row.id)
   const range = flowMonths(model, cashIds)
   const coverage: CoverageInterval[] = model.rows.coverageInterval.filter(c => c.complete && cashIds.has(c.accountId))

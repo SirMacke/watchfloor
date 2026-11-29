@@ -80,7 +80,7 @@ export interface Model {
   accounts: AccountInfo[]
   /** Every movement in engine form (splits, tags, categories), for cash flow and tags. */
   movements: Movement[]
-  /** Movement rows as classified at read time; `ownRuleId` is the instance's own rule that decided (D-0031). */
+  /** Movement rows as classified at read time; `ownRuleId` is the instance's own rule that decided (D-0032). */
   movementRows: Map<string, Row<'movement'> & { tagIds: string[], ownRuleId?: string }>
   valuation(month: string): MonthValuation
   accountValuation(month: string, accountId: string): AccountValuation | undefined
@@ -145,7 +145,7 @@ export async function buildModel(client: Client, builtAt = clock()): Promise<Mod
   for (const split of rows.movementSplit) splits.set(split.movementId, [...(splits.get(split.movementId) ?? []), split])
   const tagsOf = new Map<string, string[]>()
   for (const link of rows.movementTag) tagsOf.set(link.movementId, [...(tagsOf.get(link.movementId) ?? []), link.tagId])
-  // Imported rows take the instance's own rules (D-0031), then the built-in spending rules (category, or tax / own
+  // Imported rows take the instance's own rules (D-0032), then the built-in spending rules (category, or tax / own
   // transfer / income) at read time, so rows stored before a rule existed are classified too. Rows set by hand, by a
   // rule when they were stored or by a transfer link are left alone.
   const rules = withOwnRules(ownSpendingRules(rows.rule))

@@ -427,7 +427,7 @@ export interface CashflowResponse {
    * 15). `pattern` is the text as a rule would match it, numbers as `*`; a rule made from it categorises the group.
    */
   unclassified: UnclassifiedText[]
-  /** The instance's own categorisation rules, tried before the built-in ones (D-0031), in the order they are tried. */
+  /** The instance's own categorisation rules, tried before the built-in ones (D-0032), in the order they are tried. */
   rules: OwnRule[]
 }
 

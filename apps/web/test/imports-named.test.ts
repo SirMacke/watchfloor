@@ -146,7 +146,7 @@ describe('named imports', () => {
 
     const revolut = await account('Revolut', { mode: 'components', type: 'multi_currency', currencies: ['SEK', 'EUR'] })
     const vault = await account('Revolut vault')
-    // Revolut names its files by the period asked for; that period counts as complete, months without rows too (D-0029).
+    // Revolut names its files by the period asked for; that period counts as complete, months without rows too (D-0030).
     const r = await importTwice([upload('revolut-SEK.csv', named, 'account-statement_2025-01-01_2025-06-30_sv-se_0a1b2c.csv'),
       upload('revolut-EUR.csv', named, 'account-statement_2025-01-01_2025-06-30_sv-se_3d4e5f.csv')], key => key === 'revolut:sparande|SEK' ? vault : revolut)
     const covered = (await client.db.select().from(schema.coverageInterval)).filter(c => c.accountId === revolut || c.accountId === vault)
@@ -398,7 +398,7 @@ describe('raw-file archive', () => {
     expect(dry.applied).toBe(false)
     expect(await recorded()).toEqual([])
     expect(dry.imports.find(i => i.label === 'PayPal')?.months).toContainEqual({ account: 'PayPal', from: '2025-02', to: '2025-02' })
-    // The archived file names still state their period (D-0029).
+    // The archived file names still state their period (D-0030).
     expect(dry.imports.find(i => i.label === 'Revolut')?.months).toContainEqual({ account: 'Revolut', from: '2025-01', to: '2025-06' })
     expect(dry.imports.every(i => !i.error)).toBe(true)
     const applied = await ok<ArchiveCoverageResponse>('POST', '/api/imports/archive/coverage', { apply: true })
