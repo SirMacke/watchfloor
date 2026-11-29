@@ -109,6 +109,8 @@ function quotes(i: number) {
   return {
     EUR: new Decimal(LATEST_QUOTES.EUR + 0.38 * (Math.sin(i / 6.5) - Math.sin(59 / 6.5))).toDecimalPlaces(4).toNumber(),
     USD: new Decimal(LATEST_QUOTES.USD + 0.75 * (Math.cos(i / 8) - Math.cos(59 / 8))).toDecimalPlaces(4).toNumber(),
+    // Only for the GBP pocket that was opened and never used.
+    GBP: new Decimal(12.61 + 0.3 * (Math.sin(i / 9) - Math.sin(59 / 9))).toDecimalPlaces(4).toNumber(),
     BTC: Math.round(LATEST_QUOTES.BTC * crypto / CRYPTO_INDEX[59]!),
     ETH: round2(LATEST_QUOTES.ETH * crypto / CRYPTO_INDEX[59]! * (1 + 0.08 * (Math.sin(i / 4) - Math.sin(59 / 4)))),
   }
@@ -161,7 +163,8 @@ export function buildDemoDataset(): DemoDataset {
       companyEntityId: a.company ?? null })
     d.accountValuationMode.push({ id: `mode_${a.key}`, accountId: a.id, mode: a.mode, effectiveFrom: a.opened })
   }
-  for (const currency of ['SEK', 'EUR', 'USD']) d.pocket.push({ id: `pocket_fx_${currency.toLowerCase()}`, accountId: 'acc_fx_buffer', currency })
+  // The GBP pocket was opened with the account and never held anything: pages must not list it as a holding.
+  for (const currency of ['SEK', 'EUR', 'USD', 'GBP']) d.pocket.push({ id: `pocket_fx_${currency.toLowerCase()}`, accountId: 'acc_fx_buffer', currency })
   d.instrument.push(
     { id: 'ins_btc', name: 'Bitcoin', kind: 'token', symbol: 'BTC', chain: 'bitcoin', quoteUnit: SEK },
     { id: 'ins_eth', name: 'Ether', kind: 'token', symbol: 'ETH', chain: 'ethereum', quoteUnit: SEK },
@@ -174,11 +177,12 @@ export function buildDemoDataset(): DemoDataset {
   importFile('imp_social_csv', 'generic-csv', at('2026-11-02'))
 
   // ─── Prices and FX ───────────────────────────────────────────────────────────
-  const quoteRows = new Map<number, { fx: Record<'EUR' | 'USD', string | null>, price: Record<'BTC' | 'ETH', string> }>()
+  const quoteRows = new Map<number, { fx: Record<'EUR' | 'USD' | 'GBP', string | null>, price: Record<'BTC' | 'ETH', string> }>()
   for (const p of persona) {
     const date = p.i === 59 ? LATEST_DATE : monthEnd(p.key), q = quotes(p.i), recorded = at(p.i === 59 ? date : nextDay(date), '05:00:00')
-    const ids = { fx: { EUR: hashId('fx', 'EUR', date), USD: hashId('fx', 'USD', date) as string | null }, price: { BTC: hashId('px', 'BTC', date), ETH: hashId('px', 'ETH', date) } }
+    const ids = { fx: { EUR: hashId('fx', 'EUR', date), USD: hashId('fx', 'USD', date) as string | null, GBP: hashId('fx', 'GBP', date) }, price: { BTC: hashId('px', 'BTC', date), ETH: hashId('px', 'ETH', date) } }
     d.fxRate.push({ id: ids.fx.EUR, base: 'EUR', quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q.EUR, 10), recordedAt: recorded })
+    d.fxRate.push({ id: ids.fx.GBP, base: 'GBP', quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q.GBP, 10), recordedAt: recorded })
     // July 2026: the USD/SEK fix is missing at month-end (the "incomplete" month in the mockups).
     if (p.gap?.key === 'broker') ids.fx.USD = null
     else d.fxRate.push({ id: ids.fx.USD!, base: 'USD', quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q.USD, 10), recordedAt: recorded })
@@ -218,7 +222,7 @@ export function buildDemoDataset(): DemoDataset {
     const usd = latest ? 2640.25 : round2(buffer! * .21 / q.USD)
     const sekPocket = new Decimal(buffer!).minus(new Decimal(eur).times(q.EUR)).minus(new Decimal(usd).times(q.USD)).toDecimalPlaces(2)
     const snapshot = `snap:acc_fx_buffer:${p.key}`
-    for (const [currency, amount] of [['SEK', sekPocket], ['EUR', eur], ['USD', usd]] as const) {
+    for (const [currency, amount] of [['SEK', sekPocket], ['EUR', eur], ['USD', usd], ['GBP', 0]] as const) {
       observe(p, 'fx_buffer', { scope: 'pocket', pocketId: `pocket_fx_${currency.toLowerCase()}`, amount: dec(amount), unit: currency,
         snapshotSetId: snapshot, complete: true }, `pocket:${currency}`)
     }
@@ -272,7 +276,7 @@ export function buildDemoDataset(): DemoDataset {
     const date = monthEnd(m.key), q = quotes(m.i), recorded = at(nextDay(date), '05:00:00')
     const ids = { fx: [] as string[], prices: [] as string[] }
     if (m.key >= '2020-04') {
-      for (const currency of ['EUR', 'USD'] as const) {
+      for (const currency of ['EUR', 'USD', 'GBP'] as const) {
         ids.fx.push(hashId('fx', currency, date))
         d.fxRate.push({ id: ids.fx.at(-1)!, base: currency, quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q[currency], 10), recordedAt: recorded })
       }
@@ -300,7 +304,7 @@ export function buildDemoDataset(): DemoDataset {
       } else if (key === 'fx_buffer') {
         const eur = round2(value * .76 / q.EUR), usd = round2(value * .21 / q.USD)
         const sek = new Decimal(value).minus(new Decimal(eur).times(q.EUR)).minus(new Decimal(usd).times(q.USD)).toDecimalPlaces(2)
-        for (const [currency, amount] of [['SEK', sek], ['EUR', eur], ['USD', usd]] as const) {
+        for (const [currency, amount] of [['SEK', sek], ['EUR', eur], ['USD', usd], ['GBP', 0]] as const) {
           record(key, { scope: 'pocket', pocketId: `pocket_fx_${currency.toLowerCase()}`, amount: dec(amount), unit: currency,
             snapshotSetId: `snap:acc_fx_buffer:${m.key}`, complete: true }, `pocket:${currency}`)
         }
