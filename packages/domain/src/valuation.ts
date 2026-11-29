@@ -58,6 +58,10 @@ export interface ComponentValuation {
   price?: DecimalString
   /** Gross native amount before the ownership share. */
   nativeAmount: DecimalString
+  /** The part of `nativeAmount` that is accrued and not yet paid out (D-0030). Absent when there is none. */
+  accruedNativeAmount?: DecimalString
+  /** The owned base-currency value of the accrued part; absent when there is none or the component is excluded. */
+  accruedBaseValue?: DecimalString
   ownershipShare: DecimalString
   ownedNativeAmount: DecimalString
   fxRate?: DecimalString
@@ -74,6 +78,8 @@ export interface NativeValue {
   currency: Currency
   /** Owned native amount of included components. */
   amount: DecimalString
+  /** The part of `amount` that is accrued and not yet paid out. Absent when there is none. */
+  accrued?: DecimalString
   /** Base per unit; absent only when every amount in the currency is zero. */
   fxRate?: DecimalString
   baseValue: DecimalString
@@ -90,6 +96,11 @@ export interface AccountValuation {
   value: DecimalString | null
   /** Contribution to net worth: value for assets, minus value for liabilities, 0 when not counted. */
   netWorthValue: DecimalString
+  /**
+   * The part of `value` that is accrued and not yet paid out, in base currency (D-0030): inside the value and
+   * net worth, outside what can be withdrawn. Absent when there is none.
+   */
+  accrued?: DecimalString
   native: NativeValue[]
   components: ComponentValuation[]
   provenance: Provenance
@@ -126,6 +137,8 @@ export interface MonthValuation {
     liabilities: DecimalString
     netWorth: DecimalString
     contingentExposure: DecimalString
+    /** The part of `assets` that is accrued and not yet paid out (D-0030). Absent when there is none. */
+    accrued?: DecimalString
   }
   /** Base currency per unit, for every currency the month converted. */
   fx: Record<Currency, { rate: DecimalString; fxRateId?: string; provider?: string; effectiveDate?: EffectiveDate }>
@@ -215,6 +228,8 @@ interface Draft {
   native: Decimal
   quantity?: Decimal
   price?: Decimal
+  /** The part of `native` that is accrued and not yet paid out. */
+  accrued?: Decimal
   share: Decimal
   effectiveDate?: EffectiveDate
   sourceKind?: SourceKind
@@ -238,6 +253,8 @@ function componentFrom(ctx: Context, account: Account, draft: Draft): ComponentV
   }
   if (draft.quantity) base.quantity = decimalString(draft.quantity)
   if (draft.price) base.price = decimalString(draft.price)
+  const accrued = draft.accrued && !draft.accrued.isZero() ? draft.accrued : undefined
+  if (accrued) base.accruedNativeAmount = decimalString(accrued)
   if (draft.effectiveDate) base.effectiveDate = draft.effectiveDate
   if (draft.sourceKind) base.sourceKind = draft.sourceKind
   if (draft.evidenceId) base.evidenceId = draft.evidenceId
@@ -245,7 +262,10 @@ function componentFrom(ctx: Context, account: Account, draft: Draft): ComponentV
   if (owned.isZero()) return { ...base, included: true, baseValue: '0' }
   const fx = fxFor(ctx, draft.currency, { accountId: account.id, componentKey: draft.key })
   if (!fx) return base
-  return { ...base, included: true, fxRate: decimalString(fx.rate), baseValue: decimalString(owned.times(fx.rate)) }
+  return {
+    ...base, included: true, fxRate: decimalString(fx.rate), baseValue: decimalString(owned.times(fx.rate)),
+    ...(accrued ? { accruedBaseValue: decimalString(accrued.times(draft.share).times(fx.rate)) } : {}),
+  }
 }
 
 function observationDraft(ctx: Context, account: Account, obs: Observation, share: Decimal, provenance: Provenance): Draft | undefined {
@@ -262,7 +282,9 @@ function observationDraft(ctx: Context, account: Account, obs: Observation, shar
     if (pocket.currency !== obs.unit) throw new RangeError(`Observation ${obs.id} unit ${obs.unit} differs from pocket currency ${pocket.currency}`)
   }
   if (obs.status === 'zero') return { ...common, currency: obs.unit, native: ZERO }
-  if (obs.amount !== undefined) return { ...common, currency: obs.unit, native: decimal(obs.amount) }
+  if (obs.amount !== undefined) {
+    return { ...common, currency: obs.unit, native: decimal(obs.amount), ...(obs.accrued ? { accrued: decimal(obs.accrued) } : {}) }
+  }
   if (obs.scope !== 'position') throw new RangeError(`Observation ${obs.id}: only positions can carry a quantity`)
   const quantity = decimal(obs.quantity!)
   const instrument = ctx.data.instruments?.find((row) => row.id === obs.instrumentId)
@@ -343,10 +365,13 @@ function valueAccount(account: Account, ctx: Context, excludedHolders: ReadonlyS
     const issues = ctx.issues.slice(issueStart)
     const counted = state === 'value' || state === 'zero'
     const included = components.filter((row) => row.included)
-    const native = new Map<Currency, { amount: Decimal; base: Decimal; fxRate?: DecimalString }>()
+    const native = new Map<Currency, { amount: Decimal; base: Decimal; accrued: Decimal; fxRate?: DecimalString }>()
     for (const row of included) {
-      const entry = native.get(row.currency) ?? { amount: ZERO, base: ZERO }
-      const next: { amount: Decimal; base: Decimal; fxRate?: DecimalString } = { amount: entry.amount.plus(row.ownedNativeAmount), base: entry.base.plus(row.baseValue!) }
+      const entry = native.get(row.currency) ?? { amount: ZERO, base: ZERO, accrued: ZERO }
+      const next: { amount: Decimal; base: Decimal; accrued: Decimal; fxRate?: DecimalString } = {
+        amount: entry.amount.plus(row.ownedNativeAmount), base: entry.base.plus(row.baseValue!),
+        accrued: row.accruedNativeAmount ? entry.accrued.plus(decimal(row.accruedNativeAmount).times(row.ownershipShare)) : entry.accrued,
+      }
       const rate = entry.fxRate ?? row.fxRate ?? (row.currency === ctx.policy.baseCurrency ? '1' : undefined)
       if (rate) next.fxRate = rate
       native.set(row.currency, next)
@@ -354,9 +379,11 @@ function valueAccount(account: Account, ctx: Context, excludedHolders: ReadonlyS
     const value = counted ? sum(included.map((row) => decimal(row.baseValue!))).plus(extra.value ? decimal(extra.value) : ZERO) : ZERO
     const nativeValues = [...native].sort(([a], [b]) => compareText(a, b)).map(([currency, entry]) => {
       const row: NativeValue = { currency, amount: decimalString(entry.amount), baseValue: decimalString(entry.base) }
+      if (!entry.accrued.isZero()) row.accrued = decimalString(entry.accrued)
       if (entry.fxRate) row.fxRate = entry.fxRate
       return row
     })
+    const accrued = counted ? sum(included.flatMap((row) => (row.accruedBaseValue ? [decimal(row.accruedBaseValue)] : []))) : ZERO
     for (const row of included) if (row.fxRate && row.currency !== ctx.policy.baseCurrency) {
       const fx = ctx.fxCache.get(row.currency)
       if (fx?.id) provenance.fxRateIds.push(fx.id)
@@ -373,6 +400,7 @@ function valueAccount(account: Account, ctx: Context, excludedHolders: ReadonlyS
       accountId: account.id, type: account.type, liquidityTier: account.liquidityTier, state, mode,
       ownershipShare: decimalString(share), value: state === 'unknown' ? null : decimalString(value),
       netWorthValue: decimalString(counted ? (account.type === 'liability' ? value.neg() : value) : ZERO),
+      ...(accrued.isZero() ? {} : { accrued: decimalString(accrued) }),
       native: counted ? nativeValues : [], components, provenance: finishProvenance(provenance), flags, issues, ...rest,
     }
   }
@@ -521,11 +549,15 @@ export function valueMonth(input: CloseInput): MonthValuation {
   const byClass = Object.fromEntries(assetClasses.map((name) => [name, ZERO])) as Record<AssetClass, Decimal>
   let liabilities = ZERO
   let contingent = ZERO
+  let accrued = ZERO
   for (const valuation of accounts) {
     if (valuation.contingentExposure) contingent = contingent.plus(valuation.contingentExposure)
     if (valuation.value === null || (valuation.state !== 'value' && valuation.state !== 'zero')) continue
     if (valuation.type === 'liability') liabilities = liabilities.plus(valuation.value)
-    else byClass[valuation.type] = byClass[valuation.type].plus(valuation.value)
+    else {
+      byClass[valuation.type] = byClass[valuation.type].plus(valuation.value)
+      if (valuation.accrued) accrued = accrued.plus(valuation.accrued)
+    }
   }
 
   // Own-account transfers whose other leg books after the cutoff stay counted as cash in transit (plan §5.1 movement).
@@ -573,6 +605,7 @@ export function valueMonth(input: CloseInput): MonthValuation {
       inTransit: decimalString(transitTotal),
       assets: decimalString(assetsTotal), liabilities: decimalString(liabilities),
       netWorth: decimalString(assetsTotal.minus(liabilities)), contingentExposure: decimalString(contingent),
+      ...(accrued.isZero() ? {} : { accrued: decimalString(accrued) }),
     },
     fx, complete,
     flags: {

@@ -1,0 +1,2 @@
+ALTER TABLE "observation" ADD COLUMN "accrued" numeric(20, 6);--> statement-breakpoint
+ALTER TABLE "observation" ADD CONSTRAINT "observation_accrued" CHECK ("observation"."accrued" is null or ("observation"."accrued" > 0 and "observation"."amount" is not null and "observation"."status" = 'value' and "observation"."scope" <> 'position'));

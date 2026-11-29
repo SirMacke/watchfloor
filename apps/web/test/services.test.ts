@@ -67,13 +67,17 @@ describe('overview', () => {
   it('keeps the KPIs of the fixture overview', async () => {
     const { kpis } = await getOverview()
     expect(kpis.net).toBe('5317400')
-    expect(kpis.cash).toBe('485100')
-    expect(kpis.liquid).toBe('4483400')
+    // The savings account holds 7 581 of interest that is not paid out yet (D-0030): net worth counts it, the
+    // cash that can be withdrawn, the liquid figure and the runway leave it out. The fixture's figures were
+    // 485 100 cash, 4 483 400 liquid (81.90 %) and 19.36 months.
+    expect(kpis.accrued).toBe('7581')
+    expect(kpis.cash).toBe(String(485100 - 7581))
+    expect(kpis.liquid).toBe(String(4483400 - 7581))
     expect(kpis.monthChange).toBe('157000')
     expect(kpis.monthLabel).toBe('November')
     expect(kpis.yearChange).toBeCloseTo(0.2776990172285364, 12)
-    expect(kpis.liquidShare).toBeCloseTo(0.8190354402630617, 12)
-    expect(kpis.runwayMonths).toBeCloseTo(19.35882939807117, 9)
+    expect(kpis.liquidShare).toBeCloseTo(0.8190354402630617 * (4483400 - 7581) / 4483400, 12)
+    expect(kpis.runwayMonths).toBeCloseTo(19.35882939807117 * (485100 - 7581) / 485100, 9)
     expect(kpis.independence).toBeCloseTo(0.5908222222222222, 12)
     expect(kpis.independenceYear).toBe(2033)
   })
@@ -437,6 +441,35 @@ describe('account details', () => {
     expect(spending.movementsPeriod).toMatch(/^Latest 25 of \d+$/)
     expect(spending.movements.map(m => m.date)).toEqual([...spending.movements.map(m => m.date)].sort().reverse())
     expect(spending.status.tone).toBe('action')
+  })
+
+  it('accrued interest is inside the value and apart from what can be withdrawn (D-0030)', async () => {
+    const savings = await getAccountDetail('acc_savings') as BankDetail
+    // The value is the whole balance of the statement, as before; the breakdown says what part is not paid out.
+    expect(savings.value).toBe('310464')
+    expect(savings.accrued).toEqual({ amount: '7581', available: '302883', paidOn: '2026-12-31' })
+    expect(Number(savings.accrued!.amount) + Number(savings.accrued!.available)).toBe(Number(savings.value))
+    // It adds up through the year the bank pays it for: nothing before January 2026, more every month since.
+    const of = (year: number, month: number) => savings.history.find(m => m.year === year && m.month === month)!
+    expect(of(2025, 12).accrued).toBeUndefined()
+    const year = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(month => Number(of(2026, month).accrued))
+    expect(year).toEqual([...year].sort((a, b) => a - b))
+    expect(year[0]).toBeGreaterThan(0)
+    expect(year.at(-1)).toBe(7581)
+    // The columns keep their height: the accrued part is inside the month's value.
+    expect(Number(of(2026, 11).values[0])).toBe(310464)
+    // An account without accrued interest answers as it always did.
+    expect('accrued' in (await getAccountDetail('acc_spending') as BankDetail)).toBe(false)
+
+    const list = (await getAccounts()).groups.find(group => group.asset === 'cash')!
+    expect(list.total).toBe('485100')
+    expect(list.accounts.filter(row => row.accrued).map(row => [row.name, row.accrued, row.history.at(-1)])).toEqual([['Savings', '7581', '310464']])
+    const cash = await getAssetClass('cash') as ClassDetail
+    expect(cash).toMatchObject({ value: '485100', accrued: '7581' })
+    expect(cash.accounts.filter(row => row.accrued).map(row => row.name)).toEqual(['Demo Bank · Savings'])
+    const overview = await getOverview()
+    expect(overview.history.at(-1)!.assets.cash).toBe('485100')
+    expect(overview.kpis.net).toBe('5317400')
   })
 
   it('a loan has a page that shows what is owed', async () => {

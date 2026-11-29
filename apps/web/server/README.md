@@ -43,6 +43,11 @@ Contract rules:
   (`0.123` = 12.3%); timestamps are ISO 8601 with an offset.
 - A missing value is `null` or an explicit state (`unknown`, `incomplete`),
   never zero.
+- Accrued interest (D-0030) is inside every value and total. Where part of a figure is accrued and not paid
+  out, the response says so beside it: `BankDetail.accrued` (`amount`, `available`, `paidOn`) and `accrued` on its
+  history months, `AccountRow.accrued`, `ClassAccount.accrued`, `ClassDetail.accrued`, `OverviewKpis.accrued`.
+  `OverviewKpis.liquid`, `cash` and `runwayMonths` leave it out. The fields are absent (`"0"` for the KPI) when
+  nothing is accrued.
 - `AccountDetail.kind` selects the page layout: `broker`, `crypto`, `p2p`,
   `physical`, `bank`, `company`, `class`. Unknown ids return 404.
 - Broker and crypto details split their history by holding (`series`, and

@@ -67,6 +67,9 @@ close the month. The step to do next carries the button.
 2. **Give it a value.** Either:
    - **Enter value** (the `+` menu → Value): the balance on a date. One value per month is enough; history
      starts wherever your evidence starts, and months without a value show as unknown, never as zero.
+     A savings account that pays interest once a year shows interest it has added up but not paid out
+     ("upplupen ränta"): type it in **Accrued interest**, beside the balance. It counts in the account's value
+     and in net worth, and the pages keep it apart from what you can withdraw.
    - **Import** a file from the provider (next step).
 3. Repeat for each bank, broker, wallet, loan platform, company and asset. Liabilities (loans, credit cards)
    are accounts too; they are subtracted once in totals.

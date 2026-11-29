@@ -11,6 +11,11 @@ export interface ColumnMonth {
   month: number
   state?: MonthState
   values: number[]
+  /**
+   * How much of the column, from the top, is counted but set apart: accrued interest that is not paid out yet
+   * (D-0030). That part is drawn in a lighter step of the same colour. At least a few pixels, so a small part still shows.
+   */
+  cap?: number
   rows?: (readonly [label: string, value: string, swatch?: string])[]
 }
 
@@ -48,18 +53,27 @@ const tips = computed<MonthMark[]>(() => props.months.map(month => ({
   ],
 })))
 
+/** Pixels the set-apart top of a column takes at least, the pixel of air under it included. */
+const MIN_CAP = 4
+
 function bars(month: ColumnMonth, x: number, y: (value: number) => number, slot: number) {
   const width = Math.min(24, slot * .73), left = x - width / 2
+  const sum = total(month), cap = Math.min(Math.max(0, month.cap ?? 0), sum)
+  // Above this line the column is the set-apart part. No cap: the line is the top of the column.
+  const line = cap > 0 ? Math.min(y(0), Math.max(y(sum - cap), y(sum) + MIN_CAP)) : y(sum)
   let running = 0
-  return month.values.map((value, index) => {
+  return month.values.flatMap((value, index) => {
     const from = y(running)
     running += value
     const to = y(running), last = index === month.values.length - 1
-    return {
-      index, left, width, last, fill: props.series[index]?.color ?? 'var(--muted)',
-      // One pixel of air between stacked segments.
-      y: last ? to : to + 1, height: Math.max(0, from - to - (last ? 0 : 1)),
-    }
+    const fill = props.series[index]?.color ?? 'var(--muted)'
+    // One pixel of air between stacked segments, and between a segment and its set-apart top.
+    const top = last ? to : to + 1
+    const solid = { key: index + 's', left, width, fill, rounded: last && line <= top, cap: false, y: Math.max(top, line), height: Math.max(0, from - Math.max(top, line)) }
+    if (line <= top) return [solid]
+    const split = Math.min(from, line)
+    const held = { key: index + 'c', left, width, fill, rounded: last, cap: true, y: top, height: Math.max(0, split - top - (split < from ? 1 : 0)) }
+    return split < from ? [solid, held] : [held]
   })
 }
 </script>
@@ -68,10 +82,12 @@ function bars(month: ColumnMonth, x: number, y: (value: number) => number, slot:
   <MonthPlot :months="tips" :guides="marks" :label="label" :cursor="cursor">
     <template #default="{ layout }">
       <g v-for="(month, position) in months" :key="monthKey(month)">
-        <template v-for="bar in bars(month, layout.x(position), layout.y, layout.slot)" :key="bar.index">
-          <path v-if="bar.last" :d="topBar(bar.left, bar.y, bar.width, bar.height)" :fill="bar.fill" :data-month="monthKey(month)"
+        <template v-for="bar in bars(month, layout.x(position), layout.y, layout.slot)" :key="bar.key">
+          <path v-if="bar.rounded" :d="topBar(bar.left, bar.y, bar.width, bar.height)" :fill="bar.fill" :data-month="monthKey(month)"
+            :class="{ 'column-cap': bar.cap }" :style="bar.cap ? { '--cap-of': bar.fill } : undefined"
             v-bind="outlineOpen && month.state === 'open' ? { 'fill-opacity': .35, 'stroke': bar.fill, 'stroke-width': 1 } : {}" />
-          <rect v-else :x="bar.left" :y="bar.y" :width="bar.width" :height="bar.height" :fill="bar.fill" />
+          <rect v-else :x="bar.left" :y="bar.y" :width="bar.width" :height="bar.height" :fill="bar.fill" :class="{ 'column-cap': bar.cap }"
+            :style="bar.cap ? { '--cap-of': bar.fill } : undefined" />
         </template>
       </g>
     </template>

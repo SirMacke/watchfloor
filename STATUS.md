@@ -66,6 +66,13 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   (`apps/web/test/cashflow-partial-check.mjs` checks it in a browser at 1440 and 390 px). PDF
   statements and every named export record the months they list completely; `POST /api/imports/archive/coverage`
   (`{"apply": true}`) records them for imports from before.
+- **Accrued interest (D-0030):** a savings account's value can name the part that is interest added up and not
+  paid out yet. It counts in the account, the class and net worth; Liquid, the withdrawable cash and the runway
+  leave it out; the waterfall takes it as income while it accrues, so the yearly payout is not income again. The
+  account page says what is available and what is accrued (paid 31 Dec), the history draws it as a lighter top of
+  the column, and the Accounts list and the cash class page add a line. Enter value has an optional field for it
+  (`accrued` beside `balance` in the API). `POST /api/values/accrued-notes` (`{"apply": true}`) splits values that
+  only say it in their note. `apps/web/test/accrued-check.mjs` checks the pages in a browser at 1440 and 390 px.
 - **Speed:** previews and inspections no longer drop the read model, a write rebuilds it in the background straight
   away, and month inputs are indexed once per model (all months' valuations ~3.5 s → ~0.4 s on real-scale data).
   Pages and API JSON are compressed (brotli or gzip) and the built files are served pre-compressed.
@@ -79,7 +86,6 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - Close many past months at once ("close everything up to").
 - Create and edit a plan in the UI; let the Overview forecast use the built-in assumptions.
 - A settings page; buttons for FX backfill and price jobs; creating an SIE4 owner in the form.
-- Accrued interest for savings accounts that credit interest once a year.
 - Remaining audit items: U14 (dates), U17, U18, U20–U22, U25–U28.
 - Draw negative net worth on the history chart.
 - M4: a worker process and API connectors (PSD2 via Enable Banking, exchanges).
@@ -101,6 +107,12 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - Touch behaviour is checked in desktop Chrome's phone emulation, not on a device: the on-screen keyboard, the
   iOS focus zoom and the look of the platform fonts on iOS and Android are unverified.
 - On a touch screen the Planning rates keep the full keyboard, because the number pad has no minus sign.
+
+- Accrued interest is paid on 31 December as far as the pages know: an account has no setting for another day, and
+  no importer reads the accrued part from a statement. It can be entered for a cash account valued by its total,
+  not per currency pocket.
+- Entering a value, correcting it and then entering the first value again stores nothing (the first row's
+  fingerprint exists), so the correction stays in force.
 
 ## Hosting target
 

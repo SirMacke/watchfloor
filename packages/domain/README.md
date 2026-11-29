@@ -37,6 +37,11 @@ Types for every entity (`Account`, `Pocket`, `Instrument`, `Observation`, `Snaps
   input cutoff. A date-only effective date means that local calendar day.
 - **One scope per account:** the effective-dated valuation mode decides. In `total` mode only account-scope
   observations count. In `components` mode only pockets and positions count. The engine never adds both.
+- **Accrued part (D-0030):** an amount observation (account or pocket) may carry `accrued`, the part of the amount
+  that is not paid out yet. The value is unchanged by it. The result names it per component
+  (`accruedNativeAmount`, `accruedBaseValue`), per currency (`native[].accrued`), per account (`accrued`, owned, in
+  base currency) and for the month (`totals.accrued`, asset accounts only). Each is present only when there is an
+  accrued part, so results without one are byte-for-byte what they were.
 - **Snapshot sets:** the latest complete set (observations with `complete: true` sharing a `snapshotSetId`, or a
   `SnapshotSet` envelope for an empty set) replaces earlier sets. A component missing from it is retired. A partial
   observation updates only its own component, and only if it is not older than the winning set.
@@ -110,6 +115,10 @@ Lines: `externalFlows`, `incomeAndPriceChange`, `fxTranslation`, `feesAndTax`, `
   contribution repayment, own-company dividend), goes to `internalTransfers`. A missing counterparty leg is
   mirrored, and the change in funds in transit is added, so internal transfers net to zero. An
   `investmentReallocation` inside one account moves no value and is ignored.
+- Accrued interest (D-0030): the change of an account's accrued part (`NativeValue.accrued`) goes to
+  `incomeAndPriceChange`, for every account type, and is taken out of the own change above. When the bank pays the
+  interest, the `interest` movement is on the same line and the accrued part falls by what was paid, so the line
+  holds what the period earned: the payout is a reclassification, never income twice.
 - An account that is unknown, incomplete or changes ownership share in either month puts its residual in
   `coverageChange` and marks the waterfall `incomplete`.
 

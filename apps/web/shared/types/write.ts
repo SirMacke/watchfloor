@@ -122,8 +122,13 @@ export interface ValueInput {
   /** Defaults to the month's last day (today for the current month). */
   date?: string
   month: string
-  /** Account total (mode `total`). */
+  /** Account total (mode `total`). With `accrued` it is the part that can be withdrawn. */
   balance?: DecimalString
+  /**
+   * Cash accounts in mode `total`: interest earned and not yet paid out, beside `balance`. The account's value
+   * is `balance + accrued` (D-0030).
+   */
+  accrued?: DecimalString
   /** Currency of `balance`; defaults to the account's first pocket. */
   currency?: string
   /** Per-pocket balances (mode `components`). */
@@ -140,6 +145,27 @@ export interface ValueResult {
   /** New observations that revise an earlier manual value for the same date and component. */
   corrections: number
   prices: number
+}
+
+/** POST /api/values/accrued-notes — values whose note names an accrued part ("incl. accrued interest 150"). */
+export interface AccruedNotesResponse {
+  /** True when rows were written. False on a dry run and when there was nothing to write. */
+  applied: boolean
+  inserted: number
+  /** Values that already carry their accrued part (an earlier run, or entered that way). */
+  already: number
+  /** What a run with `apply` stores: each value again, the same amount, with `accrued` named. */
+  found: {
+    observationId: string; account: string; slug: string; date: string; currency: string
+    /** The stored value, which stays as it is. */
+    total: DecimalString
+    accrued: DecimalString
+    /** `total − accrued`: what can be withdrawn. */
+    available: DecimalString
+    note: string
+  }[]
+  /** Values with such a note that are left alone, and why. */
+  skipped: { observationId: string; account: string; slug: string; date: string; note: string; reason: string }[]
 }
 
 // ─── Imports ─────────────────────────────────────────────────────────────────

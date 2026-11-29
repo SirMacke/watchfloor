@@ -15,6 +15,7 @@ const month = ref(String(route.query.month ?? previousMonth(context.value.curren
 const account = computed(() => context.value.accounts.find(a => a.id === accountId.value))
 const date = ref('')
 const balance = ref('')
+const accrued = ref('')
 const currency = ref('')
 const pockets = ref<{ currency: string; amount: string }[]>([])
 const holdings = ref<{ symbol: string; quantity: string; price: string; priceCurrency: string }[]>([])
@@ -27,6 +28,7 @@ const invalid = ref<string | undefined>()
 function reset() {
   const a = account.value
   balance.value = ''
+  accrued.value = ''
   currency.value = a?.pockets[0]?.currency ?? context.value.baseCurrency
   pockets.value = a?.mode === 'components' && a.reportingClass !== 'crypto' ? (a.pockets.length ? a.pockets : [{ currency: context.value.baseCurrency }])
     .map(p => ({ currency: p.currency, amount: '' })) : []
@@ -37,6 +39,14 @@ function reset() {
 watch(accountId, reset, { immediate: true })
 watch(month, () => { date.value = '' })
 const defaultDate = computed(() => month.value === context.value.currentMonth ? new Date().toISOString().slice(0, 10) : lastDay(month.value))
+/** Savings accounts add interest up over the year and pay it out once: it is entered beside the balance (D-0030). */
+const takesAccrued = computed(() => account.value?.mode === 'total' && account.value.reportingClass === 'cash')
+const figureOf = (text: string) => Number(text.trim().replace(/\s/g, '').replace(',', '.').replace(/^−/, '-'))
+/** Balance and accrued interest together, once both read as numbers and some interest is entered. */
+const valueWithAccrued = computed(() => {
+  const held = figureOf(balance.value || '0'), interest = figureOf(accrued.value || '0')
+  return takesAccrued.value && interest > 0 && Number.isFinite(held) ? held + interest : null
+})
 
 async function save() {
   if (!account.value) return
@@ -44,7 +54,9 @@ async function save() {
   outcome.value = null
   invalid.value = undefined
   const body: Record<string, unknown> = { month: month.value, ...(date.value ? { date: date.value } : {}), ...(note.value ? { note: note.value } : {}) }
-  if (account.value.mode === 'total') Object.assign(body, { balance: balance.value, currency: currency.value })
+  if (account.value.mode === 'total') {
+    Object.assign(body, { balance: balance.value, currency: currency.value, ...(takesAccrued.value && accrued.value.trim() ? { accrued: accrued.value } : {}) })
+  }
   else Object.assign(body, {
     complete: complete.value,
     pockets: pockets.value.filter(p => p.currency && p.amount !== ''),
@@ -98,6 +110,17 @@ async function save() {
               <option v-for="c in [...new Set([...account.pockets.map(p => p.currency), context.baseCurrency])]" :key="c" :value="c">{{ c }}</option>
             </select>
           </p>
+          <div v-if="takesAccrued" class="accrued-entry" :class="{ invalid: invalid === 'accrued' }">
+            <label for="v-accrued">Accrued interest <small>optional</small></label>
+            <span class="accrued-entry-input">
+              <input id="v-accrued" v-model="accrued" class="amount" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="v-accrued-help">
+              <span class="mono">{{ currency }}</span>
+            </span>
+            <p id="v-accrued-help" class="micro">
+              Interest the bank has added up but not paid out. It counts in the account's value, apart from the balance you can withdraw.
+              <template v-if="valueWithAccrued !== null"><b>Value {{ money(valueWithAccrued, currency) }}</b></template>
+            </p>
+          </div>
         </template>
         <template v-else>
           <div class="entry-line">
