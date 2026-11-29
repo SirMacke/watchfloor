@@ -236,7 +236,8 @@ function crypto(model: Model, infos: AccountInfo[], id: string): CryptoDetail {
       return { ...period(model, month), values: keys.map(key => amount(sum(rows.filter(c => c.key === key).map(c => Number(c.baseValue))))) }
     }),
     holdings,
-    locations: infos.map((info) => {
+    // An emptied account is no longer a place where coins are held (a single-account page still shows its own).
+    locations: infos.filter(info => infos.length === 1 || accountWorth(model, current, info.row.id) !== 0).map((info) => {
       const source = sources.find(s => s.accounts.includes(info))
       const coins = new Set(latest.filter(c => c.accountId === info.row.id).map(c => instrumentOf(c.key)?.chain))
       return {

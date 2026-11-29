@@ -145,7 +145,13 @@ Everything is synthetic. `src/demo/persona.ts` is an exact port of `buildDemoDat
 P2P 91 300, physical 81 500, crypto 1 033 300, student loan 156 600 SEK. Ids are
 deterministic and no clock or global RNG is used, so every run produces identical rows.
 
-What it contains (60 month-ends, Dec 2021 to Nov 2026; Nov 2026 is open and observed on 26 Nov):
+What it contains (167 month-ends, Jan 2013 to Nov 2026; Nov 2026 is open and observed on 26 Nov):
+
+- **Earlier years** (`demo/prelude.ts`): 107 backfilled month-ends, Jan 2013 to Nov 2021, before the 60
+  persona months that mirror the rev5 mockups. Each account follows a few invented anchor points. They
+  give the long history ranges something to show, and they include four closed accounts (Old Bank
+  savings and funds, a youth account, an old P2P book) and three emptied ones (a travel account, a share
+  depot, an exchange futures account) for the zero-balance grouping on the Accounts page.
 
 - **Cash**: Demo Bank Spending and Savings (totals) and an EUR buffer in `components` mode with
   SEK, EUR and USD pockets (Nov 2026 pockets as on the rev5 bank page).

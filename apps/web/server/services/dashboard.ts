@@ -212,14 +212,13 @@ export function data(model: Model): DataResponse {
   const finished = model.months.filter(month => month < model.currentMonth)
   const next = (latest ? finished.find(month => month > latest) : finished.at(-1)) ?? null
   const target = next ?? model.currentMonth
-  const missing = model.accounts.filter((info) => {
-    const valued = model.accountValuation(target, info.row.id)
-    return valued?.state !== 'preOpening' && accountWorth(model, target, info.row.id) === null
-  }).map(info => info.row.id)
+  // Accounts not yet open, or closed by then, are not waited for.
+  const due = model.accounts.filter(info => !['preOpening', 'closed'].includes(model.accountValuation(target, info.row.id)?.state ?? ''))
+  const missing = due.filter(info => accountWorth(model, target, info.row.id) === null).map(info => info.row.id)
   return {
     sources: liveSources(sources), updatedAt: isoWithOffset(at, model.policy.timezone),
     months: model.months.map(splitMonth),
-    close: { month: next, latest, valued: model.accounts.length - missing.length, total: model.accounts.length, missing },
+    close: { month: next, latest, valued: due.length - missing.length, total: due.length, missing },
     accounts: model.accounts.map(info => ({
       id: info.row.id, name: info.row.name, short: info.short, source: sources.find(s => s.accounts.includes(info))!.name, asset: info.cls,
       value: amount(accountWorth(model, model.currentMonth, info.row.id) ?? 0), coverage: coverage(info),

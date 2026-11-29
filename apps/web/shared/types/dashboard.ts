@@ -364,7 +364,7 @@ export interface DataResponse {
     month: string | null
     /** The latest closed month, if any. */
     latest: string | null
-    /** Accounts with a value for `month` (for the open month when `month` is null), out of `total`. */
+    /** Accounts with a value for `month` (for the open month when `month` is null), out of the `total` open that month. */
     valued: number
     total: number
     /** Ids of the accounts still without a value for that month. */

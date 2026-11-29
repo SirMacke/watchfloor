@@ -282,7 +282,8 @@ describe('data and meta', () => {
   it('names the month to close next and the accounts that still lack a value for it', async () => {
     const { close, accounts, months } = await getData()
     // The demo is closed through October 2026 and observed in November: nothing is waiting, the open month is not offered.
-    expect(close).toMatchObject({ month: null, latest: '2026-10', total: accounts.length })
+    // The four closed accounts are not waited for.
+    expect(close).toMatchObject({ month: null, latest: '2026-10', total: accounts.length - 4, valued: accounts.length - 4, missing: [] })
     expect(months.at(-1)).toEqual({ year: 2026, month: 11 })
     expect(close.valued + close.missing.length).toBe(close.total)
     for (const id of close.missing) expect(accounts.some(a => a.id === id)).toBe(true)
