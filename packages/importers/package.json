@@ -17,6 +17,10 @@
     "decimal.js": "^10.6.0",
     "exceljs": "^4.4.0",
     "iconv-lite": "^0.7.3",
-    "jszip": "^3.10.2"
+    "jszip": "^3.10.2",
+    "unpdf": "^1.9.1"
+  },
+  "devDependencies": {
+    "pdf-lib": "^1.17.1"
   }
 }

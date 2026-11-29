@@ -31,7 +31,7 @@ describe('migrations', () => {
     const db = client.db
     await db.insert(entity).values({ id: 'e1', name: 'Test Co', kind: 'company' })
     await db.insert(institution).values({ id: 'i1', name: 'Test Bank' })
-    await db.insert(account).values({ id: 'a1', name: 'Test account', type: 'current', holderEntityId: 'e1', institutionId: 'i1',
+    await db.insert(account).values({ id: 'a1', name: 'Test account', slug: 'test-account', type: 'current', holderEntityId: 'e1', institutionId: 'i1',
       reportingClass: 'cash', liquidityTier: 'immediate', freshnessDays: 45, openedOn: '2025-01-01' })
     const rows: NewObservation[] = ['2025-01-31', '2025-02-28', '2025-03-31'].map((date, n) => ({ accountId: 'a1', scope: 'account_total',
       effectiveDate: date, amount: String(1000 + n), unit: 'SEK', sourceKind: 'import', sourceFingerprint: `fp-${date}` }))

@@ -1,7 +1,7 @@
 /**
  * Cash flow (plan §15.1), spending tags and milestones (§15.5, D-0019) on the domain engine.
  */
-import { Num, cashFlow, monthRange, tagCostSeries, type CashFlowMonth, type CoverageInterval } from '@watchfloor/domain'
+import { Num, cashFlow, isSalaryText, monthRange, tagCostSeries, type CashFlowMonth, type CoverageInterval } from '@watchfloor/domain'
 import type { Milestone, SpendingTag } from '../../shared/types/dashboard'
 import { loadAssumptions } from './assumptions'
 import { amount, closedMonths, type Model } from './model'
@@ -92,10 +92,10 @@ export function flowSummary(model: Model): FlowSummary {
   const months = engine.map((row): FlowMonthInfo => {
     const income = new Num(row.disposableIncome)
     const lines = rowsIn(row.month)
-    const salary = lines.filter(m => m.flowType === 'income' && /salary/i.test(m.description))
+    const salary = lines.filter(m => m.flowType === 'income' && isSalaryText(m.description))
       .reduce((sum, m) => sum.plus(m.amount), new Num(0))
     const other = income.minus(salary)
-    const largestOther = lines.filter(m => (m.flowType === 'income' && !/salary/i.test(m.description)) || (m.flowType === 'tax' && Number(m.amount) > 0))
+    const largestOther = lines.filter(m => (m.flowType === 'income' && !isSalaryText(m.description)) || (m.flowType === 'tax' && Number(m.amount) > 0))
       .sort((a, b) => Number(b.amount) - Number(a.amount))[0]
     const incomplete = row.suppressed.includes('inadequateCoverage') || row.suppressed.includes('missingFx')
     return {

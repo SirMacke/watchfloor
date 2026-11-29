@@ -15,11 +15,23 @@ import {
   FUNDINGPARTNER_PARSER_ID, FUNDINGPARTNER_PARSER_VERSION, fundingpartnerParser, parseFundingpartnerTransactions,
 } from './fundingpartner.js'
 import { REVOLUT_PARSER_ID, REVOLUT_PARSER_VERSION, parseRevolutStatements, revolutParser } from './revolut.js'
+import { readStatementPdfs } from './bank-pdf.js'
+import type { BankStatementResult } from './bank-pdf.js'
+import { firstPageLines, looksLikePdf, readPdfText } from './pdf.js'
+import { SKANDIA_PARSER_ID, SKANDIA_PARSER_VERSION, parseSkandiaStatements, skandiaParser } from './skandia.js'
+import { NORTHMILL_PARSER_ID, NORTHMILL_PARSER_VERSION, northmillParser, parseNorthmillStatements } from './northmill.js'
+import { FEDELTA_PARSER_ID, FRODA_PARSER_ID, FRODA_PARSER_VERSION, fedeltaParser, frodaParser, parseFrodaStatements } from './froda.js'
+import {
+  LANSFORSAKRINGAR_PARSER_ID, LANSFORSAKRINGAR_PARSER_VERSION, lansforsakringarParser, parseLansforsakringarStatements,
+} from './lansforsakringar.js'
+import { monthEndHoldings } from './reconstruct.js'
+import type { AccountHoldings } from './reconstruct.js'
 
 /** Named file formats the import wizard can run end to end. */
 export const NAMED_FORMATS = [
   AVANZA_PARSER_ID, SAVELEND_PARSER_ID, WISE_PARSER_ID, PAYPAL_PARSER_ID, ETORO_PARSER_ID,
   MONTROSE_PARSER_ID, KAMEO_PARSER_ID, FUNDINGPARTNER_PARSER_ID, REVOLUT_PARSER_ID,
+  SKANDIA_PARSER_ID, NORTHMILL_PARSER_ID, LANSFORSAKRINGAR_PARSER_ID, FRODA_PARSER_ID, FEDELTA_PARSER_ID,
 ] as const
 export type NamedFormat = typeof NAMED_FORMATS[number]
 
@@ -34,6 +46,14 @@ export const NAMED_FORMAT_INFO: Record<NamedFormat, { label: string; institution
   [KAMEO_PARSER_ID]: { label: 'Kameo transactions', institution: 'Kameo', version: KAMEO_PARSER_VERSION, multiFile: true },
   [FUNDINGPARTNER_PARSER_ID]: { label: 'FundingPartner past transactions', institution: 'FundingPartner', version: FUNDINGPARTNER_PARSER_VERSION, multiFile: true },
   [REVOLUT_PARSER_ID]: { label: 'Revolut statement', institution: 'Revolut', version: REVOLUT_PARSER_VERSION, multiFile: true, ownNames: true },
+  [SKANDIA_PARSER_ID]: { label: 'Skandia account statement (PDF)', institution: 'Skandia', version: SKANDIA_PARSER_VERSION, multiFile: true, ownNames: true },
+  [NORTHMILL_PARSER_ID]: { label: 'Northmill account statement (PDF)', institution: 'Northmill', version: NORTHMILL_PARSER_VERSION, multiFile: true, ownNames: true },
+  [LANSFORSAKRINGAR_PARSER_ID]: {
+    label: 'Länsförsäkringar account statement (PDF)', institution: 'Länsförsäkringar', version: LANSFORSAKRINGAR_PARSER_VERSION, multiFile: true,
+    ownNames: true,
+  },
+  [FRODA_PARSER_ID]: { label: 'Froda account statement (PDF)', institution: 'Froda', version: FRODA_PARSER_VERSION, multiFile: true },
+  [FEDELTA_PARSER_ID]: { label: 'Fedelta account statement (PDF)', institution: 'Fedelta', version: FRODA_PARSER_VERSION, multiFile: true },
 }
 
 export interface NamedFile {
@@ -44,7 +64,7 @@ export interface NamedFile {
 export interface DetectedFile {
   /** Named format, or null for "use the generic CSV mapper" (or SIE4). */
   format: NamedFormat | null
-  container: 'csv' | 'xlsx'
+  container: 'csv' | 'xlsx' | 'pdf'
   header: string[]
 }
 
@@ -69,6 +89,9 @@ const DETECTORS = [
   revolutParser,
 ]
 
+/** PDF statements are recognised from the text lines of their first page. */
+const PDF_DETECTORS = [skandiaParser, northmillParser, lansforsakringarParser, frodaParser, fedeltaParser]
+
 /** The named format whose header heuristic matches, by family (`etoro-statement/account-activity` → `etoro-statement`). */
 function familyOf(header: readonly unknown[]): NamedFormat | null {
   const hit = DETECTORS.find((d) => d.detect(header))
@@ -77,6 +100,11 @@ function familyOf(header: readonly unknown[]): NamedFormat | null {
 
 /** Sniffs a file's format from its header row (CSV) or its sheets (xlsx). Offline; reads at most the first line of a CSV. */
 export async function detectNamedFile(file: NamedFile): Promise<DetectedFile> {
+  if (looksLikePdf(file.bytes)) {
+    const header = firstPageLines(await readPdfText(file.bytes))
+    const hit = PDF_DETECTORS.find((d) => d.detect(header))
+    return { format: hit ? hit.id as NamedFormat : null, container: 'pdf', header: hit ? header : [] }
+  }
   if (looksLikeXlsx(file.bytes)) {
     const sheets = await readWorkbookSheets(file.bytes)
     // The header is the first row, or (FundingPartner) one of the first rows under a title.
@@ -142,7 +170,14 @@ export interface NamedRun {
   parserVersion: string
   result: NamedParseResult
   sources: NamedSource[]
+  /** Whole months a statement lists completely, per source account ref (PDF bank statements). */
+  coverage?: { accountRef: string; from: string; to: string }[]
+  /** Broker formats (Avanza, Montrose): month-end holdings per source account, rebuilt from the trades. */
+  holdings?: AccountHoldings[]
 }
+
+/** Formats whose trades carry quantities per ISIN, so month-end holdings can be rebuilt from them. */
+const HOLDING_FORMATS = new Set<NamedFormat>([AVANZA_PARSER_ID, MONTROSE_PARSER_ID])
 
 /** Sources split by currency for formats whose balances are per currency inside one account. */
 const PER_CURRENCY = new Set<NamedFormat>([WISE_PARSER_ID, PAYPAL_PARSER_ID, REVOLUT_PARSER_ID])
@@ -166,6 +201,7 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
   let result: NamedParseResult
   let avanzaAccounts: AvanzaAccountSummary[] = []
   let montroseAccounts: MontroseAccountSummary[] = []
+  let coverage: NamedRun['coverage']
   const labels = new Map<string, string>()
   switch (format) {
     case AVANZA_PARSER_ID: {
@@ -228,6 +264,18 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
       result = parsed
       break
     }
+    case SKANDIA_PARSER_ID: case NORTHMILL_PARSER_ID: case LANSFORSAKRINGAR_PARSER_ID: case FRODA_PARSER_ID: case FEDELTA_PARSER_ID: {
+      const texts = await readStatementPdfs(files, NAMED_FORMAT_INFO[format].label)
+      const own = { ownNames: options.ownNames ?? [] }
+      const parsed: BankStatementResult = format === SKANDIA_PARSER_ID ? parseSkandiaStatements(texts, own)
+        : format === NORTHMILL_PARSER_ID ? parseNorthmillStatements(texts, own)
+          : format === LANSFORSAKRINGAR_PARSER_ID ? parseLansforsakringarStatements(texts, own)
+            : parseFrodaStatements(texts, format)
+      for (const s of parsed.statements) labels.set(s.accountRef, s.label)
+      coverage = parsed.coverage
+      result = parsed
+      break
+    }
     default:
       throw new ImportParseError('Unknown format')
   }
@@ -256,8 +304,14 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
     if (!source.to || date > source.to) source.to = date
   }
   for (const s of sources.values()) s.currencies.sort()
+  const holdings = HOLDING_FORMATS.has(format)
+    ? monthEndHoldings(result.candidates.filter((c): c is NamedMovementCandidate => c.kind === 'movement'),
+      result.summary.dateRange ? { to: result.summary.dateRange.to } : {})
+    : undefined
   return {
     format, parserId: format, parserVersion: result.parserVersion, result,
     sources: [...sources.values()].sort((a, b) => a.key.localeCompare(b.key)),
+    ...(coverage ? { coverage } : {}),
+    ...(holdings ? { holdings } : {}),
   }
 }

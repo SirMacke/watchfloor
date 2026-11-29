@@ -5,7 +5,8 @@ import {
   readCsvFile, summarize,
 } from './common.js'
 import type { Dec, NamedFlowType, NamedMovementCandidate, NamedParseResult, NamedParserInfo, TransferHint } from './common.js'
-import { reconstructMonthEndPositions } from './reconstruct.js'
+import { monthEndHoldings, reconstructMonthEndPositions } from './reconstruct.js'
+import type { AccountHoldings } from './reconstruct.js'
 import type { DerivedObservationCandidate } from './common.js'
 
 export const AVANZA_PARSER_ID = 'avanza-transactions'
@@ -225,4 +226,13 @@ export function avanzaMonthEndPositions(
   return reconstructMonthEndPositions(movements, {
     accountRef, ...(opening ? { opening: opening.holdings, openingDate: opening.date } : {}),
   })
+}
+
+/**
+ * Month-end holdings of every account in the file, from the first trade to the file's last row, with the last
+ * trade price per instrument and month. Holdings older than the file need opening holdings and are not included.
+ */
+export function avanzaMonthEndHoldings(result: AvanzaParseResult): AccountHoldings[] {
+  const movements = result.candidates.filter((c): c is NamedMovementCandidate => c.kind === 'movement')
+  return monthEndHoldings(movements, result.summary.dateRange ? { to: result.summary.dateRange.to } : {})
 }

@@ -19,7 +19,7 @@ const foreignMoves = computed(() => props.detail.movements.some(movement => move
 
 <template>
   <main class="frame detail account-detail bank-detail">
-    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :account-id="detail.accountId" />
+    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :slug="detail.slug" />
     <div class="account-columns">
       <div>
         <section class="tile chart-tile account-history" aria-labelledby="balance-title">

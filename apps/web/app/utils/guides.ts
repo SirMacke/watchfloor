@@ -75,7 +75,8 @@ export const GUIDES: Guide[] = Object.entries(FILES).map(([path, markdown]) => (
 })).sort((a, b) => a.slug.localeCompare(b.slug))
 
 export const guide = (slug: string) => GUIDES.find(item => item.slug === slug)
-/** The guide of a provider by the name the import screen shows ("Avanza", "eToro"); none when there is no such file. */
-export const guideFor = (institution: string) => guide(institution.toLowerCase().replace(/[^a-z0-9]+/g, ''))
+/** The guide of a provider by the name the import screen shows ("Avanza", "eToro", "Länsförsäkringar"); none when there is no such file. */
+export const guideFor = (institution: string) =>
+  guide(institution.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ''))
 /** Provider guides: every guide except the overview. */
 export const PROVIDER_GUIDES = GUIDES.filter(item => item.slug !== 'README')

@@ -1,5 +1,6 @@
 export * from './client'
 export * from './repo'
 export * from './demo'
+export * from './slug'
 export * as schema from './schema'
 export type { Account, Observation, NewObservation, Movement, CloseRevision, Json } from './schema'

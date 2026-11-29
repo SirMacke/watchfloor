@@ -54,6 +54,8 @@ const primary = await account('SaveLend Primary', { institutionName: 'SaveLend',
 await account('SaveLend Second', { institutionName: 'SaveLend', reportingClass: 'p2p', type: 'p2p_loan_book', liquidityTier: 'months' })
 await account('eToro', { institutionName: 'eToro', reportingClass: 'broker', type: 'brokerage', currencies: ['USD'], liquidityTier: 'days' })
 await api('POST', `/api/accounts/${primary}/values`, { month: '2025-01', balance: '5000.8226', note: 'Synthetic statement' })
+await account('Skandia main', { institutionName: 'Skandia' })
+await account('Skandia savings', { institutionName: 'Skandia', type: 'savings' })
 
 async function importFiles(files, mapping, name, { reconstruction } = {}) {
   await go('/entry/import')
@@ -80,6 +82,9 @@ await importFiles(['wise-EUR.csv', 'wise-SEK.csv', 'wise-USD.csv'], { 'Wise EUR'
 await importFiles(['savelend-primary.csv', 'savelend-andra-depa.csv'], { 'Portfolio primary': 'SaveLend Primary', 'Portfolio andra-depa': 'SaveLend Second' },
   'savelend', { reconstruction: '2025-02' })
 await importFiles(['etoro-account-statement.xlsx'], { 'eToro etoro': 'eToro' }, 'etoro')
+// PDF bank statements: two accounts in one import, the transfer between them paired.
+await importFiles(['skandia-statement.pdf', 'skandia-sparkonto.pdf'],
+  { 'Skandia 9150-000.000-1': 'Skandia main', 'Skandia 9150-000.000-2': 'Skandia savings' }, 'skandia-pdf')
 
 // Re-import: the mapping is remembered and every row is a duplicate.
 await go('/entry/import')

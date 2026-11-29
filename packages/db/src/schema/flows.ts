@@ -5,7 +5,9 @@ import { id, money } from './common'
 import { importFile, sourceKind } from './evidence'
 
 export const flowType = pgEnum('flow_type', ['income', 'spending', 'transfer', 'investment_reallocation', 'debt_principal', 'interest', 'fee', 'tax', 'dividend', 'refund'])
-export const category = pgEnum('spending_category', ['housing', 'groceries', 'transport', 'health', 'leisure', 'other', 'unclassified'])
+export const category = pgEnum('spending_category', [
+  'housing', 'groceries', 'transport', 'health', 'leisure', 'restaurants', 'subscriptions', 'shopping', 'utilities', 'travel', 'fees', 'other', 'unclassified',
+])
 export const rule = pgTable('rule', {
   id: id(), name: text('name').notNull(), priority: integer('priority').notNull(), enabled: boolean('enabled').notNull().default(true),
   matchers: jsonb('matchers').$type<{ field: 'payer' | 'payee' | 'description', pattern: string }[]>().notNull(),

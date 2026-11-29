@@ -25,5 +25,7 @@ export type {
   ProjectionInput, ProjectionAssumptions, ProjectionEvent, ProjectionPath, ProjectionResult, ProjectionRow, ProjectionBucket, Balances,
 } from './projection'
 export { movementLines, transfersInTransit } from './movements'
+export { classifyImported, foldWords, isSalaryText, matchSpendingRule, spendingRules } from './categorize'
+export type { ClassifiableMovement, Classification, RuleFlow, SpendingRule } from './categorize'
 export type { MovementLine } from './movements'
 export { canonicalJson, contentHash, sha256Hex } from './hash'

@@ -13,19 +13,24 @@
  * - **Reconstruction (plan §6 rule 2):** for an account with movements and a same-scope anchor balance,
  *   month-end values are walked from the anchor and stored as `reconstructed`. A month that already has a
  *   manual, statement, API or imported value for that scope is left alone.
+ * - **Holdings (Avanza, Montrose):** month-end positions per instrument rebuilt from the trades are stored as
+ *   `reconstructed` position rows, with the last trade price per instrument and month as prices, whatever the
+ *   month-end cash toggle says (`holdings: false` turns them off). On an account valued as one total they are shown
+ *   on the account page and not counted; the total stays the valued figure.
  */
 import { createHash } from 'node:crypto'
 import {
-  accountModeAt, accountPockets, accountsById, ensurePocket, existingFingerprints, findImportFile, importedSourceAccounts,
-  linkTransferLegs, movementIdBySource, movementsByFingerprint, movementsForAccounts, observationsForAccounts, openAccountsWithInstitution,
+  accountModeAt, accountPockets, accountsById, ensureInstrument, ensurePocket, existingFingerprints, findImportFile, importedSourceAccounts,
+  insertPrices, linkTransferLegs, movementIdBySource, movementsByFingerprint, movementsForAccounts, observationsForAccounts, openAccountsWithInstitution,
   personNames, unlinkedMovements,
   type Database, type ImportCommit,
 } from '@watchfloor/db'
 import {
   NAMED_FORMAT_INFO, NAMED_FORMATS, XLSX_LIMITS, detectNamedFile, reconstructMonthEndBalances, runNamedImport, sourceKeyOf,
-  type NamedFile, type NamedFormat, type NamedMovementCandidate, type NamedRun, type ObservationCandidate,
+  type DerivedObservationCandidate, type HoldingInstrument, type NamedFile, type NamedFormat, type NamedMovementCandidate, type NamedRun,
+  type ObservationCandidate, type TradePrice,
 } from '@watchfloor/importers'
-import { contentHash } from '@watchfloor/domain'
+import { classifyImported, contentHash } from '@watchfloor/domain'
 import type {
   ImportFormatInfo, NamedImportPreview, NamedInspectResponse, NamedOptions, NamedReconstruction, NamedTransferLink,
 } from '../../shared/types/imports'
@@ -41,6 +46,7 @@ const MAX_FILES = 20
 const TRANSIT_DAYS = 4
 const scopeOf = (format: string, ref: string) => `named:${format}:${ref}`
 const reconstructedScope = (format: string) => `reconstructed:${format}`
+const holdingsScope = (format: string) => `holdings:${format}`
 /** Formats that move securities or loan principal through the cash rows: an unknown row type is a reallocation. */
 const HOLDING_FORMATS = new Set<string>([
   'avanza-transactions', 'montrose-transactions', 'savelend-transactions', 'kameo-transactions', 'fundingpartner-transactions', 'etoro-statement',
@@ -157,7 +163,7 @@ export async function namedInspectHandler(ctx: WriteContext): Promise<NamedInspe
 // ─── Preview and commit ──────────────────────────────────────────────────────
 
 export function namedOptions(raw: unknown): NamedOptions {
-  const o = v.object(raw, ['format', 'mapping', 'linkTransfers', 'reconstruct', 'anchors', 'ownNames'], 'named')
+  const o = v.object(raw, ['format', 'mapping', 'linkTransfers', 'reconstruct', 'anchors', 'ownNames', 'holdings'], 'named')
   const ownNames = ownNamesOf(o)
   const format = v.oneOf(o, 'format', NAMED_FORMATS)
   const rawMapping = v.object(o.mapping ?? {}, Object.keys((o.mapping as object | undefined) ?? {}), 'mapping')
@@ -171,13 +177,16 @@ export function namedOptions(raw: unknown): NamedOptions {
     const anchor = v.object(a, ['key', 'date', 'amount'], `anchors.${i}`)
     return { key: v.text(anchor, 'key', { max: 120 }), date: v.date(anchor, 'date'), amount: v.decimal(anchor, 'amount') }
   }).sort((a, b) => a.key.localeCompare(b.key) || a.date.localeCompare(b.date))
-  // Left out when not given, so requests without it keep their preview token (and use the person names).
+  // Left out when not given (holdings: when on), so requests without them keep their preview token (and use the person names).
   return { format, mapping, linkTransfers: v.bool(o, 'linkTransfers', true), reconstruct: v.bool(o, 'reconstruct', true), anchors,
-    ...(ownNames ? { ownNames } : {}) }
+    ...(ownNames ? { ownNames } : {}), ...(v.bool(o, 'holdings', true) ? {} : { holdings: false }) }
 }
 
 type Movements = NonNullable<ImportCommit['movements']>
+/** Whole months a statement lists completely, for the cash-flow coverage of the mapped account. */
+interface Coverage { accountId: string, from: string, to: string, evidence: string }
 type Observations = NonNullable<ImportCommit['observations']>
+type Prices = Parameters<typeof insertPrices>[1]
 interface PendingLink { group: string, legs: ({ stored: string } | { accountId: string, sourceScope: string, fingerprint: string })[] }
 
 export interface PreparedNamed {
@@ -185,7 +194,7 @@ export interface PreparedNamed {
   checksum: string
   files: NamedFile[]
   preview: Omit<NamedImportPreview, 'token'>
-  build: () => Promise<{ commit: ImportCommit, reconstructed: Observations, links: PendingLink[] }>
+  build: () => Promise<{ commit: ImportCommit, reconstructed: Observations, positions: Observations, prices: Prices, links: PendingLink[], coverage: Coverage[] }>
 }
 
 export async function prepareNamed(ctx: WriteContext, files: NamedFile[], options: NamedOptions): Promise<PreparedNamed> {
@@ -380,6 +389,44 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
     }
   }
 
+  // ── Coverage: a bank statement lists every row of its period ──
+  const coverage: Coverage[] = []
+  for (const c of run.coverage ?? []) {
+    const accountId = options.mapping[sourceKeyOf(format, { kind: 'movement', accountRef: c.accountRef, currency: '' } as NamedMovementCandidate)]
+    if (!accountId) continue
+    coverage.push({ accountId, from: c.from, to: c.to, evidence: info.label })
+    notes.push(`${name(accountId)}: every transaction from ${c.from.slice(0, 7)} to ${c.to.slice(0, 7)} is in the file, so cash flow counts these months as complete`)
+  }
+  // ── Holdings (Avanza, Montrose): independent of the month-end cash toggle ──
+  const positionRows: { accountId: string, position: DerivedObservationCandidate, instrument: HoldingInstrument }[] = []
+  const priceRows = new Map<string, { instrument: HoldingInstrument, price: TradePrice }>()
+  if (options.holdings !== false) {
+    for (const h of run.holdings ?? []) {
+      const accountId = options.mapping[sourceKeyOf(format, { kind: 'movement', accountRef: h.accountRef, currency: '' } as NamedMovementCandidate)]
+      if (!accountId) continue
+      const account = accounts.get(accountId)!
+      const instrumentOf = new Map(h.instruments.map(i => [i.key, i]))
+      // A month end still to come is not a fact yet; months outside the account's life are left out, as for cash.
+      const kept = h.positions.filter(p => p.effectiveDate <= today && p.effectiveDate >= account.openedOn
+        && !(account.closedOn && p.effectiveDate > account.closedOn))
+      for (const position of kept) positionRows.push({ accountId, position, instrument: instrumentOf.get(position.unit)! })
+      for (const price of h.prices) {
+        const instrument = instrumentOf.get(price.key)!
+        if (price.date <= today) priceRows.set(`${instrument.key}|${instrument.currency}|${price.currency}|${price.date}`, { instrument, price })
+      }
+      const mode = kept.length ? await accountModeAt(db, accountId, kept.at(-1)!.effectiveDate) ?? 'total' : 'components'
+      if (mode === 'total') notes.push(`${name(accountId)} is valued as one total; its holdings are shown on the account page and not counted`)
+    }
+  }
+  const storedPositions = new Set<string>()
+  for (const accountId of new Set(positionRows.map(r => r.accountId))) {
+    const fingerprints = positionRows.filter(r => r.accountId === accountId).map(r => r.position.sourceFingerprint)
+    for (const fp of await existingFingerprints(db, 'observation', accountId, 'reconstructed', holdingsScope(format), fingerprints)) {
+      storedPositions.add(`${accountId}|${fp}`)
+    }
+  }
+  const newHoldings = positionRows.filter(r => !storedPositions.has(`${r.accountId}|${r.position.sourceFingerprint}`)).length
+
   // ── Preview ──
   const totals = new Map<string, { inflows: number, outflows: number }>()
   for (const x of mappedMoves) {
@@ -408,7 +455,7 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
     })),
     skippedSources: run.sources.filter(s => !options.mapping[s.key]).map(s => s.label),
     links: options.linkTransfers ? previewLinks : [],
-    reconstruction, reconstructed: newRebuilt,
+    reconstruction, reconstructed: newRebuilt, holdings: newHoldings, prices: priceRows.size,
     notes: [...new Set(notes)],
   }
 
@@ -421,9 +468,12 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
       }
       const movementRows: Movements = mappedMoves.map(x => {
         const group = groupOf.get(`${x.accountId}|${x.scope}|${x.m.fingerprint}`) ?? null
-        const flowType = group ? 'transfer' : dbFlowType(format, x.m)
+        const description = (x.m.description || x.m.sourceType || '·').slice(0, 500)
+        // Spending rules (category, or tax / own transfer / income); read time applies the same rules again.
+        const rules = group ? null : classifyImported({ flowType: dbFlowType(format, x.m), amount: x.m.amount, description, counterparty: x.m.counterparty })
+        const flowType = (rules?.flowType ?? 'transfer') as FlowType
         return { accountId: x.accountId, effectiveDate: x.m.date, amount: x.m.amount, unit: x.m.currency, flowType,
-          category: flowType === 'spending' ? 'unclassified' as const : null, description: (x.m.description || x.m.sourceType || '·').slice(0, 500),
+          category: (rules?.category ?? null) as Movements[number]['category'], description,
           counterparty: x.m.counterparty ?? null, transferGroup: group, classification: 'import', sourceKind: 'import' as const,
           sourceScope: x.scope, sourceFingerprint: x.m.fingerprint }
       })
@@ -441,10 +491,30 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
           sourceFingerprint: r.fingerprint, parserVersion: run.parserVersion, confidence: 'estimated',
           reason: `Reconstructed from movements and the ${r.anchor.source.replace('_', ' ')} balance of ${r.anchor.date}` })
       }
+      // Instruments by ISIN (else symbol or name) and quote currency; the position unit is that same key.
+      const instrumentIds = new Map<string, string>()
+      const instrumentId = async (i: HoldingInstrument) => {
+        const k = `${i.key}|${i.currency}`
+        if (!instrumentIds.has(k)) instrumentIds.set(k, (await ensureInstrument(db, { symbol: i.key, name: i.name, kind: i.kind, quoteUnit: i.currency })).id)
+        return instrumentIds.get(k)!
+      }
+      const positions: Observations = []
+      for (const { accountId, position: p, instrument } of positionRows) {
+        const zero = Number(p.quantity) === 0
+        positions.push({ accountId, scope: 'position', pocketId: null, instrumentId: await instrumentId(instrument), effectiveDate: p.effectiveDate,
+          amount: null, quantity: zero ? null : p.quantity!, status: zero ? 'explicit_zero' : 'value', unit: p.unit, sourceKind: 'reconstructed',
+          sourceScope: holdingsScope(format), sourceFingerprint: p.sourceFingerprint, parserVersion: run.parserVersion, confidence: 'estimated',
+          reason: `Rebuilt from the trades since ${p.anchorDate}` })
+      }
+      const prices: Prices = []
+      for (const { instrument, price } of priceRows.values()) {
+        prices.push({ instrumentId: await instrumentId(instrument), effectiveDate: price.date, provider: `trade:${format}`, unit: price.currency, amount: price.price })
+      }
       return {
         commit: { checksum, parser: format, parserVersion: run.parserVersion, movements: movementRows, observations: observationRows },
-        reconstructed,
+        reconstructed, positions, prices,
         links: options.linkTransfers ? links.filter(l => l.legs.some(leg => 'stored' in leg)) : [],
+        coverage,
       }
     },
   }

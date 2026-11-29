@@ -19,7 +19,8 @@ not even in a branch) and the parser contract in
    sort order, every transaction-type label you have seen and what it means, whether a running balance exists.
 3. **Build a synthetic fixture** that reproduces those bytes with invented names, accounts, ISINs and amounts.
    Add it to the generator in `packages/importers/test/named/fixtures/generate.ts` so it can be rebuilt
-   (`npx tsx test/named/fixtures/generate.ts` in `packages/importers`). Include the edge cases: a duplicate
+   (`npx tsx test/named/fixtures/generate.ts` in `packages/importers`). PDF statements are drawn with `pdf-lib`
+   in `generate-pdf.ts`, copying the column order and wording of the real layout. Include the edge cases: a duplicate
    row, an unknown type, a fee, a transfer between two accounts in the file, a currency conversion.
 
 ## The contract (`packages/importers/src/named/common.ts`)
@@ -50,8 +51,13 @@ Candidates are `NamedMovementCandidate`s (a dated, signed cash movement with a `
   one, return movements only; the app rebuilds month-ends from an anchor the user provides.
 - **Transfers:** set `transferHint` when a row is probably a move between the user's own accounts, and use
   `pairTransfers` for both legs in the same import. Hints are shown for approval, never applied silently.
-- **Limits:** use `readCsvFile` (CSV) or `readWorkbookSheets` (xlsx); they enforce the size, record and time
-  limits.
+- **Limits:** use `readCsvFile` (CSV), `readWorkbookSheets` (xlsx) or `readPdfText` (PDF); they enforce the size,
+  record and time limits.
+- **PDF statements:** `src/named/pdf.ts` turns a PDF into lines and cells; `statementRows` finds rows that start
+  with a date and end with the amount and the running balance, `settleRows` orders them and checks the balance
+  chain, and `assembleStatements` (`bank-pdf.ts`) builds the movements and balances. A bank-specific module
+  only reads its header (account number, period, printed balance) and decides each row's flow
+  (`skandia.ts` is the shortest example). `detect` receives the first page's line texts.
 
 ## A minimal importer
 

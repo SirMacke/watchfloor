@@ -357,7 +357,83 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   white-space: nowrap;
 }
 .allocation-legend .mono { color: var(--quiet); font-size: 12px; }
-.allocation-legend a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Drill-down: one asset class of the History chart on its own. */
+/* A class name that isolates the class: in the change table and the allocation. */
+.class-pick {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.class-pick .swatch, .change-table tbody th .class-pick .swatch { align-self: center; margin-right: 0; }
+.class-pick:hover { color: var(--ink); background: #ffffff0f; }
+.class-pick[aria-pressed="true"] { color: var(--ink); background: #ffffff14; }
+.allocation-legend .class-pick { gap: 6px; }
+.has-focus :is(tr, li):not(.is-focus, .change-net) { opacity: .5; }
+.has-focus :is(tr, li):not(.is-focus):is(:hover, :focus-within) { opacity: 1; }
+.allocation-bar i { cursor: pointer; transition: opacity .15s; }
+.allocation-bar.has-focus i:not(.is-focus) { opacity: .28; }
+.allocation-bar i:hover { opacity: 1; filter: brightness(1.15); }
+/* The head of the isolated chart: the way back first, then what is shown and the way into its page. */
+.isolated-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+.isolated-head h2 { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.isolated-head h2 .swatch { width: 10px; height: 10px; }
+.back-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 11px 4px 9px;
+  border: 1px solid #4a4a4a;
+  border-radius: 999px;
+  background: #ffffff0a;
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.back-all:hover { border-color: var(--muted); background: #ffffff14; }
+.back-arrow { width: 7px; height: 7px; border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin-left: 2px; }
+.isolated-value { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.isolated-value span { color: var(--quiet); }
+.isolated-link { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.isolated-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.isolated-link .account-arrow { position: static; }
+/* A class segment under the pointer can be picked; the other classes step back while it is aimed at. */
+.wealth-plot[data-aim] .hit:not(.tag-flag) { cursor: pointer; }
+.class-segment { transition: opacity .12s; }
+.class-segment.faded { opacity: .5; }
+.tooltip :is(dt, dd).is-active { color: var(--ink); font-weight: 600; }
+.tooltip-hint { color: var(--quiet); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .class-segment, .allocation-bar i { transition: none; } }
+@media (max-width: 960px) {
+  /* Narrow: the class and its figures take the first line; the forecast switch and the ranges share the next. */
+  .chart-head.is-isolated { grid-template-columns: minmax(0, 1fr) auto; }
+  .is-isolated .isolated-head { grid-area: 1 / 1 / 2 / -1; }
+  .is-isolated .chart-key { grid-area: 2 / 1; }
+  .is-isolated .ranges { grid-area: 2 / 2; }
+}
+@media (max-width: 520px) {
+  /* Phone: the way back and the ranges share the first line; the class, its value and its page follow. */
+  .chart-head.is-isolated { grid-template-columns: minmax(0, 1fr) auto; }
+  .is-isolated .isolated-head { display: contents; }
+  .is-isolated .back-all { grid-area: 1 / 1; justify-self: start; }
+  .is-isolated .ranges { grid-area: 1 / 2; }
+  .is-isolated .isolated-head h2 { grid-area: 2 / 1; }
+  .is-isolated .isolated-value { grid-area: 2 / 2; justify-self: end; font-size: 12px; }
+  .is-isolated .isolated-value span { display: none; }
+  .is-isolated .isolated-link { grid-area: 3 / 1; min-height: 32px; }
+  .is-isolated .chart-key { grid-area: 3 / 2; justify-self: end; }
+  .class-pick { margin-block: -7px; padding-block: 7px; }
+}
 .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--swatch); flex: none; }
 /* A figure with no mark of its own (liabilities are deducted at the base of each column). */
 .swatch-outline { border: 1px solid var(--quiet); background: none; }

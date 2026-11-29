@@ -18,7 +18,9 @@ rows, savings from cash-only rows); ISK and AF look the same in the file, so che
 - Buys and sells with quantity, price, currency and ISIN; brokerage as its own fee row.
 - Deposits, withdrawals, dividends, interest, taxes (withholding, yield tax) and fees.
 - Transfers between your Avanza accounts paired automatically; withdrawals to a bank suggested as transfers.
-- Month-end holdings rebuilt from the trades.
+- Month-end holdings rebuilt from the trades, valued at each instrument's last trade price. They are stored
+  whether or not "Month ends" (the cash rebuild) is on. On an account valued as one total they fill the holdings
+  list on the account page and do not change the total.
 
 ## Quirks
 
@@ -27,3 +29,7 @@ rows, savings from cash-only rows); ISK and AF look the same in the file, so che
 - Fund switches, splits and security transfers depend on Avanza's labels and may import as "other" with
   their quantity; check holdings after the first import.
 - The fee and holdings report and the settlement-note download are not read.
+- **Holdings need the whole history.** They are counted from the first trade in the files; units bought before
+  the files start are missing. The current month's holdings appear once the month has ended (import again then).
+- **Prices are trade prices.** A holding is valued at its last buy or sell, so a fund held without trading keeps
+  an old price until you enter one.

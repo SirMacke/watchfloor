@@ -118,3 +118,71 @@ export function reconstructMonthEndPositions(
   }
   return result
 }
+
+/** An instrument held at some month end, described from the latest row that names it. */
+export interface HoldingInstrument {
+  /** Position unit: ISIN when known, else the symbol, else the name (`instrumentKey`). */
+  key: string
+  name: string
+  isin?: string
+  symbol?: string
+  /** Currency the trade prices are in. */
+  currency: string
+  /** `fund` when the name says so or a quantity is fractional; otherwise `security`. */
+  kind: 'fund' | 'security'
+}
+
+/** The last trade price of an instrument in a month, on that trade's date. */
+export interface TradePrice {
+  key: string
+  date: string
+  price: string
+  currency: string
+}
+
+export interface AccountHoldings {
+  accountRef: string
+  instruments: HoldingInstrument[]
+  /** Month-end positions from `reconstructMonthEndPositions` (scope `position`, unit = `key`). */
+  positions: DerivedObservationCandidate[]
+  prices: TradePrice[]
+}
+
+const FUND_NAME = /fond(?:en)?\b|\bfunds?\b/iu
+
+/**
+ * Month-end holdings per account from the trades in a broker file: positions from the first trade to `to`
+ * (default the last trade), the instruments behind them, and the last trade price per instrument and month,
+ * so the holdings can be valued. Brokerage rows are ignored. Holdings that predate the file are not known.
+ */
+export function monthEndHoldings(movements: readonly NamedMovementCandidate[], options: { to?: string } = {}): AccountHoldings[] {
+  const trades = movements.filter((m) => m.sourceType !== 'Courtage' && m.quantity !== undefined && instrumentKey(m))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  return [...new Set(trades.map((m) => m.accountRef))].sort().map((accountRef) => {
+    const own = trades.filter((m) => m.accountRef === accountRef)
+    const last = own.at(-1)!.date
+    const to = options.to && options.to > last ? options.to : last
+    const instruments = new Map<string, HoldingInstrument>()
+    const prices = new Map<string, TradePrice>()
+    for (const m of own) {
+      const key = instrumentKey(m)!
+      const currency = m.instrument!.currency ?? m.currency
+      const fractional = !new Money(m.quantity!).isInteger()
+      const before = instruments.get(key)
+      instruments.set(key, {
+        key, name: m.instrument!.name, ...(m.instrument!.isin ? { isin: m.instrument!.isin } : {}),
+        ...(m.instrument!.symbol ? { symbol: m.instrument!.symbol } : {}), currency,
+        kind: before?.kind === 'fund' || fractional || FUND_NAME.test(m.instrument!.name) ? 'fund' : 'security',
+      })
+      if ((m.flowType === 'buy' || m.flowType === 'sell') && m.price && new Money(m.price).gt(0)) {
+        prices.set(`${key}|${m.date.slice(0, 7)}`, { key, date: m.date, price: new Money(m.price).toFixed(), currency })
+      }
+    }
+    return {
+      accountRef,
+      instruments: [...instruments.values()].sort((a, b) => (a.key < b.key ? -1 : 1)),
+      positions: reconstructMonthEndPositions(own, { accountRef, to }),
+      prices: [...prices.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.key < b.key ? -1 : 1)),
+    }
+  })
+}
