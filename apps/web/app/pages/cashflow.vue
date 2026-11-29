@@ -23,11 +23,14 @@ const bars = computed(() => rows.value.map((month) => {
   const tagged = Number(tag.value?.entries.find(entry => entry.month === monthKey(month))?.amount ?? 0)
   const details: (readonly [string, string])[] = [['Net salary', money(month.salary)]]
   if (Number(month.other)) details.push([month.otherLabel ?? 'Other income', money(month.other)])
-  details.push(['Spending', month.spending === null ? 'Incomplete' : money(month.spending)], ['Loan principal', money(month.amortization)])
+  const partial = month.spending === null ? undefined : month.partial
+  details.push([partial ? 'Partial spending' : 'Spending', month.spending === null ? 'Incomplete' : money(month.spending)],
+    ['Loan principal', money(month.amortization)])
   if (tagged && tag.value) details.push([tag.value.label, money(tagged)])
   return {
     year: month.year, month: month.month, income: Number(month.income),
     spending: month.spending === null ? null : Number(month.spending), rows: details, tagged, open: month.state === 'open',
+    partial,
   }
 }))
 const windowLabel = computed(() => rows.value.length ? monthName(rows.value[0]!) + ' – ' + monthName(rows.value.at(-1)!) : '')
@@ -41,6 +44,8 @@ const provisional = computed(() => {
   return all ? (count === 1 ? 'This month is not closed yet' : `None of these ${count} months is closed yet`)
     : count === 1 ? '1 of these months is not closed yet' : `${count} of these months are not closed yet`
 })
+/** Months on screen whose spending is partial (D-0027): some cash accounts have no complete statement for them. */
+const partialShown = computed(() => bars.value.filter(month => month.partial).length)
 const stats = computed(() => [
   ['Income', flow.value.averages.income], ['Spending', flow.value.averages.spending], ['Saved', flow.value.averages.saved],
 ] as const)
@@ -74,6 +79,7 @@ const stats = computed(() => [
         <div class="series-key">
           <span><i class="swatch income-key" />Income</span><span><i class="swatch spend-key" />Spending</span>
           <span v-if="openShown.length"><i class="swatch provisional-key" />Not closed</span>
+          <span v-if="partialShown"><i class="swatch partial-key" />Partial</span>
         </div>
         <div class="tag-control">
           <i class="hatch" />
@@ -87,6 +93,11 @@ const stats = computed(() => [
       <p v-if="provisional" class="provisional-note">
         <b>{{ provisional }}.</b> The figures come from the transactions as they stand today and can still change.
         Closing a month locks it. <NuxtLink class="quiet-link" to="/entry/close">Close a month</NuxtLink>
+      </p>
+      <p v-if="partialShown" class="provisional-note">
+        <b>Spending is partial in {{ partialShown }} of these months.</b> Some cash accounts have no complete statement
+        for {{ partialShown === 1 ? 'it' : 'them' }}. Import their statements, or close accounts you no longer use.
+        <NuxtLink class="quiet-link" to="/entry/import">Import file</NuxtLink>
       </p>
       <div class="chart-caption">
         <span class="micro mono">{{ windowLabel }}</span>
