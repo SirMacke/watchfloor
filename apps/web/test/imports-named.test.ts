@@ -118,6 +118,10 @@ describe('named imports', () => {
     expect(e.inspected.format).toBe('etoro-statement')
     const totals = (await client.db.select().from(schema.observation)).filter(o => o.accountId === etoro)
     expect(totals.map(o => [o.scope, o.effectiveDate, Number(o.amount)]).sort()).toEqual([['account_total', '2024-12-31', 0], ['account_total', '2025-02-28', 430.55]])
+    // Deposits and payouts: no trades, fees or copy rows, and the USD amounts in SEK.
+    await client.db.insert(schema.fxRate).values({ base: 'USD', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '10', recordedAt: '2025-01-01T00:00:00Z' })
+    const detail = accountDetail(await buildModel(client, new Date('2026-02-10T12:00:00Z')), etoro) as BrokerDetail
+    expect(detail.flows.map(f => [f.type, f.amount])).toEqual([['Withdrawal', '-1000'], ['Dividend', '12'], ['Deposit', '5000']])
   }, 60_000)
 
   it('Montrose, Kameo, FundingPartner and Revolut import idempotently with their transfers linked', async () => {
