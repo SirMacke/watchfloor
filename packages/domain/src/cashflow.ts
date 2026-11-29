@@ -2,7 +2,7 @@ import type Decimal from 'decimal.js'
 import { byId, compareText, decimal, decimalString, Num, sum, ZERO } from './math'
 import { isRecorded, movementFx, movementLines } from './movements'
 import { normalizePolicy } from './policy'
-import { effectiveDay, instantMs, monthOf, monthRange } from './time'
+import { effectiveDay, instantMs, lastDayOfMonth, monthOf, monthRange } from './time'
 import { spendingCategories } from './types'
 import type { Account, DecimalString, FxRate, Instant, Month, Movement, ReportingPolicy, SpendingCategory } from './types'
 
@@ -17,7 +17,10 @@ export interface CashFlowInput {
   movements: readonly Movement[]
   from: Month
   to: Month
-  /** Accounts in the reporting boundary; defaults the coverage requirement to its cash accounts. */
+  /**
+   * Accounts in the reporting boundary; defaults the coverage requirement to its cash accounts. An account's
+   * lifecycle limits the requirement to the months it was open (D-0027).
+   */
   accounts?: readonly Account[]
   fxRates?: readonly FxRate[]
   policy?: ReportingPolicy
@@ -51,12 +54,23 @@ export interface CashFlowMonth {
   dividends: DecimalString
   /** Repayment of conditional shareholder contributions: a return of capital, never income (D-0016). */
   contributionRepayments: DecimalString
+  /** Accounts whose coverage the month needs: the required accounts that were open in it, sorted. */
+  requiredCoverage: string[]
   missingCoverage: string[]
   movementIds: string[]
 }
 
 function coveredMonths(coverage: readonly CoverageInterval[]) {
   return (accountId: string, month: Month) => coverage.some((row) => row.accountId === accountId && row.from <= month && month <= row.to)
+}
+
+/** True when the account's lifecycle has it open on some day of the month (no lifecycle: always). */
+function openIn(account: Account | undefined, month: Month) {
+  const events = account?.lifecycle ?? []
+  const opened = events.filter((e) => e.kind === 'opened').map((e) => e.effectiveDate.slice(0, 10)).sort()[0]
+  const closed = events.filter((e) => e.kind === 'closed').map((e) => e.effectiveDate.slice(0, 10)).sort().at(-1)
+  if (opened && opened > lastDayOfMonth(month)) return false
+  return !(closed && (!opened || closed >= opened) && closed < `${month}-01`)
 }
 
 /** Monthly income, consumption, savings and savings rate (plan §15.1). Transfers and reallocations are excluded. */
@@ -69,6 +83,7 @@ export function cashFlow(input: CashFlowInput): CashFlowMonth[] {
   const required = input.requiredAccountIds
     ?? (input.accounts ? input.accounts.filter((row) => row.type === 'cash').map((row) => row.id) : [...new Set(movements.map((row) => row.accountId))])
   const isCovered = input.coverage === 'assumeComplete' ? () => true : coveredMonths(input.coverage)
+  const accountById = new Map((input.accounts ?? []).map((row) => [row.id, row]))
   const months = monthRange(input.from, input.to)
   const buckets = new Map(months.map((month) => [month, {
     income: ZERO, taxes: ZERO, consumption: ZERO, debtPrincipal: ZERO, dividends: ZERO, contributionRepayments: ZERO,
@@ -113,7 +128,8 @@ export function cashFlow(input: CashFlowInput): CashFlowMonth[] {
     const bucket = buckets.get(month)!
     const disposable = bucket.income.plus(bucket.taxes)
     const savings = disposable.minus(bucket.consumption)
-    const missingCoverage = required.filter((accountId) => !isCovered(accountId, month)).sort(compareText)
+    const requiredCoverage = required.filter((accountId) => openIn(accountById.get(accountId), month)).sort(compareText)
+    const missingCoverage = requiredCoverage.filter((accountId) => !isCovered(accountId, month))
     const suppressed: Suppression[] = []
     if (disposable.lte(0)) suppressed.push('nonpositiveIncome')
     if (missingCoverage.length > 0) suppressed.push('inadequateCoverage')
@@ -125,7 +141,7 @@ export function cashFlow(input: CashFlowInput): CashFlowMonth[] {
       savings: decimalString(savings),
       savingsRate: suppressed.length ? null : decimalString(savings.div(disposable)),
       suppressed, debtPrincipal: decimalString(bucket.debtPrincipal), dividends: decimalString(bucket.dividends),
-      contributionRepayments: decimalString(bucket.contributionRepayments), missingCoverage,
+      contributionRepayments: decimalString(bucket.contributionRepayments), requiredCoverage, missingCoverage,
       movementIds: [...bucket.movementIds].sort(compareText),
     }
   })

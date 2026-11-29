@@ -175,9 +175,15 @@ export async function buildModel(client: Client, builtAt = clock()): Promise<Mod
     }
     return result
   }
+  // Per month: account id -> valuation, so a lookup is not a scan of every account.
+  const byAccount = new Map<string, Map<string, AccountValuation>>()
+  const accountValuation = (month: string, accountId: string) => {
+    let lookup = byAccount.get(month)
+    if (!lookup) byAccount.set(month, lookup = new Map(valuation(month).accounts.map(a => [a.accountId, a])))
+    return lookup.get(accountId)
+  }
   return {
-    rows, data, policy, reportingPolicy, builtAt, months, currentMonth, closes, accounts, movements, movementRows, valuation,
-    accountValuation: (month, accountId) => valuation(month).accounts.find(a => a.accountId === accountId),
+    rows, data, policy, reportingPolicy, builtAt, months, currentMonth, closes, accounts, movements, movementRows, valuation, accountValuation,
   }
 }
 
@@ -192,17 +198,20 @@ export async function buildModel(client: Client, builtAt = clock()): Promise<Mod
  * - transfer legs: only groups with legs on both sides of the cutoff (funds in transit).
  * Effective dates are calendar days in the reporting timezone, so a string compare against the
  * month's last day is the engine's own eligibility rule.
+ *
+ * The rows recorded by the cutoff, prices and FX grouped and sorted per key, and the transfer legs
+ * are indexed once per data set and cutoff (`inputIndex`), so each month is a binary search per
+ * key instead of a scan of every row (a real-scale instance has ~20k FX rates and ~170 months).
  */
 export function monthInputs(data: ValuationData, month: string, inputCutoffMs: number): ValuationData {
   const last = `${month}-${String(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`
-  const due = (row: { effectiveDate: string; recordedAt?: string }) =>
-    row.effectiveDate.slice(0, 10) <= last && (!row.recordedAt || Date.parse(row.recordedAt) <= inputCutoffMs)
+  const index = inputIndex(data, inputCutoffMs)
   const latestBy = <T extends { effectiveDate: string }>(rows: readonly T[], key: (row: T) => string) => {
     const best = new Map<string, string>()
     for (const row of rows) if ((best.get(key(row)) ?? '') < row.effectiveDate) best.set(key(row), row.effectiveDate)
     return rows.filter(row => best.get(key(row)) === row.effectiveDate)
   }
-  const observations = (data.observations ?? []).filter(due)
+  const observations = index.observations.filter(o => o.effectiveDate.slice(0, 10) <= last)
   const component = (o: (typeof observations)[number]) => o.accountId + '|' + (o.scope === 'pocket' ? 'p:' + o.pocketId : o.scope === 'position' ? 'i:' + o.instrumentId : 'a')
   const setDate = new Map<string, string>()
   const setAccount = new Map<string, string>()
@@ -220,19 +229,92 @@ export function monthInputs(data: ValuationData, month: string, inputCutoffMs: n
   for (const o of observations) {
     if (o.complete && o.snapshotSetId && setDate.get(o.snapshotSetId) === newestSet.get(o.accountId)) keep.add(o)
   }
-  const legs = new Map<string, string[]>()
-  for (const m of data.movements ?? []) if (m.transferGroup) legs.set(m.transferGroup, [...(legs.get(m.transferGroup) ?? []), m.effectiveDate.slice(0, 10)])
-  const straddles = (group: string) => {
-    const dates = legs.get(group)!
-    return dates.some(d => d <= last) && dates.some(d => d > last)
-  }
   return {
     ...data,
     observations: observations.filter(o => keep.has(o)),
-    prices: latestBy((data.prices ?? []).filter(due), p => p.instrumentId + '|' + p.unit),
-    fxRates: latestBy((data.fxRates ?? []).filter(due), r => [r.fromCurrency, r.toCurrency].sort().join('/') + '|' + r.provider),
-    movements: (data.movements ?? []).filter(m => m.transferGroup && straddles(m.transferGroup)),
+    prices: index.prices.at(last),
+    fxRates: index.fxRates.at(last),
+    movements: index.grouped.filter(m => {
+      const span = index.legs.get(m.transferGroup!)!
+      return span.first <= last && span.last > last
+    }),
   }
+}
+
+type Inputs<K extends 'observations' | 'prices' | 'fxRates' | 'movements'> = NonNullable<ValuationData[K]>
+interface InputIndex {
+  observations: Inputs<'observations'>
+  prices: { at: (last: string) => Inputs<'prices'> }
+  fxRates: { at: (last: string) => Inputs<'fxRates'> }
+  grouped: Inputs<'movements'>
+  /** Earliest and latest leg date per transfer group. */
+  legs: Map<string, { first: string; last: string }>
+}
+const indexes = new WeakMap<ValuationData, Map<number, InputIndex>>()
+
+/**
+ * Rows with the latest effective date on or before a day, per key (ties kept), in input order: the
+ * rows of each key sorted by effective date once, then a binary search per call.
+ */
+function latestIndex<T extends { effectiveDate: string }>(rows: readonly T[], key: (row: T) => string) {
+  const groups = new Map<string, { row: T; order: number }[]>()
+  rows.forEach((row, order) => {
+    const list = groups.get(key(row))
+    if (list) list.push({ row, order })
+    else groups.set(key(row), [{ row, order }])
+  })
+  const sorted = [...groups.values()].map(list => list.sort((a, b) => a.row.effectiveDate < b.row.effectiveDate ? -1 : a.row.effectiveDate > b.row.effectiveDate ? 1 : a.order - b.order))
+  const memo = new Map<string, T[]>()
+  return {
+    at(last: string): T[] {
+      const hit = memo.get(last)
+      if (hit) return hit
+      const kept: { row: T; order: number }[] = []
+      for (const list of sorted) {
+        // Last position whose day is on or before `last` (days sort like the full strings).
+        let lo = 0, hi = list.length
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1
+          if (list[mid]!.row.effectiveDate.slice(0, 10) <= last) lo = mid + 1
+          else hi = mid
+        }
+        if (lo === 0) continue
+        const best = list[lo - 1]!.row.effectiveDate
+        for (let i = lo - 1; i >= 0 && list[i]!.row.effectiveDate === best; i--) kept.push(list[i]!)
+      }
+      const result = kept.sort((a, b) => a.order - b.order).map(entry => entry.row)
+      memo.set(last, result)
+      return result
+    },
+  }
+}
+
+function inputIndex(data: ValuationData, inputCutoffMs: number): InputIndex {
+  let byCutoff = indexes.get(data)
+  if (!byCutoff) indexes.set(data, byCutoff = new Map())
+  const cached = byCutoff.get(inputCutoffMs)
+  if (cached) return cached
+  const recorded = <T extends { recordedAt?: string }>(rows: readonly T[] | undefined) =>
+    (rows ?? []).filter(row => !row.recordedAt || Date.parse(row.recordedAt) <= inputCutoffMs)
+  const grouped = (data.movements ?? []).filter(m => m.transferGroup)
+  const legs = new Map<string, { first: string; last: string }>()
+  for (const m of grouped) {
+    const day = m.effectiveDate.slice(0, 10)
+    const span = legs.get(m.transferGroup!)
+    if (!span) legs.set(m.transferGroup!, { first: day, last: day })
+    else {
+      if (day < span.first) span.first = day
+      if (day > span.last) span.last = day
+    }
+  }
+  const index: InputIndex = {
+    observations: recorded(data.observations),
+    prices: latestIndex(recorded(data.prices), p => p.instrumentId + '|' + p.unit),
+    fxRates: latestIndex(recorded(data.fxRates), r => [r.fromCurrency, r.toCurrency].sort().join('/') + '|' + r.provider),
+    grouped, legs,
+  }
+  byCutoff.set(inputCutoffMs, index)
+  return index
 }
 
 /* ── One model per data version ─────────────────────────────────────────── */
@@ -254,6 +336,16 @@ export async function useModel(): Promise<Model> {
   store[KEY] = { key, model }
   model.catch(() => { if (store[KEY]?.model === model) store[KEY] = undefined })
   return model
+}
+
+/**
+ * Builds the read model for the current data in the background and values every month, so the next
+ * page does not wait for it (after a write; `plugins/db.ts`). Failures are left to the next request.
+ */
+export function warmReadModel() {
+  setTimeout(() => {
+    useModel().then((model) => { for (const month of model.months) model.valuation(month) }).catch(() => {})
+  }, 0)
 }
 
 /* ── Shared lookups ─────────────────────────────────────────────────────── */
@@ -327,9 +419,12 @@ export function gapAccount(model: Model, month: string, gap: CloseSummary['gaps'
     })
 }
 
+const evidence = new WeakMap<Model, Set<string>>()
 /** True when the account has an observation dated inside the month. */
 export function hasEvidenceIn(model: Model, accountId: string, month: string) {
-  return model.rows.observation.some(o => o.accountId === accountId && o.effectiveDate.startsWith(month))
+  let keys = evidence.get(model)
+  if (!keys) evidence.set(model, keys = new Set(model.rows.observation.map(o => o.accountId + '|' + o.effectiveDate.slice(0, 7))))
+  return keys.has(accountId + '|' + month)
 }
 
 /** True when the account was closed on or before the end of the current month: it holds nothing and needs no fresh data. */

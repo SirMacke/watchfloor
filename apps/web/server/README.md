@@ -102,9 +102,13 @@ Where each number comes from:
   at half of equity with 80 % after tax, P2P wind-down, amortisation from the
   surplus) are pre-computed as dated events. Amortisation and wind-down are the
   averages of the last 12 closed months' flows.
-- **Cash flow**: personal cash accounts, coverage from complete
-  `coverage_interval` rows; a month with a partial feed is `incomplete` with
-  `spending: null`. Income shown is disposable income (a tax refund counts).
+- **Cash flow** (D-0027): personal cash accounts. A month needs a complete
+  `coverage_interval` for every cash account open in it: then it is complete;
+  with only some it is partial (`partial` names the accounts without one, the
+  spending is what their rows add up to); with none, or an amount without an FX
+  rate, `spending: null` and `state: 'incomplete'`. Partial months count in the
+  averages; the basis row says how many. Income shown is disposable income (a
+  tax refund counts).
 - **Company statements**: `company_statement_line` uses natural signs (balance
   lines positive in their normal direction; P&L revenue positive, costs
   negative). Statement rows keep those signs, so expenses show negative and the
@@ -128,8 +132,17 @@ Where each number comes from:
   on its page.
 
 The read model is rebuilt when the database fingerprint changes (row counts and
-latest recorded-at, `dataFingerprint`), after any successful non-GET request in
-this process (`plugins/db.ts`), or when the month turns.
+latest recorded-at, `dataFingerprint`), after a successful non-GET request in
+this process that may have written (`plugins/db.ts`; previews, inspections and a
+dry archive-coverage run are listed in `KEEPS_READ_MODEL` and keep it), or when
+the month turns. After a write the new model is built and every month valued in
+the background straight away (`warmReadModel`). `monthInputs` indexes the rows
+recorded by the cutoff once per model (prices and FX sorted per key, transfer
+spans), so a month is a binary search per key, not a scan of ~20k FX rates.
+
+Responses: pages and API JSON are compressed per response (brotli, else gzip;
+`utils/compress.ts`, skipped for in-process calls and bodies under 1 kB); the
+built `/_nuxt` files are stored pre-compressed (`nitro.compressPublicAssets`).
 
 Environment:
 

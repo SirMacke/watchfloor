@@ -37,6 +37,10 @@ export const getImportFile = async (db: Database, id: string) =>
 export const listImportFiles = (db: Database, limit = 50) =>
   db.select().from(importFile).orderBy(desc(importFile.createdAt), desc(importFile.id)).limit(limit)
 
+/** The accounts and source scopes an import's movements were stored under (every commit of the same file counts). */
+export const importedScopes = (db: Database, importId: string) =>
+  db.selectDistinct({ accountId: movement.accountId, sourceScope: movement.sourceScope }).from(movement).where(eq(movement.importRef, importId))
+
 // ─── Remembered source mappings ──────────────────────────────────────────────
 
 /**
