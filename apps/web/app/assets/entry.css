@@ -321,7 +321,7 @@ button.chip:hover { border-color: var(--muted); }
 /* Touch: every control is at least 44 px (`--tap`), and fields are 16 px so an iPhone does not zoom in on focus. */
 @media (pointer: coarse) {
   .entry-nav a, .choice button, .add, .guide-links a, .guide-list a {
-    display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap);
+    display: inline-flex; flex-shrink: 0; align-items: center; min-width: var(--tap); min-height: var(--tap);
   }
   .choice button { justify-content: center; }
   .choice { gap: 0; }

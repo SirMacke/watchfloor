@@ -273,18 +273,18 @@ dialog::backdrop { background: #000a; }
 /* Touch: 44 px controls (`--tap`) and 16 px fields. */
 @media (pointer: coarse) {
   /* A link that stands alone is a row a finger can hit; one inside a sentence stays in its line. */
-  :is(.detail-actions, .task-actions, .section-line, .holdings-empty-actions, .dialog-value, .lacking, .close-actions) > .quiet-link,
+  :is(.detail-actions, .task-actions, .section-line, .holdings-empty-actions, .dialog-value, .lacking li) > .quiet-link,
   .page-foot a {
-    display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); padding-block: 0;
+    display: inline-flex; flex-shrink: 0; align-items: center; min-width: var(--tap); min-height: var(--tap); padding-block: 0;
   }
   .section-line > .quiet-link { justify-content: end; margin-block: -8px; }
-  .lacking li { align-items: center; padding-block: 0; }
+  .lacking li { align-items: center; min-height: var(--tap); padding-block: 0; }
   .dialog-row { align-items: center; padding-block: 0; min-height: var(--tap); }
   .dialog-value { align-items: center; }
   .input-row { min-height: 52px; }
   .numeric-control input { width: 96px; min-height: var(--tap); padding: 8px 10px; font-size: 16px; }
   .year-select { min-height: var(--tap); padding-inline: 10px; font-size: 16px; }
-  .action-button, .source-action, .dialog-actions .action-button, .close-button { min-width: var(--tap); min-height: var(--tap); }
+  .action-button, .source-action, .dialog-actions .action-button, .close-button { flex-shrink: 0; min-width: var(--tap); min-height: var(--tap); }
   .action-button, .dialog-actions .action-button, .close-button { display: inline-flex; align-items: center; justify-content: center; padding-inline: 18px; font-size: 14px; }
   .source-action { padding-inline: 12px; font-size: 13px; }
   .source-table tbody th, .source-table td { padding-block: 5px; }

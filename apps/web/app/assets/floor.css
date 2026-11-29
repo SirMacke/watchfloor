@@ -896,11 +896,13 @@ h2, h3 { font-size: inherit; font-weight: 600; }
  * A finger needs 44 px (`--tap`). Under a coarse pointer every control gets that as its smallest side;
  * a mouse keeps the dense layout. Controls drawn smaller than that (the round buttons of the top bar, the
  * links of a trail) keep their drawn size inside a box of that size.
+ * `flex-shrink: 0` goes with every `min-width`: a set minimum replaces the automatic one that keeps a flex item
+ * from being squeezed under its own text.
  */
 @media (pointer: coarse) {
   .plot[tabindex] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .brand { min-height: var(--tap); }
-  .nav a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); padding-block: 0; }
+  .nav a { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); padding-block: 0; }
   .header-meta .quick-button, .header-meta .backdrop-toggle { position: relative; width: var(--tap); height: var(--tap); border: 0; }
   .quick-button::before, .backdrop-toggle::before { content: ""; position: absolute; inset: 8px; border: 1px solid transparent; border-radius: 50%; }
   .quick-button[aria-expanded="true"]::before { border-color: var(--axis); }
@@ -910,17 +912,17 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   .quick-menu { top: calc(100% - 2px); right: 4px; min-width: 164px; }
   .quick-menu a { display: flex; align-items: center; min-height: var(--tap); padding-inline: 14px; font-size: 15px; }
   .segments { gap: 0; }
-  .segments button, .ranges button { min-width: var(--tap); min-height: var(--tap); }
+  .segments button, .ranges button { flex-shrink: 0; min-width: var(--tap); min-height: var(--tap); }
   .key-toggle, .back-all, .pill { min-height: var(--tap); }
   .back-all { padding-inline: 12px 15px; }
   .isolated-link { min-height: var(--tap); }
   /* A field under 16 px makes an iPhone zoom the page when it gets focus. */
   .tag-control select { min-height: var(--tap); max-width: 210px; font-size: 16px; }
-  .class-pick, .allocation-legend .class-pick { align-items: center; min-width: var(--tap); min-height: var(--tap); margin-block: 0; padding-block: 0; }
+  .class-pick, .allocation-legend .class-pick { flex-shrink: 0; align-items: center; min-width: var(--tap); min-height: var(--tap); margin-block: 0; padding-block: 0; }
   .allocation-legend { gap: 0 8px; }
   .allocation-legend li { align-items: center; }
   /* Links of a trail, and the one in the status line: the text stays where it is inside a taller box. */
-  .breadcrumb a, .status-strip h2 a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); margin: -13px -8px; padding-inline: 8px; }
+  .breadcrumb a, .status-strip h2 a { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); margin: -13px -8px; padding-inline: 8px; }
   .key-note { white-space: nowrap; }
   .disclosure { min-width: var(--tap); min-height: var(--tap); }
   .statement-table th:has(> .disclosure) { padding-block: 0; }
