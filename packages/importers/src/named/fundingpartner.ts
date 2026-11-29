@@ -10,6 +10,9 @@ import type { SheetCell, SheetRows } from './etoro.js'
 export const FUNDINGPARTNER_PARSER_ID = 'fundingpartner-transactions'
 export const FUNDINGPARTNER_PARSER_VERSION = '1'
 
+/** Cash or loans below this mean the file starts mid-history (see the completeness check). */
+const ROUNDING_FLOOR = new Money(-1)
+
 const REQUIRED = ['Transaktionsdatum', 'Beskrivning', 'Valuta', 'Investerat belopp', 'Avdrag', 'Nettoränta']
 
 export const fundingpartnerParser: NamedParserInfo = {
@@ -209,7 +212,9 @@ export function parseFundingpartnerTransactions(
       }
       push({ amount: row.amount.toFixed(), description: row.label || row.description || '·', flowType: flowType ?? 'other', transferHint })
     }
-    if (book.cash.isNegative() || book.loans.isNegative()) book.negative = true
+    // FundingPartner rounds the principal split per payment, so a complete history can dip a few öre below
+    // zero; only a shortfall beyond one currency unit means rows before the file are missing.
+    if (book.cash.lt(ROUNDING_FLOOR) || book.loans.lt(ROUNDING_FLOOR)) book.negative = true
     book.days.set(row.date, book.cash.plus(book.loans).toFixed())
   }
   if (mismatches) warnings.push({ code: 'interest-mismatch', message: `${mismatches} borrower payment(s): the amount less Avdrag differs from Nettoränta; the difference is imported as interest` })

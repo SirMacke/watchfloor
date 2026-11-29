@@ -63,6 +63,18 @@ describe('FundingPartner past transactions', async () => {
     expect(observations(given).map((o) => o.amount)).toEqual(['510'])
   })
 
+  it('tolerates rounding dips of a few öre in a complete history', () => {
+    const header = ['Transaktionsdatum', 'Beskrivning', 'Valuta', 'Investerat belopp', 'Avdrag', 'Nettoränta']
+    const r = parseFundingpartnerTransactions([[header,
+      ['2025-05-01', 'Inbetalning', 'SEK', 1000, null, null],
+      ['2025-05-02', 'Utbetalning till låntagare', 'SEK', -1000, null, null],
+      ['2025-06-01', 'Inbetalning från låntagare', 'SEK', 110.01, 100.02, 9.99],
+      ['2025-06-02', 'Automatisk utbetalning', 'SEK', -110.02, null, null],
+    ]])
+    expect(r.warnings.map((w) => w.code)).not.toContain('partial-history')
+    expect(r.balances[0]).toMatchObject({ cash: '-0.01', loans: '899.98', value: '899.97', complete: true })
+  })
+
   it('runs end to end from the workbooks with one source per currency', async () => {
     const run = await runNamedImport('fundingpartner-transactions', [
       { fileName: 'sek.xlsx', bytes: fixture('fundingpartner-SEK.xlsx') }, { fileName: 'eur.xlsx', bytes: fixture('fundingpartner-EUR.xlsx') },
