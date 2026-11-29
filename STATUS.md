@@ -77,12 +77,17 @@ Instance details: the owner's homelab repo and `watchfloor-private/deploy/`.
 - Named importers added for Montrose (broker transactions, multi-account,
   positions), Kameo (P2P, sub-ledgers, Latin-1 tolerant), FundingPartner (P2P
   xlsx per currency) and Revolut (statement per currency); P2P files give daily
-  account totals (cash + loans at cost) when the history is complete. Branch
-  `feat/importers-p2p-broker-revolut`, draft PR (2026-11-29).
-- Next: import the collected exports (remaining formats need new or extended
-  importers: statement PDFs, month-end value series);
-  import crypto history (needs a generic wallet/position import path); owner
-  review; first month closes.
+  account totals (cash + loans at cost) when the history is complete. Merged
+  (#4) and deployed 2026-11-29; a complete history may dip up to one currency
+  unit below zero (per-payment rounding).
+- Owner instance (2026-11-29): collected exports loaded. Statement PDFs and
+  value series went in as month-end values through the value API (a private,
+  re-runnable script); named imports through the wizard; wallet history as
+  month-end token holdings (components mode, holdings with SEK price, so no
+  separate wallet importer was needed).
+- Next: follow-up export downloads with a preparation delay; owner review;
+  first month closes. The wizard's "recognised" text and archive labels do not
+  list the four new formats yet (UI copy, for the design agent).
 
 Known gaps: SaveLend "Forward flow" rows import as other; Avanza AF account
 has no CSV rows; "Parts" value entry is plain; detail-page heroes don't
