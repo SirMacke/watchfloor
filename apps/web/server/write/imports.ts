@@ -13,7 +13,7 @@ import type {
 import type {
   CsvOptions, ImportCommitRequest, ImportPreview, ImportRequest, ImportResult, InspectResponse, SieOptions,
 } from '../../shared/types/write'
-import { audit, closePolicy, type WriteContext, type WriteHandler } from './context'
+import { audit, closePolicy, localDate, type WriteContext, type WriteHandler } from './context'
 import { notFound, WriteError } from './errors'
 import { archiveConfig, archivedFiles, loadArchive, sha256, storeArchive, type ArchivePayload } from './imports-archive'
 import { fileBytes, parseError } from './imports-files'
@@ -455,8 +455,9 @@ export const reparseHandler: WriteHandler<ReparseResponse> = async (ctx) => {
 }
 
 /**
- * POST /api/imports/archive/coverage — the complete months (cash-flow coverage, D-0027) of every archived named
- * import, from its parser run again on the archived files with the stored mapping. Writes nothing unless
+ * POST /api/imports/archive/coverage — the complete months (cash-flow coverage, D-0027, D-0029) of every archived
+ * named import, from its parser run again on the archived files (with their names, which may state the export's
+ * period) and the stored mapping, as of the day the import was first committed. Writes nothing unless
  * `{ "apply": true }`, which records them (a month range already recorded is kept once). Nothing else is imported
  * again. For imports committed before their format recorded coverage.
  */
@@ -471,7 +472,7 @@ export const archiveCoverageHandler: WriteHandler<ArchiveCoverageResponse> = asy
     try {
       const payload = loadArchive(file.archivedPath, file.checksum)
       if (payload.parser !== 'named') { entry.error = 'Not a named-format import'; continue }
-      const found = await coverageOfFiles(ctx.db, payloadFiles(payload), namedOptions(payload.options), file.id)
+      const found = await coverageOfFiles(ctx.db, payloadFiles(payload), namedOptions(payload.options), file.id, localDate(new Date(file.createdAt)))
       for (const c of found) {
         entry.months.push({ account: c.account, from: c.from.slice(0, 7), to: c.to.slice(0, 7) })
         rows.push({ accountId: c.accountId, from: c.from, to: c.to, evidence: c.evidence })

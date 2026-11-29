@@ -107,9 +107,9 @@ function ownNamesOf(body: Record<string, unknown>): string[] | undefined {
   return names.filter((name, i) => names.findIndex(n => n.toLowerCase() === name.toLowerCase()) === i)
 }
 
-async function runFiles(db: Database, format: NamedFormat, files: NamedFile[], ownNames?: string[]): Promise<NamedRun> {
+async function runFiles(db: Database, format: NamedFormat, files: NamedFile[], ownNames?: string[], asOf?: string): Promise<NamedRun> {
   try {
-    return await runNamedImport(format, files, { ownNames: await ownNamesFor(db, ownNames) })
+    return await runNamedImport(format, files, { ownNames: await ownNamesFor(db, ownNames), ...(asOf ? { asOf } : {}) })
   } catch (error) {
     return parseError(error)
   }
@@ -213,10 +213,11 @@ export function namedCoverage(run: NamedRun, options: Pick<NamedOptions, 'mappin
 /**
  * Coverage of named-format files under a stored mapping, for accounts that still exist, with their names. With
  * `importId`, the accounts the import's rows were stored in count too: a file committed again with another
- * mapping keeps the mapping of its first commit in the archive.
+ * mapping keeps the mapping of its first commit in the archive. `asOf` is the day the files were first imported: a
+ * period the export states is not taken to reach it (D-0029).
  */
-export async function coverageOfFiles(db: Database, files: NamedFile[], options: NamedOptions, importId?: string) {
-  const run = await runFiles(db, options.format, files, options.ownNames)
+export async function coverageOfFiles(db: Database, files: NamedFile[], options: NamedOptions, importId?: string, asOf?: string) {
+  const run = await runFiles(db, options.format, files, options.ownNames, asOf)
   const coverage = namedCoverage(run, options, NAMED_FORMAT_INFO[options.format].label)
   if (importId) {
     const scopes = await importedScopes(db, importId)
@@ -237,7 +238,7 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
   const info = NAMED_FORMAT_INFO[format]
   const checksum = fileChecksum(files)
   const token = contentHash({ parser: 'named', checksum, options: JSON.parse(JSON.stringify(options)) }).slice(0, 32)
-  const run = await runFiles(db, format, files, options.ownNames)
+  const run = await runFiles(db, format, files, options.ownNames, localDate(ctx.now()))
   const sourceKeys = new Set(run.sources.map(s => s.key))
   for (const key of Object.keys(options.mapping)) {
     if (!sourceKeys.has(key)) throw new WriteError(400, 'unknown_source', 'The mapping names a source that is not in the files', 'mapping')
