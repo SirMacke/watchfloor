@@ -50,6 +50,9 @@ WORKDIR /app
 # except the /tmp tmpfs that Compose mounts.
 COPY --from=build /repo/apps/web/.output ./
 COPY --from=build /out/migrate ./migrate
+# Mount point of the archive volume, owned by the app user: a new named volume takes this ownership.
+# Without it Docker creates the volume root-owned and archiving an import fails.
+RUN mkdir -p /data/archive && chown 1000:1000 /data/archive && chmod 0700 /data/archive
 # Unprivileged numeric user (node in the base image), so Kubernetes-style runAsNonRoot
 # checks and `docker run --user` comparisons work without a passwd lookup.
 USER 1000:1000

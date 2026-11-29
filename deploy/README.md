@@ -368,6 +368,10 @@ off the server, decrypt on your workstation and pipe over SSH
   set. Check where Docker stores volumes on your host; on appliance-style
   systems the default location can be a small system disk. A bind mount must
   be an empty directory owned by UID/GID 999, mode 0700.
+- **Archive volume created before 2026-11-29:** images until then did not create
+  `/data/archive`, so a new `archive-data` volume was root-owned and archiving
+  imports failed. Fix an existing one once with
+  `docker run --rm -v watchfloor_archive-data:/a alpine chown 1000:1000 /a`.
 - **Logs:** `docker compose logs -f web`. Denied requests are logged as
   `[access] denied <status> <method> <path>`, without tokens or amounts.
 - **Lost access:** the app has no login of its own. If Access is misconfigured
