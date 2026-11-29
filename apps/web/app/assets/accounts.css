@@ -125,6 +125,11 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 .holding-chart-head .series-key span { white-space: nowrap; }
 .broker-history.is-split .detail-plot { height: clamp(190px, 25vh, 290px); }
 .holding-swatch { margin-right: 9px; }
+/* The day of a price that is not from this month, and the rows that are not holdings: cash, and what is not broken down. */
+.position-priced { margin-inline-start: 6px; color: var(--stale); font-size: 12px; }
+.broker-holdings .statement-table tbody .is-rest th { font-weight: 400; color: var(--muted); }
+.holdings-note { max-width: 86ch; margin: 8px 1px 0; color: var(--quiet); font-size: 12px; line-height: 1.45; }
+.holdings-note b { color: var(--muted); font-weight: 550; }
 @media (max-width: 520px) {
   .holding-chart-head { flex-wrap: wrap; }
   .holding-chart-head h3 { flex-basis: 100%; }

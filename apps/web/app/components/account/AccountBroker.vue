@@ -16,6 +16,25 @@ const { series, months, guides } = useStackedHistory(() => props.detail.series, 
 })
 /** True when the history is split by holding. */
 const split = computed(() => props.detail.series.length > 1)
+/**
+ * Which prices the holdings are valued at, by month ("At last trade prices, Aug–Oct 2026"): a price that has
+ * gone stale is then plain to see. A price of a trade is said to be one; anything else is a price of that day.
+ */
+const priceNote = computed(() => {
+  const pricing = props.detail.pricing
+  if (!pricing) return ''
+  const month = (date: string) => ({ year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) })
+  const from = month(pricing.from), to = month(pricing.to)
+  const months = monthKey(from) === monthKey(to) ? monthName(to)
+    : from.year === to.year ? `${monthShort(from)}–${monthName(to)}` : `${monthName(from)}–${monthName(to)}`
+  return (pricing.lastTrade ? 'At last trade prices, ' : 'At prices from ') + months
+})
+/** A price from before the month in progress carries its day, so it is not read as today's. */
+const current = computed(() => props.detail.history.at(-1))
+const stale = (priced?: string) => Boolean(priced && current.value && priced.slice(0, 7) < monthKey(current.value))
+/** The value that neither the holdings nor a cash balance explain, when there is any: it gets a line of explanation. */
+const unexplained = computed(() => props.detail.holdings.find(holding => holding.rest === 'unexplained'))
+const hasCash = computed(() => props.detail.holdings.some(holding => holding.rest === 'cash'))
 const tax = computed(() => props.detail.tax)
 const valueEntry = computed(() => ({ path: '/entry/value', query: { account: props.detail.slug } }))
 </script>
@@ -51,7 +70,7 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
               : 'Monthly account value in SEK. Use arrow keys to explore and Escape to dismiss.'" />
         </section>
         <section class="broker-holdings" aria-labelledby="holdings-title">
-          <div class="statement-head"><h2 id="holdings-title">Holdings</h2><p class="label">SEK</p></div>
+          <div class="statement-head"><h2 id="holdings-title">Holdings</h2><p class="label">{{ priceNote ? priceNote + ' · SEK' : 'SEK' }}</p></div>
           <p v-if="detail.holdings.length" class="phone-note">Units and price show on a wider screen.</p>
           <div v-if="!detail.holdings.length" class="holdings-empty">
             <i class="holdings-empty-mark" aria-hidden="true"><b /><b /><b /></i>
@@ -69,12 +88,14 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
                 <tr><th scope="col">Holding</th><th scope="col" class="wide-only">Units</th><th scope="col" class="wide-only">Price</th><th scope="col">Value</th><th scope="col">Share</th><th scope="col">Return</th></tr>
               </thead>
               <tbody>
-                <tr v-for="holding in detail.holdings" :key="holding.name">
+                <tr v-for="holding in detail.holdings" :key="holding.name" :class="{ 'is-rest': holding.rest }">
                   <th scope="row">
                     <i v-if="holding.color" class="swatch holding-swatch" aria-hidden="true" :style="{ '--swatch': holding.color }" />{{ holding.name }}<small v-if="holding.kind" class="position-kind">{{ holding.kind }}</small>
                   </th>
                   <td class="wide-only">{{ holding.units === null ? '—' : fmt(holding.units) }}</td>
-                  <td class="wide-only">{{ holding.price === null ? '—' : decimal(holding.price) }}<small v-if="holding.currency" class="position-currency">{{ holding.currency }}</small></td>
+                  <td class="wide-only" :title="holding.priced ? 'Price of ' + shortDate(holding.priced) : undefined">
+                    {{ holding.price === null ? '—' : decimal(holding.price) }}<small v-if="holding.currency" class="position-currency">{{ holding.currency }}</small><small v-if="stale(holding.priced)" class="position-priced">{{ dayOfMonth(holding.priced!) }}</small>
+                  </td>
                   <td class="position-value">{{ fmt(holding.value) }}</td>
                   <td>{{ percent(holding.share, 1) }}</td>
                   <td :class="{ delta: holding.change !== null }" :data-direction="holding.change !== null && holding.change < 0 ? 'down' : 'up'">
@@ -87,6 +108,10 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
               </tfoot>
             </table>
           </div>
+          <p v-if="unexplained" class="holdings-note">
+            <b>{{ unexplained.name }}</b> is the account's value beyond the holdings at these prices{{ hasCash ? ' and the cash on record' : '' }}:
+            price changes since then{{ hasCash ? '' : ' and any cash' }}.<template v-if="!hasCash"> No cash balance is on record, so it is not shown as cash.</template>
+          </p>
         </section>
       </div>
       <div class="tile broker-activity">

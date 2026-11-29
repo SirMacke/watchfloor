@@ -101,6 +101,13 @@ try {
   check('frame protection', api.headers.get('x-frame-options'), 'DENY')
   check('unknown account is a 404', await status('/api/accounts/unknown', { headers: auth }), 404)
   check('unknown asset class is a 404', await status('/api/assets/unknown', { headers: auth }), 404)
+  // The Overview's split of a class by account: behind the gate, for asset classes only, and rendered with the
+  // page (the page asks for it on the server, on behalf of the signed-in request).
+  check('a class by account is rejected without an assertion', await status('/api/assets/brokerage/history'), 401)
+  check('a class by account answers for asset classes only', [await status('/api/assets/brokerage/history', { headers: auth }),
+    await status('/api/assets/liabilities/history', { headers: auth }), await status('/api/assets/unknown/history', { headers: auth })].join(), '200,404,404')
+  const drilled = await (await fetch(base + '/?class=brokerage', { headers: { ...auth, Accept: 'text/html' } })).text()
+  check('the class shown alone is rendered with its accounts', /class="account-key-item"[^>]*href="\/accounts\/demo-broker-isk"|href="\/accounts\/demo-broker-isk"[^>]*class="account-key-item"/.test(drilled), true)
   check('an account answers by slug and by id', [await status('/api/accounts/demo-broker-isk', { headers: auth }), await status('/api/accounts/acc_isk', { headers: auth })].join(), '200,200')
   for (const [old, now] of moved) {
     const response = await fetch(base + old, { headers: { ...auth, Accept: 'text/html' }, redirect: 'manual' })

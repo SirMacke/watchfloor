@@ -152,6 +152,110 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     expect('an unknown class shows everything', (await shownClasses()).length, count => count > 3)
   })
 
+  // The class shown alone is stacked by its accounts; an account's segment, or its name under the chart, opens its page.
+  await step('split', async () => {
+    await go('/?class=brokerage')
+    const drawn = async () => page.locator('.wealth-plot .class-segment[data-account]').evaluateAll(nodes => [...new Set(nodes.map(node => node.dataset.account))])
+    /** On an account's page, once it is drawn: the address changes before the Overview gives way to it. */
+    const opened = async (slug) => {
+      await page.waitForURL('**/accounts/' + slug)
+      await page.locator('main.detail').waitFor()
+    }
+    /** Back on the Overview with the class still shown alone, once its accounts are drawn again. */
+    const returned = async (id) => {
+      await page.goBack()
+      await page.waitForFunction(wanted => new URL(location.href).searchParams.get('class') === wanted, id)
+      await page.locator('.wealth-plot .class-segment[data-account]').first().waitFor({ state: 'attached' })
+    }
+    /** A month's column: how many segments it has, and where it ends above the baseline of the plot. */
+    const column = async month => page.locator(`.wealth-plot .class-segment[data-month="${month}"]`).evaluateAll((nodes) => {
+      const boxes = nodes.map(node => node.getBoundingClientRect())
+      return { parts: nodes.length, height: Math.max(...boxes.map(box => box.bottom)) - Math.min(...boxes.map(box => box.top)) }
+    })
+    expect('stacked by account', await drawn(), list => ['ISK', 'KF', 'USD portfolio'].every(name => list.includes(name)))
+    expect('still one class', await shownClasses(), list => list.join() === 'broker')
+    const key = await page.locator('.account-key-item').evaluateAll(nodes => nodes.map(node => [node.querySelector('span').innerText.trim(), node.getAttribute('href')]))
+    expect('the key links to the accounts', key.map(([, href]) => href).join(), '/accounts/demo-broker-isk,/accounts/demo-broker-kf,/accounts/social-trading-usd-portfolio')
+    // Until the accounts arrive the class is one column a month, and a column keeps its height when it is split.
+    await go('/?class=cash')
+    await page.route('**/api/assets/*/history', async (route) => {
+      await new Promise(resolve => setTimeout(resolve, 1500))
+      await route.continue()
+    })
+    await page.locator('.allocation-legend .class-pick', { hasText: 'Brokerage' }).click()
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('class') === 'brokerage')
+    await page.waitForTimeout(400)
+    const single = await column('2026-10')
+    expect('one column a month while the accounts load', single.parts, 1)
+    await page.locator('.wealth-plot .class-segment[data-account]').first().waitFor({ state: 'attached' })
+    await page.unroute('**/api/assets/*/history')
+    await page.waitForTimeout(300)
+    const stacked = await column('2026-10')
+    expect('three accounts that month', stacked.parts, 3)
+    expect('the column keeps its height', Math.abs(stacked.height - single.height), gap => gap < 1.5)
+    await fits()
+    await shot('split')
+    const at = async (account, share = .7) => {
+      const boxes = await page.locator(`.wealth-plot .class-segment[data-account="${account}"]`).evaluateAll(nodes => nodes.map((node) => {
+        const box = node.getBoundingClientRect()
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      }))
+      return boxes[Math.floor(boxes.length * share)]
+    }
+    const target = await at('KF')
+    if (phone) {
+      await page.touchscreen.tap(target.x, target.y)
+      await page.waitForTimeout(200)
+      expect('first tap stays', new URL(page.url()).pathname, '/')
+      expect('the tooltip says how', await page.locator('.wealth-plot .tooltip-hint').innerText(), 'Tap again to open KF')
+    } else {
+      await page.mouse.move(target.x, target.y)
+      await page.waitForTimeout(150)
+      expect('the tooltip says how', await page.locator('.wealth-plot .tooltip-hint').innerText(), 'Click to open KF')
+    }
+    // The month's accounts, largest first.
+    const rows = await page.locator('.wealth-plot .tooltip dl').first().evaluate(list => [...list.querySelectorAll('dt')].map((term, index) => [term.innerText.trim(), Number(list.querySelectorAll('dd')[index].innerText.replace(/[^0-9]/g, ''))]))
+    expect('accounts in the tooltip', rows.map(([name]) => name).join(), 'ISK,KF,USD portfolio')
+    expect('largest first', rows.map(([, value]) => value), list => list.every((value, index) => !index || value <= list[index - 1]))
+    await shot('split-tip', false)
+    if (phone) await page.touchscreen.tap(target.x, target.y)
+    else await page.mouse.click(target.x, target.y)
+    await opened('demo-broker-kf')
+    await returned('brokerage')
+    expect('Back returns to the split', await drawn(), list => list.includes('KF'))
+    // Accounts that held nothing in the months on screen are left out; the whole history brings back the closed ones.
+    await page.locator('.ranges button', { hasText: /^All$/ }).click()
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('range') === 'all')
+    expect('closed accounts in the whole history', await page.locator('.account-key-item').count(), 5)
+    await fits()
+    await shot('split-all')
+    await page.locator('.account-key-item', { hasText: 'ISK' }).click()
+    await opened('demo-broker-isk')
+    await returned('brokerage')
+    await page.locator('.back-all').click()
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
+    expect('all classes again', (await shownClasses()).length, count => count > 3)
+    expect('no account segments', (await drawn()).length, 0)
+    // Companies: the two companies.
+    await go('/?class=companies')
+    expect('companies split', await drawn(), list => list.join() === 'Exempel Holding AB,Demo Konsult AB')
+    await fits()
+    await shot('split-companies')
+    if (!phone) {
+      // Up and down walk the accounts of the month; Enter opens the one aimed at. Escape still goes back.
+      await page.locator('.wealth-plot').focus()
+      await page.keyboard.press('ArrowLeft')
+      await page.keyboard.press('ArrowUp')
+      expect('arrow keys aim at an account', await page.locator('.wealth-plot .tooltip-hint').innerText(), 'Click to open Exempel Holding AB')
+      await page.keyboard.press('Enter')
+      await opened('exempel-holding-ab')
+      await returned('companies')
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
+    }
+    return key.map(([name]) => name)
+  })
+
   for (const [name, path, check] of [
     ['account-isk', '/accounts/demo-broker-isk', async () => {
       expect('split by holding', await page.locator('.holding-chart-head .series-key span').count(), count => count >= 6)
@@ -166,9 +270,24 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     ['account-isk-all', '/accounts/demo-broker-isk', async () => {
       await page.locator('.ranges button', { hasText: /^All$/ }).click()
       await page.waitForTimeout(200)
-      expect('months without holdings are named', await page.locator('.holding-chart-head .series-key').innerText(), text => text.includes('No breakdown'))
+      expect('months without holdings are named', await page.locator('.holding-chart-head .series-key').innerText(), text => text.includes('Not broken down'))
+      // The ISK's cash balance is on record: the rest of its value is cash, and nothing is left to explain.
+      const rows = await page.locator('.broker-holdings tbody tr.is-rest th').evaluateAll(nodes => nodes.map(node => node.innerText.trim()))
+      expect('cash from a balance on record', rows.join(), 'Cash')
+      expect('no note', await page.locator('.holdings-note').count(), 0)
+      expect('prices of the day', await page.locator('.broker-holdings .statement-head .label').innerText(), text => /^At prices from Nov 2026/i.test(text))
     }],
     ['account-kf', '/accounts/demo-broker-kf', async () => {
+      // Holdings rebuilt from trades, no cash balance: the rest of the value is never called cash, and the prices are dated.
+      const rows = await page.locator('.broker-holdings tbody th').evaluateAll(nodes => nodes.map(node => node.innerText.trim()))
+      expect('the rest is not cash', rows.at(-1), 'Not broken down')
+      expect('no cash row', rows.some(row => row === 'Cash'), false)
+      expect('explained in a line', await page.locator('.holdings-note').innerText(), text => text.startsWith('Not broken down is') && text.includes('No cash balance is on record'))
+      expect('the prices are dated', await page.locator('.broker-holdings .statement-head .label').innerText(), text => /^At last trade prices, Aug.Oct 2026/i.test(text))
+      expect('the chart names it too', await page.locator('.holding-chart-head .series-key').innerText(), text => text.includes('Not broken down') && !text.includes('Cash'))
+      if (!phone) expect('a stale price carries its day', await page.locator('.position-priced').allInnerTexts(), list => list.join() === '14 Aug,9 Oct')
+    }],
+    ['account-total-only', '/accounts/social-trading-usd-portfolio', async () => {
       expect('empty state', await page.locator('.holdings-empty-title').innerText(), 'No holdings recorded')
       expect('one series', await page.locator('.holding-chart-head').count(), 0)
     }],

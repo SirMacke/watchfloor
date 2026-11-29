@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AssetClass, OverviewResponse } from '#shared/types/dashboard'
+import type { AssetClass, ClassHistory, OverviewResponse } from '#shared/types/dashboard'
 import type { EntryContext } from '#shared/types/write'
 
 useHead({ title: 'Overview' })
@@ -74,7 +74,27 @@ onMounted(() => { coarse.value = matchMedia('(pointer: coarse)').matches })
 onMounted(() => window.addEventListener('keydown', onEscape))
 onBeforeUnmount(() => window.removeEventListener('keydown', onEscape))
 
+/**
+ * The class shown alone is stacked by the accounts in it. Their history is asked for when a class is picked
+ * (and with the page, for a link to one); until it is here, or if it cannot be had, the class is one column a month.
+ */
+const requestFetch = useRequestFetch()
+const { data: classHistory } = await useAsyncData('overview-class-history',
+  () => only.value ? requestFetch<ClassHistory>(`/api/assets/${CLASS_SLUG[only.value]}/history`) : Promise.resolve(null), { watch: [only] })
+const split = computed(() => only.value && classHistory.value?.asset === only.value ? classHistory.value : null)
+
 const history = computed(() => overview.value.history.slice(-span(range.value)))
+/**
+ * The key under the split chart: the accounts that held something in the months on screen, in the order they are
+ * stacked, with what they hold in the latest of those months. Each leads to its page.
+ */
+const accountKey = computed(() => {
+  if (!split.value) return []
+  const shown = new Set(history.value.map(monthKey))
+  const months = split.value.history.filter(month => shown.has(monthKey(month)))
+  return split.value.series.map((series, index) => ({ ...series, value: Number(months.at(-1)?.values[index] ?? 0), index }))
+    .filter(series => months.some(month => Number(month.values[series.index]) !== 0))
+})
 const horizon = computed(() => showForecast.value ? horizonFor(history.value.length) : 0)
 const forecast = computed(() => overview.value.forecast.slice(0, horizon.value))
 const upside = computed(() => overview.value.upside.slice(0, horizon.value).map(Number))
@@ -211,10 +231,22 @@ const netText = computed(() => fmt(overview.value.kpis.net))
           <SegmentBar v-model="range" class="ranges" :options="ranges" label="History range" />
         </div>
         <StackedColumns :history="history" :forecast="forecast" :upside="upside" :downside="downside"
-          :classes="overview.classes" :milestones="overview.milestones" :tag="tag" :only="only" @pick="pick"
-          :label="focus
-            ? `${focus.name} over time in SEK. Left and right arrows explore the months. Enter or Escape goes back to all classes.`
-            : 'Net worth over time in SEK, stacked by asset class. Left and right arrows explore the months, up and down the asset classes of a month; Enter shows that class alone. Escape dismisses the detail.'" />
+          :classes="overview.classes" :milestones="overview.milestones" :tag="tag" :only="only" :accounts="split" @pick="pick" @open="router.push($event)"
+          :label="focus && split
+            ? `${focus.name} over time in SEK, stacked by account. Left and right arrows explore the months, up and down the accounts of a month; Enter opens that account. Escape goes back to all classes.`
+            : focus
+              ? `${focus.name} over time in SEK. Left and right arrows explore the months. Enter or Escape goes back to all classes.`
+              : 'Net worth over time in SEK, stacked by asset class. Left and right arrows explore the months, up and down the asset classes of a month; Enter shows that class alone. Escape dismisses the detail.'" />
+        <ul v-if="focus" class="account-key" :aria-label="`Accounts in ${focus.name}, with their value in SEK`">
+          <li v-for="item in accountKey" :key="item.label">
+            <NuxtLink v-if="item.href" class="account-key-item" :to="item.href" :title="'Open ' + item.label">
+              <i class="swatch" aria-hidden="true" :style="{ '--swatch': item.color }" /><span>{{ item.label }}</span><span class="mono">{{ item.value ? fmt(item.value) : '–' }}</span>
+            </NuxtLink>
+            <span v-else class="account-key-item" title="The part of the class's value that no account on record explains">
+              <i class="swatch" aria-hidden="true" :style="{ '--swatch': item.color }" /><span>{{ item.label }}</span><span class="mono">{{ item.value ? fmt(item.value) : '–' }}</span>
+            </span>
+          </li>
+        </ul>
         <div class="allocation" aria-labelledby="allocation-title">
           <div class="allocation-head">
             <h2 id="allocation-title">Allocation</h2>

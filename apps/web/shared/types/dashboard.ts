@@ -170,14 +170,17 @@ export interface SeriesKey {
   label: string
   /** CSS colour or custom property reference. */
   color: string
+  /** The page behind the series, when it has one: an account (`/accounts/<slug>`), or the class page for "Other accounts". */
+  href?: string
 }
 
 export interface BrokerDetail extends DetailBase {
   kind: 'broker'
   yearChange: number
   /**
-   * The history split by holding, bottom of the stack first: the largest holdings, "Other" for the rest, "Cash",
-   * and "No breakdown" for months without recorded holdings. One series ("Value") when none were ever recorded.
+   * The history split by holding, bottom of the stack first: the largest holdings, "Other" for the rest, "Cash"
+   * where a cash balance is on record, and "Not broken down" for what the holdings on record do not explain
+   * (all of a month without recorded holdings). One series ("Value") when none were ever recorded.
    */
   series: SeriesKey[]
   /** `values` matches `series` and adds up to `value`. */
@@ -190,10 +193,23 @@ export interface BrokerDetail extends DetailBase {
     units: Amount | null
     price: Amount | null
     currency?: string
+    /** The day of the price used (`YYYY-MM-DD`). */
+    priced?: string
     value: Amount
     share: number
     change: number | null
+    /**
+     * Set on the last row when it is not a holding. `cash`: money in the account, from a cash balance on record.
+     * `unexplained`: the account's value minus the holdings at their prices and any known cash. It is not cash:
+     * it holds the price changes since those prices, and trades or cash that are not on record.
+     */
+    rest?: 'cash' | 'unexplained'
   }[]
+  /**
+   * The prices behind the holdings: the earliest and latest day among them, and whether all of them are the
+   * price of the holding's last trade in an imported file (no market price since). None without priced holdings.
+   */
+  pricing?: { from: string; to: string; lastTrade: boolean }
   /** Schablon tax estimate; null when the account type has no such rule (a plain brokerage account). */
   tax: {
     /** "ISK tax" or "KF tax". */
@@ -213,7 +229,7 @@ export interface BrokerDetail extends DetailBase {
 export interface CryptoDetail extends DetailBase {
   kind: 'crypto'
   unrealised: Amount
-  /** As on a broker page: the largest coins, "Other", "Cash" (money on an exchange) and "No breakdown". */
+  /** As on a broker page: the largest coins, "Other", "Cash" (money on an exchange) and "Not broken down". */
   series: SeriesKey[]
   history: SeriesMonth[]
   holdings: {
@@ -352,6 +368,24 @@ export interface ClassDetail extends DetailBase {
   currencies?: BankDetail['pockets']
   /** Crypto: what is held per coin. */
   coins?: { symbol: string; name: string; units: Amount; value: Amount; share: number; color: string }[]
+}
+
+/**
+ * A class's month-ends split by account, for the Overview's drill-down (`/api/assets/<class>/history`). The
+ * series are those of the class page (same order, colours and "Other accounts"); the months are those of the
+ * Overview's history, and each month's values add up to the class's value there.
+ */
+export interface ClassHistory {
+  asset: AssetClass
+  /** `/assets/<class>`. */
+  path: string
+  /**
+   * One series per account, largest first (bottom of the stack), each with the address of its page. A last one
+   * without an address, "Not split by account", is there when some month's value is not explained by the
+   * accounts on record (a close published without them, or cash on its way between accounts).
+   */
+  series: SeriesKey[]
+  history: SeriesMonth[]
 }
 
 export type AccountDetail = BrokerDetail | CryptoDetail | P2PDetail | PhysicalDetail | BankDetail | CompanyDetail | ClassDetail

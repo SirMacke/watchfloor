@@ -3,10 +3,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type {
   BankDetail, BrokerDetail, ClassDetail, CompanyDetail, CryptoDetail, P2PDetail, PhysicalDetail,
 } from '../shared/types/dashboard'
+import { CLASS_SLUG } from '../app/utils/drilldown'
 import { simulate } from '../server/services/simulate'
 import { closeDatabase, initDatabase } from '../server/services/db'
 import {
-  getAccountDetail, getAccounts, getAssetClass, getCashflow, getData, getMeta, getOverview, getPlanning, getProjection,
+  getAccountDetail, getAccounts, getAssetClass, getAssetClassHistory, getCashflow, getData, getMeta, getOverview, getPlanning, getProjection,
 } from '../server/services'
 import { buildModel } from '../server/services/model'
 
@@ -198,6 +199,50 @@ describe('accounts', () => {
     expect(detail.accounts.filter(account => account.name.endsWith('Savings')).map(account => account.name).sort()).toEqual(['Demo Bank · Savings', 'Old Bank · Savings'])
   })
 
+  it('the history of a class by account is what the Overview splits a class into', async () => {
+    const [overview, accounts] = await Promise.all([getOverview(), getAccounts()])
+    const key = (month: { year: number; month: number }) => `${month.year}-${String(month.month).padStart(2, '0')}`
+    for (const asset of KEYS) {
+      const id = CLASS_SLUG[asset]
+      const [history, page] = [(await getAssetClassHistory(id))!, (await getAssetClass(id))!]
+      expect(history.asset).toBe(asset)
+      expect(history.path).toBe('/assets/' + id)
+      // The accounts are those of the class page: same order, names and colours.
+      const named = history.series.filter(series => series.label !== 'Not split by account')
+      expect(named.map(({ label, color }) => ({ label, color }))).toEqual(page.series.map(({ label, color }) => ({ label, color })))
+      expect(new Set(history.series.map(series => series.color)).size).toBe(history.series.length)
+      // Each one leads to its account's page; only what no account explains leads nowhere.
+      const hrefs = accounts.groups.find(group => group.id === id)!.accounts.map(row => row.href)
+      for (const series of history.series) {
+        if (series.label === 'Not split by account') expect(series.href).toBeUndefined()
+        else if (series.label.startsWith('Other accounts')) expect(series.href).toBe('/assets/' + id)
+        else expect(hrefs).toContain(series.href)
+      }
+      // One row per month of the Overview's history, and each adds up to the class's column there.
+      expect(history.history.map(key)).toEqual(overview.history.map(key))
+      history.history.forEach((month, index) => {
+        expect(month.values).toHaveLength(history.series.length)
+        for (const value of month.values) expect(Number(value)).toBeGreaterThanOrEqual(0)
+        expect(sum(month.values), `${id} ${key(month)}`).toBe(Number(overview.history[index]!.assets[asset]))
+        expect(month.state).toBe(overview.history[index]!.state)
+      })
+    }
+    // Brokerage: the three accounts open now, largest first, then the two that were closed along the way.
+    const brokerage = (await getAssetClassHistory('brokerage'))!
+    expect(brokerage.series.map(series => series.label)).toEqual(['ISK', 'KF', 'USD portfolio', 'Fund account', 'Share depot'])
+    expect(brokerage.series.map(series => series.href)).toEqual(['/accounts/demo-broker-isk', '/accounts/demo-broker-kf',
+      '/accounts/social-trading-usd-portfolio', '/accounts/old-bank-fund-account', '/accounts/demo-broker-share-depot'])
+    // Companies: the two companies, each from the month it was started.
+    const companies = (await getAssetClassHistory('companies'))!
+    expect(companies.series.map(series => series.label)).toEqual(['Exempel Holding AB', 'Demo Konsult AB'])
+    const konsult = companies.history.findIndex(month => Number(month.values[1]) > 0)
+    expect(key(companies.history[konsult]!)).toBe('2024-09')
+  })
+
+  it('the history by account exists for asset classes only', async () => {
+    for (const id of ['liabilities', 'bank', 'broker', 'demo-broker-isk', 'nope', '__proto__', 'constructor']) expect(await getAssetClassHistory(id), id).toBeNull()
+  })
+
   it('unknown account ids return null, including prototype keys', async () => {
     expect(await getAccountDetail('nope')).toBeNull()
     expect(await getAccountDetail('constructor')).toBeNull()
@@ -226,7 +271,7 @@ describe('account details', () => {
     const labels = detail.series.map(series => series.label)
     // The five largest holdings now, the long tail as one, cash, and the months before positions were recorded.
     expect(labels).toEqual(['Global Index Fund A', 'Nordic Index Fund', 'Demo Industri AB', 'Nordtech AB', 'Emerging Markets Fund',
-      'Other (4)', 'Cash', 'No breakdown'])
+      'Other (4)', 'Cash', 'Not broken down'])
     expect(new Set(detail.series.map(series => series.color)).size).toBe(detail.series.length)
     const month = (key: string) => detail.history.find(m => `${m.year}-${String(m.month).padStart(2, '0')}` === key)!
     for (const row of detail.history) {
@@ -235,7 +280,7 @@ describe('account details', () => {
       expect(sum(row.values)).toBe(Number(row.value))
       for (const value of row.values) expect(Number(value)).toBeGreaterThanOrEqual(0)
     }
-    const undivided = labels.indexOf('No breakdown'), cash = labels.indexOf('Cash'), other = labels.indexOf('Other (4)')
+    const undivided = labels.indexOf('Not broken down'), cash = labels.indexOf('Cash'), other = labels.indexOf('Other (4)')
     // Before June 2023 only the total is known.
     expect(month('2023-05').values[undivided]).toBe(month('2023-05').value)
     expect(sum(month('2023-05').values.slice(0, undivided))).toBe(0)
@@ -260,12 +305,51 @@ describe('account details', () => {
   })
 
   it('broker: an account without recorded holdings keeps one series, its total', async () => {
-    for (const id of ['acc_kf', 'acc_social', 'acc_old_funds']) {
+    for (const id of ['acc_depot', 'acc_social', 'acc_old_funds']) {
       const detail = await getAccountDetail(id) as BrokerDetail
       expect(detail.series, id).toEqual([{ label: 'Value', color: 'var(--broker)' }])
       expect(detail.holdings, id).toEqual([])
       for (const row of detail.history) expect(row.values, id).toEqual([row.value])
     }
+  })
+
+  it('broker: cash is listed only where a cash balance is on record', async () => {
+    // The ISK's source reports its cash next to its positions: the rest of the value is cash, and all of it.
+    const isk = await getAccountDetail('acc_isk') as BrokerDetail
+    const rests = isk.holdings.filter(h => h.rest)
+    expect(rests.map(h => [h.name, h.rest])).toEqual([['Cash', 'cash']])
+    expect(Number(rests[0]!.value)).toBeGreaterThan(0)
+    expect(rests[0]!.units).toBeNull()
+    expect(sum(isk.holdings.map(h => h.value))).toBe(Number(isk.value))
+    // From June 2023 every month has positions and a cash balance: nothing is left unexplained.
+    const unexplained = isk.series.findIndex(series => series.label === 'Not broken down')
+    for (const row of isk.history.filter(m => m.year > 2023 || (m.year === 2023 && m.month >= 6))) expect(row.values[unexplained]).toBe('0')
+    // Market prices of the day: not the price of a trade.
+    expect(isk.pricing).toEqual({ from: '2026-11-26', to: '2026-11-26', lastTrade: false })
+    for (const row of isk.holdings.filter(h => !h.rest)) expect(row.priced).toBe('2026-11-26')
+  })
+
+  it('broker: without a cash balance the rest of the value is not called cash', async () => {
+    // The KF's positions were rebuilt from the trades of a file. The only prices are those of the trades, and
+    // nothing says how much cash there is: the value beyond the funds at those prices is "Not broken down".
+    const kf = await getAccountDetail('acc_kf') as BrokerDetail
+    expect(kf.holdings.map(h => [h.name, h.rest, h.priced])).toEqual([
+      ['Demo World Equity Fund', undefined, '2026-08-14'], ['Demo Nordic Bond Fund', undefined, '2026-10-09'], ['Not broken down', 'unexplained', undefined],
+    ])
+    expect(kf.holdings.some(h => h.name === 'Cash')).toBe(false)
+    expect(kf.series.map(series => series.label)).toEqual(['Demo World Equity Fund', 'Demo Nordic Bond Fund', 'Not broken down'])
+    // The prices are the last trades', and the oldest of them is months old: the page says so.
+    expect(kf.pricing).toEqual({ from: '2026-08-14', to: '2026-10-09', lastTrade: true })
+    const rest = kf.holdings.at(-1)!
+    expect(Number(rest.value)).toBeGreaterThan(0)
+    expect(rest.color).toBe(kf.series.at(-1)!.color)
+    expect(sum(kf.holdings.map(h => h.value))).toBe(Number(kf.value))
+    for (const row of kf.history) {
+      expect(sum(row.values)).toBe(Number(row.value))
+      // Before the file's first month-end only the total is known: the whole column is not broken down.
+      if (row.year < 2026 || row.month < 6) expect(row.values.at(-1)).toBe(row.value)
+    }
+    near(kf.history.at(-1)!.values.at(-1)!, Number(rest.value))
   })
 
   it('broker: the tax estimate exists only where a schablon rule applies, under the right name', async () => {

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { FxRate, Movement } from '@watchfloor/domain'
 import { closeDatabase, initDatabase, useDatabase } from '../server/services/db'
 import { getOverview } from '../server/services'
-import { accountDetail } from '../server/services/details'
+import { accountDetail, classHistoryPage } from '../server/services/details'
 import { buildModel, type Model } from '../server/services/model'
 import * as pages from '../server/services/dashboard'
 
@@ -81,6 +81,16 @@ describe('account pages at a real instance scale', () => {
       if (elapsed > BUDGET_MS) slow.push(`${id}: ${Math.round(elapsed)} ms`)
     }
     expect(slow).toEqual([])
+  })
+
+  it('answers the split of a class by account within the budget', () => {
+    // The Overview asks for it when a class is picked: one request per pick, on top of the page itself.
+    for (const id of CLASSES.filter(id => id !== 'liabilities')) {
+      const started = performance.now()
+      const history = classHistoryPage(model, id)
+      expect(performance.now() - started, id).toBeLessThan(BUDGET_MS)
+      expect(history!.history, id).toHaveLength(model.months.length)
+    }
   })
 
   it('answers the overview within the budget', async () => {
