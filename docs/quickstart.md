@@ -57,13 +57,15 @@ WATCHFLOOR_BASE_CURRENCY=EUR WATCHFLOOR_TIMEZONE=Europe/Berlin pnpm local
 
 ## 4. Add your first accounts
 
-An empty instance shows a ghost chart with two actions: **Add account** and **Import**.
+An empty instance shows a three-step guide on Overview: add an account, enter a value or import a file,
+close the month. The step to do next carries the button.
 
-1. **Add account.** Name it (e.g. "Savings"), pick or create the **holder** (you, as a person; or a company
-   you own), the institution, the asset class (cash, brokerage, company, P2P, physical, crypto), the
-   currencies and the date it opened. The holder you create first is used as the default from then on.
+1. **Add account.** Name it (e.g. "Savings"), pick its category (cash, brokerage, company, P2P, physical,
+   crypto, loan), pick or create the **owner** (you, as a person; or a company you own), the bank or
+   provider, the currencies and the date it opened. The owner you create first is used as the default from
+   then on.
 2. **Give it a value.** Either:
-   - **Add value** (the `+` menu → Value): the balance on a date. One value per month is enough; history
+   - **Enter value** (the `+` menu → Value): the balance on a date. One value per month is enough; history
      starts wherever your evidence starts, and months without a value show as unknown, never as zero.
    - **Import** a file from the provider (next step).
 3. Repeat for each bank, broker, wallet, loan platform, company and asset. Liabilities (loans, credit cards)
@@ -76,8 +78,9 @@ Open **Import** (`+` → Import) and drop one or more files:
 - A **supported export** (Avanza, Montrose, SaveLend, Kameo, FundingPartner, Wise, PayPal, Revolut, eToro) is
   recognised by its header. Map each source account in the file onto a Watchfloor account (or skip it),
   preview, approve. The mapping is remembered for the next import of the same source.
-- **Any other bank CSV** goes through the generic mapper: pick the date, amount (or in/out) and optional
-  balance columns, the encoding, date and number format.
+- **Any other bank CSV** goes through the generic mapper: choose the account, then the date, amount (or
+  in/out) and optional balance columns, and the date and number format. The text encoding is detected.
+  A file that is not a statement is refused at the first step.
 - An **SIE4 file** (Swedish bookkeeping export) values a company you own at book equity, month by month.
 
 Every import is previewed before anything is stored, and re-importing the same file inserts nothing. Which
@@ -93,7 +96,8 @@ curl -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:30
   http://localhost:3000/api/jobs/fx-backfill
 ```
 
-When a month's values are in, **Close** it (`+` → Close). A close freezes that month's net worth with its
+When a month's values are in, close it: **Data → Month close → Close month**. Data shows the month waiting
+to be closed and which accounts still lack a value for it. A close freezes that month's net worth with its
 inputs; a later correction creates a new revision instead of editing the old one.
 
 ## Next

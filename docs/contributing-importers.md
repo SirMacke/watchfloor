@@ -138,8 +138,8 @@ Watchfloor account and remembers the mapping. A file with several accounts uses 
 | `packages/importers/README.md` | A section for the format: layout, type table, known gaps |
 | `docs/importers/<name>.md`, `docs/importers/README.md` | The user guide (where to export, options, quirks) and the table row |
 
-The wizard's list of recognised formats is UI copy in `apps/web/app/pages/entry/import.vue`; mention the new
-format in your pull request so it gets added there.
+The wizard's list of recognised formats and the archive labels are built from `NAMED_FORMATS` and
+`NAMED_FORMAT_INFO`, so a registered format shows up there without a UI change.
 
 ## Test it
 
