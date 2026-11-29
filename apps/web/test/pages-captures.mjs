@@ -17,18 +17,20 @@ const only = process.env.ONLY?.split(',')
 await mkdir(out, { recursive: true })
 
 const PAGES = process.env.UNCLOSED
-  ? [['unclosed-cashflow', '/cashflow'], ['unclosed-planning', '/planning'], ['unclosed-data', '/data'], ['unclosed-close', '/entry/close']]
+  ? [['unclosed-cashflow', '/cashflow'], ['unclosed-planning', '/planning'], ['unclosed-data', '/data'], ['unclosed-close', '/entry/close'],
+    ['unclosed-overview', '/']]
   : [
     ['accounts', '/accounts'],
-    ['class-cash', '/accounts/bank'], ['class-broker', '/accounts/brokerage'], ['class-companies', '/accounts/companies'],
+    ['class-cash', '/accounts/cash'], ['class-brokerage', '/accounts/brokerage'], ['class-companies', '/accounts/companies'],
     ['class-p2p', '/accounts/p2p'], ['class-physical', '/accounts/physical'], ['class-crypto', '/accounts/crypto'],
-    ['account-spending', '/accounts/acc_spending'], ['account-fx', '/accounts/acc_fx'], ['account-isk', '/accounts/acc_isk'],
-    ['account-usd', '/accounts/acc_social'], ['account-wallet', '/accounts/acc_cold'], ['account-p2p', '/accounts/acc_p2p'],
-    ['account-rigs', '/accounts/acc_rigs'], ['account-company', '/accounts/acc_konsult'], ['account-loan', '/accounts/acc_loan'],
-    ['account-closed', '/accounts/acc_old_savings'],
+    ['class-liabilities', '/accounts/liabilities'],
+    ['account-spending', '/accounts/acc_spending'], ['account-fx', '/accounts/acc_fx_buffer'], ['account-isk', '/accounts/acc_isk'],
+    ['account-usd', '/accounts/acc_social'], ['account-exchange', '/accounts/acc_exchange'], ['account-wallet', '/accounts/acc_btc_wallet'],
+    ['account-p2p', '/accounts/acc_p2p'], ['account-rigs', '/accounts/acc_rigs'], ['account-company', '/accounts/acc_konsult'],
+    ['account-loan', '/accounts/acc_student_loan'], ['account-closed', '/accounts/acc_old_savings'],
     ['cashflow', '/cashflow'], ['planning', '/planning'], ['data', '/data'],
     ['entry-accounts', '/entry/accounts'], ['entry-value', '/entry/value'], ['entry-import', '/entry/import'], ['entry-close', '/entry/close'],
-    ['entry-tags', '/entry/tags'],
+    ['entry-tags', '/entry/tags'], ['help-import', '/help/import'], ['help-avanza', '/help/import/avanza'],
   ]
 
 const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))
