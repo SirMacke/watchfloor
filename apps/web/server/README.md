@@ -11,16 +11,27 @@ between UI and server.
 | `/api/meta` | `MetaResponse` | top bar (demo badge, timezone) |
 | `/api/overview` | `OverviewResponse` | `/` |
 | `/api/accounts` | `AccountsResponse` | `/accounts` |
-| `/api/accounts/:id` | `AccountDetail` (union by `kind`): a class (`cash`, `brokerage`, `companies`, `p2p`, `physical`, `crypto`, `liabilities`) or one account (`acc_…`) | `/accounts/:id` |
+| `/api/accounts/:ref` | `AccountDetail` (union by `kind`): one account, named by its slug or its id | `/accounts/:slug` |
+| `/api/assets/:class` | `ClassDetail`: an asset class (`cash`, `brokerage`, `companies`, `p2p`, `physical`, `crypto`, `liabilities`) | `/assets/:class` |
 | `/api/cashflow` | `CashflowResponse` | `/cashflow` |
 | `/api/planning` | `PlanningResponse` (404 only while there are no accounts) | `/planning` |
 | `/api/planning/projection` | `Record<ProjectionCase, ProjectionPath>` (cases `base`, `part`, `low`, `high`) (`services/simulate.ts`); query overrides any `PlanningInputs` key, 400 on invalid input | `/planning` |
 | `/api/data` | `DataResponse` | `/data` |
 
-Detail ids: `bank`, `crypto`, `p2p` and `physical` are the class roll-ups;
-`broker` is the ISK (else the largest brokerage account) and `company` the
-company with the most revenue in its latest year; any account id (`acc_…`)
-gives that account alone in its class layout. The accounts list links to these.
+Addresses (decision D-0025): an account lives at `/accounts/<slug>`, where the
+slug is its name in lowercase ASCII (`Demo Bank · Savings` → `demo-bank-savings`,
+`-2` on a clash; `packages/db/src/slug.ts`). An asset class lives at
+`/assets/<class>`. `/api/accounts/:ref` also answers what older links carry: the
+account id, a slug the account had before a rename, the class ids that used to
+be served under `/accounts/`, and the short `bank`, `broker` (the ISK, else the
+largest brokerage account) and `company` (the company with the most revenue in
+its latest year). Every detail names the page's address in `path`; the page at
+`/accounts/[slug]` redirects there with a 301 when it was asked by another one.
+`/api/assets/:class` takes class ids only. The write routes under
+`/api/accounts/:id` take a slug or an id as well.
+
+The Overview keeps its drill-down in the query: `/?class=brokerage` shows that
+class alone in the History chart (`app/utils/drilldown.ts`).
 
 Contract rules:
 
@@ -32,7 +43,11 @@ Contract rules:
 - A missing value is `null` or an explicit state (`unknown`, `incomplete`),
   never zero.
 - `AccountDetail.kind` selects the page layout: `broker`, `crypto`, `p2p`,
-  `physical`, `bank`, `company`. Unknown ids return 404.
+  `physical`, `bank`, `company`, `class`. Unknown ids return 404.
+- Broker and crypto details split their history by holding (`series`, and
+  `values` per month that add up to the month's value): the largest holdings,
+  `Other (n)`, `Cash`, and `No breakdown` for months without recorded holdings.
+  The holdings table rows carry the colour of their series.
 
 ## Where the data comes from
 

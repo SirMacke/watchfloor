@@ -3,17 +3,20 @@
  * Each builds on the shared read model (`model.ts`), rebuilt when the data changes.
  */
 import type {
-  AccountDetail, AccountsResponse, CashflowResponse, DataResponse, MetaResponse, OverviewResponse, PlanningInputs, PlanningResponse,
+  AccountDetail, AccountsResponse, CashflowResponse, ClassDetail, DataResponse, MetaResponse, OverviewResponse, PlanningInputs, PlanningResponse,
 } from '../../shared/types/dashboard'
 import * as pages from './dashboard'
-import { accountDetail } from './details'
+import { accountDetail, classPage } from './details'
 import { useModel } from './model'
 import { simulate, type ProjectionCase, type ProjectionPath } from './simulate'
 
 export const getMeta = async (): Promise<MetaResponse> => pages.meta(await useModel())
 export const getOverview = async (): Promise<OverviewResponse> => pages.overview(await useModel())
 export const getAccounts = async (): Promise<AccountsResponse> => pages.accounts(await useModel())
-export const getAccountDetail = async (id: string): Promise<AccountDetail | null> => accountDetail(await useModel(), id)
+/** An account by slug, id or a slug it had before a rename; the old class addresses answer too (`detail.path` is the page's address now). */
+export const getAccountDetail = async (ref: string): Promise<AccountDetail | null> => accountDetail(await useModel(), ref)
+/** A class page by its id (`cash`, `brokerage`, …). */
+export const getAssetClass = async (id: string): Promise<ClassDetail | null> => classPage(await useModel(), id)
 export const getCashflow = async (): Promise<CashflowResponse> => pages.cashflow(await useModel())
 export const getPlanning = async (): Promise<PlanningResponse | null> => pages.planning(await useModel())
 export const getData = async (): Promise<DataResponse> => pages.data(await useModel())

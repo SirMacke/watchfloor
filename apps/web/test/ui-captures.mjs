@@ -58,8 +58,8 @@ const demoFlows = async ({ page, shot, go, step, overflow }) => {
   const drop = files => page.locator('.drop input[type=file]').setInputFiles(files)
 
   for (const [name, path] of [['data', '/data'], ['entry-import', '/entry/import'], ['entry-close', '/entry/close'], ['entry-value', '/entry/value'],
-    ['account-broker', '/accounts/broker'], ['account-kf', '/accounts/acc_kf'], ['account-usd', '/accounts/acc_social'],
-    ['account-crypto', '/accounts/crypto'], ['account-company', '/accounts/company']]) {
+    ['account-broker', '/accounts/demo-broker-isk'], ['account-kf', '/accounts/demo-broker-kf'], ['account-usd', '/accounts/social-trading-usd-portfolio'],
+    ['account-crypto', '/assets/crypto'], ['account-company', '/accounts/demo-konsult-ab']]) {
     await step(name, async () => { await go(path); await shot(name); return { overflow: await overflow() } })
   }
 

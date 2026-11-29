@@ -3,9 +3,10 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
 import type { Database } from '../client'
 import {
-  account, accountValuationMode, auditEvent, closeRevision, entity, institution, instrument, milestone, movement, movementTag, observation,
+  account, accountSlugAlias, accountValuationMode, auditEvent, closeRevision, entity, institution, instrument, milestone, movement, movementTag, observation,
   ownershipInterest, person, pocket, price, tag, type NewObservation,
 } from '../schema'
+import { slugify, uniqueSlug } from '../slug'
 import { monthEnd, monthStart } from './dates'
 
 type AccountRow = typeof account.$inferInsert
@@ -98,10 +99,21 @@ export async function ensureInstitution(db: Database, name: string) {
   return row!
 }
 
-export async function createAccount(db: Database, input: Omit<AccountRow, 'id'> & { mode: 'total' | 'components', currencies: string[] }) {
+/** Every slug in use: the accounts' current ones and the ones they had before a rename. */
+async function takenSlugs(db: Database, except?: string) {
+  const [current, retired] = await Promise.all([
+    db.select({ slug: account.slug, id: account.id }).from(account),
+    db.select({ slug: accountSlugAlias.slug, id: accountSlugAlias.accountId }).from(accountSlugAlias),
+  ])
+  return [...current, ...retired].filter(row => row.id !== except).map(row => row.slug)
+}
+
+/** The slug comes from the name (D-0025): `Demo Bank · Savings` → `demo-bank-savings`, with `-2`, `-3` on a clash. */
+export async function createAccount(db: Database, input: Omit<AccountRow, 'id' | 'slug'> & { mode: 'total' | 'components', currencies: string[] }) {
   const { mode, currencies, ...row } = input
   return db.transaction(async tx => {
-    const [created] = await tx.insert(account).values(row).returning()
+    const slug = uniqueSlug(slugify(row.name), await takenSlugs(tx))
+    const [created] = await tx.insert(account).values({ ...row, slug }).returning()
     await tx.insert(accountValuationMode).values({ accountId: created!.id, mode, effectiveFrom: created!.openedOn })
     if (currencies.length) await tx.insert(pocket).values([...new Set(currencies)].map(currency => ({ accountId: created!.id, currency })))
     return created!
@@ -109,6 +121,15 @@ export async function createAccount(db: Database, input: Omit<AccountRow, 'id'> 
 }
 
 export const getAccount = async (db: Database, id: string) => (await db.select().from(account).where(eq(account.id, id)).limit(1))[0]
+/** An account by what a link or API call names it with: its slug, its id, or a slug it had before a rename. */
+export async function findAccount(db: Database, ref: string) {
+  const [row] = await db.select().from(account).where(or(eq(account.slug, ref), eq(account.id, ref)))
+    .orderBy(sql`(${account.slug} = ${ref}) desc`).limit(1)
+  if (row) return row
+  const [alias] = await db.select({ account }).from(accountSlugAlias).innerJoin(account, eq(account.id, accountSlugAlias.accountId))
+    .where(eq(accountSlugAlias.slug, ref)).limit(1)
+  return alias?.account
+}
 export const getEntity = async (db: Database, id: string) => (await db.select().from(entity).where(eq(entity.id, id)).limit(1))[0]
 export const findCompanyByName = async (db: Database, name: string) =>
   (await db.select().from(entity).where(and(eq(entity.kind, 'company'), eq(entity.name, name))).orderBy(entity.id).limit(1))[0]
@@ -128,11 +149,24 @@ export async function accountModeAt(db: Database, accountId: string, date: strin
 /**
  * Updates account fields. A mode change is effective-dated: the mode in force on `modeFrom` ends there and
  * the new one starts (same-day changes replace the row), so earlier months keep their mode.
+ *
+ * A new name gives a new slug. The old slug is kept as an alias of this account, so links to it still arrive
+ * (D-0025); renaming back takes the old slug up again.
  */
-export async function updateAccount(db: Database, id: string, patch: Partial<Omit<AccountRow, 'id'>>,
+export async function updateAccount(db: Database, id: string, patch: Partial<Omit<AccountRow, 'id' | 'slug'>>,
   modeChange?: { mode: 'total' | 'components', from: string }) {
   return db.transaction(async tx => {
-    if (Object.keys(patch).length) await tx.update(account).set(patch).where(eq(account.id, id))
+    const reslug: { slug?: string } = {}
+    if (patch.name !== undefined) {
+      const [current] = await tx.select({ slug: account.slug }).from(account).where(eq(account.id, id))
+      const slug = uniqueSlug(slugify(patch.name), await takenSlugs(tx, id))
+      if (current && slug !== current.slug) {
+        await tx.delete(accountSlugAlias).where(eq(accountSlugAlias.slug, slug))
+        await tx.insert(accountSlugAlias).values({ slug: current.slug, accountId: id }).onConflictDoNothing()
+        reslug.slug = slug
+      }
+    }
+    if (Object.keys(patch).length) await tx.update(account).set({ ...patch, ...reslug }).where(eq(account.id, id))
     if (modeChange) {
       const modes = await tx.select().from(accountValuationMode).where(eq(accountValuationMode.accountId, id))
         .orderBy(accountValuationMode.effectiveFrom)

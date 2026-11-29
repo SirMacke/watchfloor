@@ -26,9 +26,9 @@ beforeAll(async () => {
   await db.insert(s.ownershipInterest).values({ id: 'own_firm', holderEntityId: 'e_me', entityId: 'e_firm', share: '0.6', effectiveFrom: '2026-01-01' })
   // The account's name differs from the company's: the explicit link decides, not name matching.
   await db.insert(s.account).values([
-    { id: 'a_firm', name: 'Shares in my company', type: 'company_equity', holderEntityId: 'e_me', institutionId: 'i_books',
+    { id: 'a_firm', name: 'Shares in my company', slug: 'shares-in-my-company', type: 'company_equity', holderEntityId: 'e_me', institutionId: 'i_books',
       reportingClass: 'company', liquidityTier: 'illiquid', freshnessDays: 62, openedOn: '2026-01-01', companyEntityId: 'e_firm' },
-    { id: 'a_kit', name: 'Kit', type: 'physical_register', holderEntityId: 'e_me', institutionId: 'i_reg',
+    { id: 'a_kit', name: 'Kit', slug: 'kit', type: 'physical_register', holderEntityId: 'e_me', institutionId: 'i_reg',
       reportingClass: 'physical', liquidityTier: 'months', freshnessDays: 30, openedOn: '2026-01-10' },
   ])
   const line = (month: string, bas: string, section: string, amount: number) => ({ companyEntityId: 'e_firm', periodMonth: `${month}-01`,
@@ -88,7 +88,7 @@ describe('company accounts', () => {
   it('are linked by an import that stores a company statement with the account equity', async () => {
     const db = client.db
     await db.insert(s.entity).values({ id: 'e_other', name: 'Other AB', kind: 'company' })
-    await db.insert(s.account).values({ id: 'a_new', name: 'New company account', type: 'company_equity', holderEntityId: 'e_me',
+    await db.insert(s.account).values({ id: 'a_new', name: 'New company account', slug: 'new-company-account', type: 'company_equity', holderEntityId: 'e_me',
       institutionId: 'i_books', reportingClass: 'company', liquidityTier: 'illiquid', freshnessDays: 62, openedOn: '2026-01-01' })
     const commit = (companyEntityId: string, accountId: string, checksum: string) => commitImport(db, { checksum, parser: 'sie4', parserVersion: '1',
       observations: [{ accountId, scope: 'account_total', effectiveDate: '2026-03-31', amount: '100', unit: 'SEK', sourceKind: 'import',
@@ -134,7 +134,7 @@ describe('company accounts', () => {
   })
 
   it('cannot link a non-company account', async () => {
-    await expect(client.db.insert(s.account).values({ id: 'a_bad', name: 'Bad link', type: 'current', holderEntityId: 'e_me',
+    await expect(client.db.insert(s.account).values({ id: 'a_bad', name: 'Bad link', slug: 'bad-link', type: 'current', holderEntityId: 'e_me',
       institutionId: 'i_books', reportingClass: 'cash', liquidityTier: 'immediate', freshnessDays: 45, openedOn: '2026-01-01',
       companyEntityId: 'e_firm' })).rejects.toThrow()
   })

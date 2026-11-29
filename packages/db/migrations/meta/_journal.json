@@ -29,6 +29,13 @@
       "when": 1795983476591,
       "tag": "0003_spending_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795985436220,
+      "tag": "0004_account_slug",
+      "breakpoints": true
     }
   ]
 }

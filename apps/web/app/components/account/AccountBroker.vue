@@ -1,27 +1,31 @@
 <script setup lang="ts">
 import type { BrokerDetail } from '#shared/types/dashboard'
 
-/** Broker account: value history, holdings, recent flows and, for ISK and KF only, the schablon tax estimate. */
+/**
+ * Broker account: value history, holdings, recent flows and, for ISK and KF only, the schablon tax estimate.
+ * The history is stacked by holding, in the colours of the holdings table, when the account's holdings are on
+ * record; an account known only by its total keeps one column per month.
+ */
 const props = defineProps<{ detail: BrokerDetail }>()
 
 // Months before the account held anything are not history.
 const held = computed(() => props.detail.history.slice(Math.max(0, props.detail.history.findIndex(month => Number(month.value) !== 0))))
 const { ranges, range, months: shown, note } = useHistoryRange(() => held.value)
-const months = computed(() => shown.value.map(month => ({
-  year: month.year, month: month.month, state: month.state, values: [Number(month.value)],
-  rows: [['Deposits', money(month.deposits)] as const],
-})))
-const guides = computed(() => niceScale(Math.max(1, ...months.value.map(month => month.values[0] ?? 0)), 4).marks)
+const { series, months, guides } = useStackedHistory(() => props.detail.series, () => shown.value, {
+  rows: month => [['Deposits', money(month.deposits)] as const],
+})
+/** True when the history is split by holding. */
+const split = computed(() => props.detail.series.length > 1)
 const tax = computed(() => props.detail.tax)
-const valueEntry = computed(() => ({ path: '/entry/value', query: { account: props.detail.accountId } }))
+const valueEntry = computed(() => ({ path: '/entry/value', query: { account: props.detail.slug } }))
 </script>
 
 <template>
   <main class="frame detail broker">
-    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :account-id="detail.accountId" />
+    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :slug="detail.slug" />
     <div class="broker-layout">
       <div class="broker-main">
-        <section class="tile chart-tile broker-history" aria-labelledby="broker-value-title">
+        <section class="tile chart-tile broker-history" :class="{ 'is-split': split }" aria-labelledby="broker-value-title">
           <div class="chart-tile-head">
             <div>
               <h2 id="broker-value-title" class="label">Value</h2>
@@ -32,14 +36,33 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
             </div>
             <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
           </div>
-          <div class="chart-subhead"><h3>History</h3><p class="mono broker-open-key"><template v-if="note">{{ note }} · </template><i class="swatch" aria-hidden="true" />Not closed</p></div>
-          <MonthlyColumns class="detail-plot" :months="months" :series="[{ label: 'Value', color: 'var(--broker)' }]" :guides="guides" outline-open
-            label="Monthly account value in SEK. Use arrow keys to explore and Escape to dismiss." />
+          <div v-if="split" class="chart-subhead holding-chart-head">
+            <h3>History by holding</h3>
+            <div class="series-key" aria-label="Holdings in the chart">
+              <span v-for="key in series" :key="key.label"><i class="swatch" aria-hidden="true" :style="{ '--swatch': key.color }" />{{ key.label }}</span>
+            </div>
+            <span v-if="note" class="mono class-note">{{ note }}</span>
+          </div>
+          <div v-else class="chart-subhead"><h3>History</h3><p class="mono broker-open-key"><template v-if="note">{{ note }} · </template><i class="swatch" aria-hidden="true" />Not closed</p></div>
+          <MonthlyColumns class="detail-plot" :months="months" :series="series" :guides="guides" :outline-open="!split"
+            :status="month => month.state === 'open' ? 'Not closed' : month.state === 'backfill' ? 'Backfilled' : 'Closed'"
+            :label="split
+              ? 'Month-end account value in SEK, stacked by holding. Arrow keys explore months. Escape closes details.'
+              : 'Monthly account value in SEK. Use arrow keys to explore and Escape to dismiss.'" />
         </section>
         <section class="broker-holdings" aria-labelledby="holdings-title">
           <div class="statement-head"><h2 id="holdings-title">Holdings</h2><p class="label">SEK</p></div>
           <p v-if="detail.holdings.length" class="phone-note">Units and price show on a wider screen.</p>
-          <p v-if="!detail.holdings.length" class="empty-line">No holdings recorded. <NuxtLink :to="valueEntry">Enter value</NuxtLink></p>
+          <div v-if="!detail.holdings.length" class="holdings-empty">
+            <i class="holdings-empty-mark" aria-hidden="true"><b /><b /><b /></i>
+            <div>
+              <p class="holdings-empty-title">No holdings recorded</p>
+              <p>This account is followed by its total value, so the history shows one column per month. Once its holdings are recorded, the chart and this list are split by holding.</p>
+              <p class="holdings-empty-actions">
+                <NuxtLink class="quiet-link" :to="valueEntry">Enter value</NuxtLink><NuxtLink class="quiet-link" to="/entry/import">Import file</NuxtLink>
+              </p>
+            </div>
+          </div>
           <div v-else class="statement-scroll" role="region" aria-labelledby="holdings-title" tabindex="0">
             <table class="statement-table">
               <thead>
@@ -47,7 +70,9 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
               </thead>
               <tbody>
                 <tr v-for="holding in detail.holdings" :key="holding.name">
-                  <th scope="row">{{ holding.name }}<small v-if="holding.kind" class="position-kind">{{ holding.kind }}</small></th>
+                  <th scope="row">
+                    <i v-if="holding.color" class="swatch holding-swatch" aria-hidden="true" :style="{ '--swatch': holding.color }" />{{ holding.name }}<small v-if="holding.kind" class="position-kind">{{ holding.kind }}</small>
+                  </th>
                   <td class="wide-only">{{ holding.units === null ? '—' : fmt(holding.units) }}</td>
                   <td class="wide-only">{{ holding.price === null ? '—' : decimal(holding.price) }}<small v-if="holding.currency" class="position-currency">{{ holding.currency }}</small></td>
                   <td class="position-value">{{ fmt(holding.value) }}</td>

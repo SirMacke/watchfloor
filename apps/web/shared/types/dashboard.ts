@@ -145,14 +145,22 @@ export interface DetailStatus {
 }
 
 interface DetailBase {
+  /** The account's id, or the class id on a class page. */
   id: string
+  /**
+   * Where the page lives: `/accounts/<slug>` or `/assets/<class>`. A request by an older address (an account id,
+   * a slug from before a rename, `/accounts/<class>`) gets the same detail, and the page redirects here.
+   */
+  path: string
   title: string
-  /** The account's class: its group on the Accounts list and its class page (`/accounts/<anchor>`). */
+  /** The account's class: its group on the Accounts list and its class page (`/assets/<anchor>`). */
   group: { label: string; anchor: string }
   status: DetailStatus
   value: Amount
-  /** Set on the page of one account: its id, for links to the entry screens (`/entry/value?account=…`). */
+  /** Set on the page of one account: its id, for the write API. */
   accountId?: string
+  /** Set on the page of one account: its slug, for links (`/accounts/<slug>`, `/entry/value?account=<slug>`). */
+  slug?: string
 }
 
 export interface SeriesMonth extends Period {
@@ -167,9 +175,17 @@ export interface SeriesKey {
 export interface BrokerDetail extends DetailBase {
   kind: 'broker'
   yearChange: number
-  history: (Period & { value: Amount; deposits: Amount })[]
+  /**
+   * The history split by holding, bottom of the stack first: the largest holdings, "Other" for the rest, "Cash",
+   * and "No breakdown" for months without recorded holdings. One series ("Value") when none were ever recorded.
+   */
+  series: SeriesKey[]
+  /** `values` matches `series` and adds up to `value`. */
+  history: (Period & { value: Amount; deposits: Amount; values: Amount[] })[]
   holdings: {
     name: string
+    /** The colour of the holding's series in the history; none when the history is not split. */
+    color?: string
     kind?: string
     units: Amount | null
     price: Amount | null
@@ -197,11 +213,14 @@ export interface BrokerDetail extends DetailBase {
 export interface CryptoDetail extends DetailBase {
   kind: 'crypto'
   unrealised: Amount
+  /** As on a broker page: the largest coins, "Other", "Cash" (money on an exchange) and "No breakdown". */
   series: SeriesKey[]
   history: SeriesMonth[]
   holdings: {
     symbol: string
     name: string
+    /** The colour of the coin's series in the history. */
+    color: string
     units: Amount
     price: Amount
     value: Amount
@@ -303,6 +322,7 @@ export interface ClassAccount {
   /** Name without the institution, unless two accounts of the class share it. */
   name: string
   institution: string
+  /** `/accounts/<slug>`. */
   href: string
   value: Amount
   /** Share of the class total; 0 when the class holds nothing. */
@@ -408,8 +428,9 @@ export interface DataResponse {
   /** Calendar months with tracked history, oldest first. The last one is the open month. */
   months: { year: number; month: number }[]
   accounts: {
-    /** Account id, for links to the entry screens. */
     id: string
+    /** For links to the account and the entry screens (`/entry/value?account=<slug>`). */
+    slug: string
     name: string
     short: string
     source: string

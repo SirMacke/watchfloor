@@ -8,8 +8,9 @@ const context = computed(() => data.value!)
 const route = useRoute()
 
 const open = computed(() => context.value.accounts.filter(a => !a.closedOn))
+// `?account=` names the account by its slug; an id from an older link works too.
 const asked = String(route.query.account ?? '')
-const accountId = ref(open.value.some(a => a.id === asked) ? asked : open.value[0]?.id ?? '')
+const accountId = ref(open.value.find(a => a.slug === asked || a.id === asked)?.id ?? open.value[0]?.id ?? '')
 const month = ref(String(route.query.month ?? previousMonth(context.value.currentMonth)))
 const account = computed(() => context.value.accounts.find(a => a.id === accountId.value))
 const date = ref('')

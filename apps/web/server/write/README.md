@@ -10,7 +10,7 @@ runs them through the real gate decision (`authorize`) on in-memory PGlite.
 | `GET /api/entry/context`, `GET /api/entry/movements?month=` | Choices for the forms, including the named import formats of the importer registry (`importFormats`); movements for tagging |
 | `POST /api/entities` | Person or company entity |
 | `PUT /api/entities/:id/ownership` | A holder's share of a company: `{ holderId, percent }`, 0 < percent ≤ 100 |
-| `POST /api/accounts`, `PATCH /api/accounts/:id` | Create/edit; a mode change is effective-dated (`modeFrom`); `companyId` links a company account to its company (or `null`) |
+| `POST /api/accounts`, `PATCH /api/accounts/:id` | Create/edit; a mode change is effective-dated (`modeFrom`); `companyId` links a company account to its company (or `null`). Both answer `{ id, slug }`: the slug comes from the name, and a rename moves it while the old slug keeps working (D-0025). `:id` in every account route is the id or the slug |
 | `POST /api/accounts/:id/close`, `/reopen`, `/pockets` | Lifecycle; currency pockets |
 | `POST /api/accounts/:id/values` | Manual value for a month: balance (mode total) or pockets + holdings (mode components) |
 | `POST /api/imports/inspect`, `/preview`, `POST /api/imports` | CSV header sniff (returns the detected `encoding`; a file with no header columns or binary content is refused with 422 `unreadable`); parse + compare; commit with the preview token. Without `csv.encoding` the file is read as UTF-8, else Windows-1252 |

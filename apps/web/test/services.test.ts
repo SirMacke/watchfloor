@@ -6,7 +6,7 @@ import type {
 import { simulate } from '../server/services/simulate'
 import { closeDatabase, initDatabase } from '../server/services/db'
 import {
-  getAccountDetail, getAccounts, getCashflow, getData, getMeta, getOverview, getPlanning, getProjection,
+  getAccountDetail, getAccounts, getAssetClass, getCashflow, getData, getMeta, getOverview, getPlanning, getProjection,
 } from '../server/services'
 import { buildModel } from '../server/services/model'
 
@@ -121,12 +121,15 @@ describe('accounts', () => {
     const rows = accounts.groups.flatMap(group => group.accounts.map(row => ({ row, loan: group.asset === 'loan' })))
     expect(rows).toHaveLength(23)
     for (const { row, loan } of rows) {
-      expect(row.href).toMatch(/^\/accounts\/acc_[a-z0-9_]+$/)
+      // The address is the account's slug: lowercase words and digits joined by hyphens.
+      expect(row.href).toMatch(/^\/accounts\/[a-z0-9]+(-[a-z0-9]+)*$/)
       const id = row.href!.split('/')[2]!
       const detail = (await getAccountDetail(id))!
-      expect(detail.id, id).toBe(id)
+      expect(detail.slug, id).toBe(id)
+      expect(detail.path, id).toBe(row.href)
       expect(detail.kind, id).not.toBe('class')
-      expect(detail.accountId, id).toBe(id)
+      expect(detail.accountId, id).toMatch(/^acc_[a-z0-9_]+$/)
+      expect(detail.id, id).toBe(detail.accountId)
       // A loan page shows what is owed as a positive figure; an account without a value this month reads 0.
       expect(Number(detail.value), id).toBe((loan ? -1 : 1) * Number(row.history.at(-1) ?? 0))
     }
@@ -136,13 +139,17 @@ describe('accounts', () => {
     const [overview, accounts] = await Promise.all([getOverview(), getAccounts()])
     const latest = overview.history.at(-1)!
     for (const group of accounts.groups) {
-      const detail = await getAccountDetail(group.id) as ClassDetail
+      const detail = (await getAssetClass(group.id))!
       expect(detail.kind, group.id).toBe('class')
+      expect(detail.path).toBe('/assets/' + group.id)
       expect(detail.title).toBe(group.label)
       expect(Number(detail.value)).toBe(Math.abs(Number(group.total)))
       // Every account of the class is listed, each with a link to its own page.
       expect(detail.accounts).toHaveLength(group.accounts.length)
-      for (const account of detail.accounts) expect(account.href).toBe('/accounts/' + account.id)
+      for (const account of detail.accounts) {
+        expect(account.href).toMatch(/^\/accounts\/[a-z0-9-]+$/)
+        expect((await getAccountDetail(account.href.split('/')[2]!))!.accountId).toBe(account.id)
+      }
       expect(sum(detail.accounts.map(account => account.value))).toBe(Number(detail.value))
       // The history has one series per account that ever held something, and its last month adds up to the class.
       expect(detail.history.at(-1)!.values).toHaveLength(detail.series.length)
@@ -153,6 +160,30 @@ describe('accounts', () => {
     expect((await getAccountDetail('bank'))!.kind).toBe('class')
     expect((await getAccountDetail('broker'))!.accountId).toBe('acc_isk')
     expect((await getAccountDetail('company'))!.accountId).toBe('acc_konsult')
+  })
+
+  // The page redirects (301) whenever `path` is not the address it was asked by: these are the redirects.
+  it('old addresses answer with the address the page has now', async () => {
+    const path = async (ref: string) => (await getAccountDetail(ref))?.path
+    // An account id, as every link carried before slugs.
+    expect(await path('acc_isk')).toBe('/accounts/demo-broker-isk')
+    expect(await path('acc_old_savings')).toBe('/accounts/old-bank-savings')
+    expect(await path('demo-broker-isk')).toBe('/accounts/demo-broker-isk')
+    // The class pages moved from /accounts/<class> to /assets/<class>.
+    for (const id of ['cash', 'brokerage', 'companies', 'p2p', 'physical', 'crypto', 'liabilities']) expect(await path(id), id).toBe('/assets/' + id)
+    expect(await path('bank')).toBe('/assets/cash')
+    expect(await path('broker')).toBe('/accounts/demo-broker-isk')
+    expect(await path('company')).toBe('/accounts/demo-konsult-ab')
+    // /assets/<class> takes class ids only: no account, no old short name.
+    expect(await getAssetClass('bank')).toBeNull()
+    expect(await getAssetClass('demo-broker-isk')).toBeNull()
+    expect(await getAssetClass('__proto__')).toBeNull()
+  })
+
+  it('links to the entry screens name the account by its slug', async () => {
+    const data = await getData()
+    expect(data.accounts.find(account => account.id === 'acc_isk')!.slug).toBe('demo-broker-isk')
+    expect(new Set(data.accounts.map(account => account.slug)).size).toBe(data.accounts.length)
   })
 
   it('a class history keeps the accounts that were closed along the way', async () => {
@@ -190,6 +221,53 @@ describe('account details', () => {
     expect(detail.accountId).toBe('acc_isk')
   })
 
+  it('broker: the history is split by holding where holdings are on record, in the colours of the table', async () => {
+    const detail = await getAccountDetail('acc_isk') as BrokerDetail
+    const labels = detail.series.map(series => series.label)
+    // The five largest holdings now, the long tail as one, cash, and the months before positions were recorded.
+    expect(labels).toEqual(['Global Index Fund A', 'Nordic Index Fund', 'Demo Industri AB', 'Nordtech AB', 'Emerging Markets Fund',
+      'Other (4)', 'Cash', 'No breakdown'])
+    expect(new Set(detail.series.map(series => series.color)).size).toBe(detail.series.length)
+    const month = (key: string) => detail.history.find(m => `${m.year}-${String(m.month).padStart(2, '0')}` === key)!
+    for (const row of detail.history) {
+      expect(row.values).toHaveLength(detail.series.length)
+      // Every column adds up to the valued figure: holdings explain the total, they never replace it.
+      expect(sum(row.values)).toBe(Number(row.value))
+      for (const value of row.values) expect(Number(value)).toBeGreaterThanOrEqual(0)
+    }
+    const undivided = labels.indexOf('No breakdown'), cash = labels.indexOf('Cash'), other = labels.indexOf('Other (4)')
+    // Before June 2023 only the total is known.
+    expect(month('2023-05').values[undivided]).toBe(month('2023-05').value)
+    expect(sum(month('2023-05').values.slice(0, undivided))).toBe(0)
+    expect(month('2023-06').values[undivided]).toBe('0')
+    expect(Number(month('2023-06').values[cash])).toBeGreaterThan(0)
+    // Demo Skog AB was sold in 2025: it is in no table row, but still part of the earlier columns.
+    expect(detail.holdings.some(h => h.name === 'Demo Skog AB')).toBe(false)
+    expect(Number(month('2024-06').values[other])).toBeGreaterThan(0)
+    // July 2026 has no USD rate of its own: the USD holding is carried at the latest rate before it.
+    expect(month('2026-07').values[undivided]).toBe('0')
+    // The latest column is the holdings table.
+    const latest = detail.history.at(-1)!
+    for (const [index, series] of detail.series.entries()) {
+      const row = detail.holdings.find(h => h.name === series.label)
+      if (!row) continue
+      expect(row.color).toBe(series.color)
+      near(latest.values[index]!, Number(row.value))
+    }
+    const tail = detail.holdings.filter(h => !labels.includes(h.name))
+    expect(tail.map(h => h.name)).toEqual(['Exempel Fastigheter AB', 'Demo Health Corp', 'Short Bond Fund'])
+    for (const row of tail) expect(row.color).toBe(detail.series[other]!.color)
+  })
+
+  it('broker: an account without recorded holdings keeps one series, its total', async () => {
+    for (const id of ['acc_kf', 'acc_social', 'acc_old_funds']) {
+      const detail = await getAccountDetail(id) as BrokerDetail
+      expect(detail.series, id).toEqual([{ label: 'Value', color: 'var(--broker)' }])
+      expect(detail.holdings, id).toEqual([])
+      for (const row of detail.history) expect(row.values, id).toEqual([row.value])
+    }
+  })
+
   it('broker: the tax estimate exists only where a schablon rule applies, under the right name', async () => {
     const kf = await getAccountDetail('acc_kf') as BrokerDetail
     expect(kf.tax).toMatchObject({ label: 'KF tax', allowance: '0' })
@@ -214,6 +292,12 @@ describe('account details', () => {
     near(sum(exchange.history.at(-1)!.values), Number(exchange.value))
     const wallet = await getAccountDetail('acc_btc_wallet') as CryptoDetail
     expect(wallet.holdings.map(h => h.symbol)).toEqual(['BTC'])
+    // The history is split by coin like a broker's by holding, and the table wears the same colours.
+    expect(exchange.series.map(series => series.label)).toEqual(['BTC', 'ETH'])
+    expect(exchange.holdings.map(h => h.color)).toEqual(exchange.series.map(series => series.color))
+    for (const row of exchange.history) expect(row.values).toHaveLength(2)
+    expect(wallet.series.map(series => series.label)).toEqual(['BTC'])
+    expect(detail.coins!.map(coin => coin.color)).toEqual(['var(--crypto)', 'var(--eth-coin)'])
   })
 
   it('p2p: loan book statement ties to the valued book', async () => {

@@ -1,13 +1,23 @@
 <script setup lang="ts">
 import type { AccountDetail } from '#shared/types/dashboard'
 
-/** One route for every class and account. The detail's `kind` selects the layout. */
+/**
+ * One account at `/accounts/<slug>`. The detail's `kind` selects the layout.
+ *
+ * Older addresses still arrive here and are sent on for good (301): an account id, a slug the account had
+ * before it was renamed, and the class pages that used to live at `/accounts/<class>` (now `/assets/<class>`).
+ * The API answers all of them and names the page's address in `path`.
+ */
 const route = useRoute()
-const { data, error } = await useFetch<AccountDetail>(() => '/api/accounts/' + encodeURIComponent(String(route.params.id)))
+const asked = computed(() => String(route.params.slug))
+const { data, error } = await useFetch<AccountDetail>(() => '/api/accounts/' + encodeURIComponent(asked.value))
 if (error.value || !data.value) {
   throw createError({ statusCode: error.value?.statusCode ?? 404, statusMessage: 'Account not found', fatal: true })
 }
 const detail = computed(() => data.value!)
+if (movedTo(detail.value.path, '/accounts/' + asked.value)) {
+  await navigateTo({ path: detail.value.path, query: route.query, hash: route.hash }, { redirectCode: 301, replace: true })
+}
 useHead({ title: () => detail.value.title })
 </script>
 

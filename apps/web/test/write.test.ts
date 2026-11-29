@@ -424,3 +424,36 @@ describe('write route files', () => {
     expect([...found.keys()].sort()).toEqual(Object.keys(WRITE_ROUTES).sort())
   })
 })
+
+// Last in the file: these accounts have no values, and the tests above close months over every account.
+describe('write routes: account slugs', () => {
+  it('names an account by its slug, moves the slug with a rename and keeps the old one working', async () => {
+    await setup()
+    const created = await ok<CreatedResponse>('POST', '/api/accounts', {
+      name: 'Sparkonto Östra', type: 'savings', holderId: person, institutionName: 'Example Bank', reportingClass: 'cash', liquidityTier: 'immediate',
+      freshnessDays: 45, openedOn: '2025-10-01', mode: 'total', currencies: ['SEK'],
+    })
+    expect(created.slug).toBe('sparkonto-ostra')
+    const slugOf = async () => (await ok<EntryContext>('GET', '/api/entry/context')).accounts.find(a => a.id === created.id)!.slug
+    expect(await slugOf()).toBe('sparkonto-ostra')
+    // The routes take the slug in place of the id.
+    expect(await ok<CreatedResponse>('PATCH', '/api/accounts/sparkonto-ostra', { freshnessDays: 30 })).toEqual({ id: created.id, slug: 'sparkonto-ostra' })
+    await ok('POST', '/api/accounts/sparkonto-ostra/values', { month: '2025-12', balance: '250' })
+    // A rename gives a new slug; the old one still reaches the account.
+    expect((await ok<CreatedResponse>('PATCH', `/api/accounts/${created.id}`, { name: 'Buffert' })).slug).toBe('buffert')
+    expect(await slugOf()).toBe('buffert')
+    expect((await ok<CreatedResponse>('PATCH', '/api/accounts/sparkonto-ostra', { freshnessDays: 45 })).id).toBe(created.id)
+    await ok('POST', '/api/accounts/buffert/close', { closedOn: '2026-01-31' })
+    await ok('POST', '/api/accounts/sparkonto-ostra/reopen', {})
+    // The retired slug is not given to a new account of the old name.
+    expect((await ok<CreatedResponse>('POST', '/api/accounts', {
+      name: 'Sparkonto Östra', type: 'savings', holderId: person, institutionName: 'Example Bank', reportingClass: 'cash', liquidityTier: 'immediate',
+      freshnessDays: 45, openedOn: '2025-10-01', mode: 'total', currencies: ['SEK'],
+    })).slug).toBe('sparkonto-ostra-2')
+    // An account cannot take the words the class pages used to answer to.
+    expect((await ok<CreatedResponse>('POST', '/api/accounts', {
+      name: 'Crypto', type: 'crypto_wallet', holderId: person, institutionName: 'Example Wallets', reportingClass: 'crypto', liquidityTier: 'days',
+      freshnessDays: 7, openedOn: '2025-10-01', mode: 'total', currencies: ['SEK'],
+    })).slug).toBe('crypto-2')
+  })
+})

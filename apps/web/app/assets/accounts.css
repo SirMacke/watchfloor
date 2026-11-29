@@ -118,6 +118,38 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 /* No tax block (a plain brokerage account): flows lead the tile. */
 .broker-flows:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .broker-holdings .empty-line { padding: 14px 16px; background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); }
+/* The history split by holding: the key sits beside the heading, and the stack gets the height to be read. */
+.holding-chart-head { justify-content: start; align-items: baseline; gap: 6px 14px; }
+.holding-chart-head h3 { white-space: nowrap; }
+.holding-chart-head .series-key { flex-wrap: wrap; gap: 3px 13px; font-size: 12px; }
+.holding-chart-head .series-key span { white-space: nowrap; }
+.broker-history.is-split .detail-plot { height: clamp(190px, 25vh, 290px); }
+.holding-swatch { margin-right: 9px; }
+@media (max-width: 520px) {
+  .holding-chart-head { flex-wrap: wrap; }
+  .holding-chart-head h3 { flex-basis: 100%; }
+}
+/* An account known only by its total: say so once, with the two ways to add what it holds. */
+.holdings-empty {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px dashed #3d3d3d;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.holdings-empty p { max-width: 62ch; }
+.holdings-empty-title { margin-bottom: 2px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.holdings-empty-actions { display: flex; gap: 18px; margin-top: 9px; }
+.holdings-empty-actions .quiet-link { padding: 0; }
+/* One column in three faint parts: what the chart will show once the holdings are known. */
+.holdings-empty-mark { display: grid; grid-template-rows: 5fr 3fr 2fr; gap: 2px; width: 16px; height: 44px; margin-top: 2px; }
+.holdings-empty-mark b { border: 1px solid color-mix(in srgb, var(--broker) 55%, #1d1d1d); border-radius: 2px; }
+.holdings-empty-mark b:first-child { border-radius: 4px 4px 2px 2px; }
 .phone-note { display: none; margin: 0 1px 7px; color: var(--quiet); font-size: 12px; }
 .broker-flows .statement-table :is(th, td):nth-child(2) { padding-inline: 12px; }
 .broker-flows .statement-table :is(th, td):nth-child(2),

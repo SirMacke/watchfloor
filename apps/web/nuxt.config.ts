@@ -14,6 +14,8 @@ export default defineNuxtConfig({
     '~/assets/flow-plan-data.css',
   ],
   nitro: { preset: 'node-server' },
+  // Asset classes have pages (/assets/brokerage); the list of them is the Accounts page.
+  routeRules: { '/assets': { redirect: { to: '/accounts', statusCode: 301 } } },
   app: {
     head: {
       htmlAttrs: { lang: 'en' },

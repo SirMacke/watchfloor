@@ -1,9 +1,11 @@
 /**
- * Account pages (`AccountDetail`, one layout per kind). Ids:
- * - a class (`cash`, `brokerage`, `companies`, `p2p`, `physical`, `crypto`, `liabilities`; `bank` is the old
- *   name of `cash`): the class page, the sum of its accounts with each account's history and a link to it;
- * - an account id (`acc_…`): that account alone, in the layout of its class;
- * - `broker`, `company`: the primary account of the class (see `primaryAccount`), kept for old links.
+ * Account and asset-class pages (`AccountDetail`, one layout per kind).
+ *
+ * - `/accounts/<slug>`: one account, in the layout of its class. `accountDetail` also takes what older links
+ *   carry (the account id, a slug from before a rename, a class id, `broker`, `company`, `bank`) and answers
+ *   with the page those now live on; `path` is that page's address, so the caller can redirect (D-0025).
+ * - `/assets/<class>` (`cash`, `brokerage`, `companies`, `p2p`, `physical`, `crypto`, `liabilities`): the class
+ *   page, the sum of its accounts with each account's history and a link to it (`classPage`).
  */
 import { isoInstant } from '@watchfloor/db'
 import {
@@ -16,7 +18,7 @@ import type {
 } from '../../shared/types/dashboard'
 import { MON, MONTH } from '../../shared/utils/format'
 import { isoWithOffset, now } from './clock'
-import { companyEntityOf, primaryAccount, wealthMonth } from './dashboard'
+import { accountHref, classHref, companyEntityOf, primaryAccount, wealthMonth } from './dashboard'
 import {
   accountWorth, amount, isClosed, monthInputs, monthTotals, num, splitMonth, type AccountInfo, type ClassKey, type Model, type Row,
 } from './model'
@@ -30,7 +32,7 @@ const GROUP: Record<ClassKey, { label: string; anchor: string }> = {
   loan: { label: 'Liabilities', anchor: 'liabilities' },
 }
 const CLASS_IDS: Record<string, ClassKey> = {
-  cash: 'cash', bank: 'cash', brokerage: 'broker', companies: 'company', p2p: 'p2p', physical: 'physical', crypto: 'crypto', liabilities: 'loan',
+  cash: 'cash', brokerage: 'broker', companies: 'company', p2p: 'p2p', physical: 'physical', crypto: 'crypto', liabilities: 'loan',
 }
 /** How many of an account's latest movements its page lists. */
 const MOVEMENT_LIMIT = 25
@@ -39,17 +41,33 @@ const dayMon = (date: string) => `${date.slice(8, 10)} ${MON[Number(date.slice(5
 const dayYear = (date: string) => `${dayMon(date)} ${date.slice(2, 4)}`
 const shortYear = (month: string) => `${MON[Number(month.slice(5, 7)) - 1]} ’${month.slice(2, 4)}`
 
-export function accountDetail(model: Model, id: string): AccountDetail | null {
-  if (Object.hasOwn(CLASS_IDS, id)) return classDetail(model, CLASS_IDS[id]!, id)
-  const info = id === 'broker' || id === 'company' ? primaryAccount(model, id) : model.accounts.find(a => a.row.id === id)
-  if (!info) return null
+/** The class page behind `/assets/<id>`; null for anything but a class id, or a class without accounts. */
+export function classPage(model: Model, id: string): ClassDetail | null {
+  return Object.hasOwn(CLASS_IDS, id) ? classDetail(model, CLASS_IDS[id]!) : null
+}
+
+/** The account a link or API call names: by slug, by id, or by a slug it had before a rename. */
+export function findAccountInfo(model: Model, ref: string): AccountInfo | undefined {
+  const alias = () => model.rows.accountSlugAlias.find(row => row.slug === ref)?.accountId
+  return model.accounts.find(a => a.row.slug === ref) ?? model.accounts.find(a => a.row.id === ref)
+    ?? model.accounts.find(a => a.row.id === alias())
+}
+
+/**
+ * The page for whatever `/accounts/<ref>` was asked with. An account is found by slug, id or retired slug. The
+ * words the class pages used to live under (`/accounts/brokerage`, and the short `bank`, `broker`, `company`)
+ * still answer; `path` on the result says where the page is now.
+ */
+export function accountDetail(model: Model, ref: string): AccountDetail | null {
+  const info = findAccountInfo(model, ref) ?? (ref === 'broker' || ref === 'company' ? primaryAccount(model, ref) : undefined)
+  if (!info) return classPage(model, ref === 'bank' ? 'cash' : ref)
   switch (info.cls) {
-    case 'cash': case 'loan': return bank(model, [info], id)
-    case 'broker': return broker(model, info, id)
-    case 'company': return company(model, info, id)
-    case 'p2p': return p2p(model, [info], id)
-    case 'physical': return physical(model, [info], id)
-    case 'crypto': return crypto(model, [info], id)
+    case 'cash': case 'loan': return bank(model, [info])
+    case 'broker': return broker(model, info)
+    case 'company': return company(model, info)
+    case 'p2p': return p2p(model, [info])
+    case 'physical': return physical(model, [info])
+    case 'crypto': return crypto(model, [info])
   }
 }
 
@@ -82,11 +100,13 @@ function status(model: Model, infos: AccountInfo[]): DetailStatus {
 const worth = (model: Model, month: string, infos: AccountInfo[]) =>
   sum(infos.map(info => accountWorth(model, month, info.row.id) ?? 0))
 
-/** Shared head of a detail. One account: its own name and id; several (a class split): the class label. */
-const base = (model: Model, infos: AccountInfo[], id: string) => ({
-  id, title: infos.length === 1 ? infos[0]!.row.name : GROUP[infos[0]!.cls].label, group: GROUP[infos[0]!.cls], status: status(model, infos),
+/** Shared head of a detail. One account: its own name, id and address; several (a class split): the class's. */
+const base = (model: Model, infos: AccountInfo[]) => ({
+  id: infos.length === 1 ? infos[0]!.row.id : GROUP[infos[0]!.cls].anchor,
+  path: infos.length === 1 ? accountHref(infos[0]!) : classHref(infos[0]!.cls),
+  title: infos.length === 1 ? infos[0]!.row.name : GROUP[infos[0]!.cls].label, group: GROUP[infos[0]!.cls], status: status(model, infos),
   value: amount(worth(model, model.currentMonth, infos)),
-  ...(infos.length === 1 ? { accountId: infos[0]!.row.id } : {}),
+  ...(infos.length === 1 ? { accountId: infos[0]!.row.id, slug: infos[0]!.row.slug } : {}),
 })
 
 /** The other leg of an own-account transfer, else the counterparty or description. */
@@ -121,6 +141,162 @@ const asOfMonth = (model: Model, month: string) => ({
   effective: Date.parse(monthEndCutoff(month, model.policy.timezone)), recorded: model.builtAt.getTime(), timezone: model.policy.timezone,
 })
 
+/* ── Holdings over time ───────────────────────────────────────────────── */
+/** Shades of a class colour, alternating light and dark so neighbouring segments of a stack stay apart. */
+const shadesOf = (color: string) => [
+  color, `color-mix(in srgb, ${color} 52%, #fff)`, `color-mix(in srgb, ${color} 58%, #000)`, `color-mix(in srgb, ${color} 28%, #fff)`,
+  `color-mix(in srgb, ${color} 76%, #000)`, `color-mix(in srgb, ${color} 62%, #9a9a9a)`,
+]
+const OTHER_COLOR = '#5d6470'
+/** Money in the account that is in no holding. */
+const CASH_COLOR = '#a4a9b3'
+/** A month whose total is known but not what it was made of: the class colour, held back. */
+const undividedOf = (color: string) => `color-mix(in srgb, ${color} 44%, #1d1d1d)`
+/** Holdings the history names before the rest are summed as "Other". */
+const HOLDING_SERIES = 6
+
+/** Latest dated row at or before a day; rows are sorted by date. */
+function latestAt<T extends { date: string }>(rows: T[] | undefined, last: string): T | undefined {
+  if (rows) for (let index = rows.length - 1; index >= 0; index--) if (rows[index]!.date <= last) return rows[index]
+  return undefined
+}
+
+interface Market {
+  prices: Map<string, { date: string; price: number; currency: string }[]>
+  /** Base currency per unit of the keyed currency. */
+  fx: Map<string, { date: string; rate: number }[]>
+}
+const MARKETS = new WeakMap<Model, Market>()
+/** Prices per instrument and FX per currency, sorted once per model: a history asks for them month by month. */
+function market(model: Model): Market {
+  let found = MARKETS.get(model)
+  if (!found) {
+    const order = (a: { effectiveDate: string; recordedAt: string }, b: { effectiveDate: string; recordedAt: string }) =>
+      a.effectiveDate.localeCompare(b.effectiveDate) || a.recordedAt.localeCompare(b.recordedAt)
+    const prices: Market['prices'] = new Map(), fx: Market['fx'] = new Map()
+    for (const p of [...model.data.prices ?? []].sort(order)) {
+      prices.set(p.instrumentId, [...(prices.get(p.instrumentId) ?? []), { date: p.effectiveDate.slice(0, 10), price: Number(p.price), currency: p.currency }])
+    }
+    const base = model.policy.baseCurrency
+    for (const r of [...model.data.fxRates ?? []].sort(order)) {
+      const foreign = r.toCurrency === base ? r.fromCurrency : r.fromCurrency === base ? r.toCurrency : null
+      if (!foreign || !Number(r.rate)) continue
+      fx.set(foreign, [...(fx.get(foreign) ?? []), { date: r.effectiveDate.slice(0, 10), rate: r.toCurrency === base ? Number(r.rate) : 1 / Number(r.rate) }])
+    }
+    MARKETS.set(model, found = { prices, fx })
+  }
+  return found
+}
+
+/**
+ * What an account held at each month-end, per instrument id in the base currency; null for a month without a
+ * record of its holdings.
+ *
+ * An account valued by its parts gives what the valuation counted. An account valued by its total (a broker
+ * statement figure) may still have positions on record: the latest set at or before the month-end, at that
+ * month-end's prices and rates. Those explain the total, they do not replace it, and a month where one of them
+ * has no price is left undivided rather than guessed.
+ */
+function holdingsOf(model: Model, info: AccountInfo): (month: string) => Map<string, number> | null {
+  const recorded = model.rows.observation.filter(o => o.accountId === info.row.id && o.scope === 'position' && o.instrumentId)
+    .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || isoInstant(a.recordedAt).localeCompare(isoInstant(b.recordedAt)))
+  const dates = [...new Set(recorded.map(o => o.effectiveDate))].map(date => ({ date }))
+  const { prices, fx } = market(model)
+  const base = model.policy.baseCurrency
+  return (month) => {
+    const parts = model.accountValuation(month, info.row.id)?.components.filter(c => c.included) ?? []
+    if (parts.some(c => c.kind === 'position' || c.kind === 'pocket') && !parts.some(c => c.kind === 'account')) {
+      const held = new Map<string, number>()
+      for (const c of parts) if (c.kind === 'position') held.set(c.key.slice('position:'.length), (held.get(c.key.slice('position:'.length)) ?? 0) + Number(c.baseValue ?? 0))
+      return held
+    }
+    const last = endOf(month)
+    const set = latestAt(dates, last)
+    if (!set) return null
+    const held = new Map<string, number>()
+    // A corrected quantity is recorded later for the same day: the last row of an instrument wins.
+    for (const o of recorded) {
+      if (o.effectiveDate !== set.date) continue
+      const quote = latestAt(prices.get(o.instrumentId!), last)
+      const rate = !quote ? undefined : quote.currency === base ? 1 : latestAt(fx.get(quote.currency), last)?.rate
+      if (!quote || !rate) {
+        if (Number(o.quantity)) return null
+        continue
+      }
+      held.set(o.instrumentId!, Number(o.quantity ?? 0) * quote.price * rate)
+    }
+    return held
+  }
+}
+
+/**
+ * A month-end value history split by holding, for the stacked chart of an account page. The total stays the
+ * valued figure: holdings stack up to it, what is left is cash, and holdings that add up to more than the
+ * total are scaled to fit. Series, bottom of the stack first: the largest holdings now (then by their peak),
+ * "Other" for the long tail, "Cash", and "No breakdown" for months without a record of the holdings. An
+ * account with no such record at all keeps one series, its total.
+ */
+function holdingHistory(options: {
+  months: string[]
+  total(month: string): number
+  held(month: string): Map<string, number> | null
+  label(key: string): string
+  /** One colour per named holding. */
+  palette: string[]
+  /** The class colour and the label of the single series when nothing is ever split. */
+  color: string
+  totalLabel: string
+}) {
+  const months = options.months.map((month) => {
+    const total = Math.max(0, options.total(month))
+    const held = options.held(month)
+    if (!held) return { total, parts: null, cash: 0 }
+    const parts = new Map([...held].filter(([, value]) => value > 0))
+    const invested = sum(parts.values())
+    if (invested > total) for (const [key, value] of parts) parts.set(key, value * total / invested)
+    return { total, parts, cash: Math.max(0, total - invested) }
+  })
+  const keys = [...new Set(months.flatMap(month => [...month.parts?.keys() ?? []]))]
+  if (!keys.length) {
+    return {
+      series: [{ label: options.totalLabel, color: options.color }] as SeriesKey[], values: months.map(month => [amount(month.total)]),
+      split: false, colorOf: () => undefined as string | undefined, cashColor: undefined as string | undefined,
+    }
+  }
+  const now = months.at(-1)!.parts
+  const peak = new Map(keys.map(key => [key, Math.max(...months.map(month => month.parts?.get(key) ?? 0))]))
+  const ranked = keys.sort((a, b) => (now?.get(b) ?? 0) - (now?.get(a) ?? 0) || peak.get(b)! - peak.get(a)! || options.label(a).localeCompare(options.label(b)))
+  const limit = Math.min(HOLDING_SERIES, options.palette.length)
+  const named = ranked.slice(0, ranked.length > limit ? limit - 1 : limit)
+  const rest = ranked.slice(named.length)
+  // Under one unit is rounding, not cash.
+  const cash = months.some(month => month.parts && month.cash >= 1)
+  const undivided = months.some(month => !month.parts && month.total > 0)
+  const series: SeriesKey[] = [
+    ...named.map((key, index) => ({ label: options.label(key), color: options.palette[index]! })),
+    ...(rest.length ? [{ label: `Other (${rest.length})`, color: OTHER_COLOR }] : []),
+    ...(cash ? [{ label: 'Cash', color: CASH_COLOR }] : []),
+    ...(undivided ? [{ label: 'No breakdown', color: undividedOf(options.color) }] : []),
+  ]
+  const values = months.map((month) => {
+    const raw = [
+      ...named.map(key => month.parts?.get(key) ?? 0),
+      ...(rest.length ? [sum(rest.map(key => month.parts?.get(key) ?? 0))] : []),
+      ...(cash ? [month.parts && month.cash >= 1 ? month.cash : 0] : []),
+      ...(undivided ? [month.parts ? 0 : month.total] : []),
+    ]
+    // Each part is rounded on its own; the largest carries the difference, so the column adds up to the value.
+    const rounded = raw.map(Math.round)
+    const largest = rounded.indexOf(Math.max(...rounded))
+    if (rounded[largest]) rounded[largest]! += Math.round(month.total) - sum(rounded)
+    return rounded.map(value => amount(Math.max(0, value)))
+  })
+  return {
+    series, values, split: true, cashColor: cash ? CASH_COLOR : undefined,
+    colorOf: (key: string) => named.includes(key) ? options.palette[named.indexOf(key)]! : rest.includes(key) ? OTHER_COLOR : undefined,
+  }
+}
+
 /* ── Broker ───────────────────────────────────────────────────────────── */
 /** Swedish ISK schablon tax by year (synthetic parameters for the demo instance). */
 const ISK_TAX: Record<number, { allowance: number; schablonRate: number; taxRate: number }> = {
@@ -128,7 +304,7 @@ const ISK_TAX: Record<number, { allowance: number; schablonRate: number; taxRate
   2026: { allowance: 300_000, schablonRate: 0.0355, taxRate: 0.30 },
 }
 
-function broker(model: Model, info: AccountInfo, id: string): BrokerDetail {
+function broker(model: Model, info: AccountInfo): BrokerDetail {
   const months = model.months
   const current = model.currentMonth
   const value = accountWorth(model, current, info.row.id) ?? 0
@@ -143,22 +319,33 @@ function broker(model: Model, info: AccountInfo, id: string): BrokerDetail {
   const priceOn = (instrumentId: string, last: string) => (model.data.prices ?? [])
     .filter(p => p.instrumentId === instrumentId && p.effectiveDate <= last)
     .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.recordedAt.localeCompare(b.recordedAt)).at(-1)
-  const holdings: BrokerDetail['holdings'] = positions.filter(o => o.effectiveDate === snapshotDate && o.quantity).map((o) => {
+  const held = positions.filter(o => o.effectiveDate === snapshotDate && o.quantity).map((o) => {
     const instrument = model.rows.instrument.find(i => i.id === o.instrumentId)!
     const quote = priceOn(o.instrumentId!, endOf(current))
     const yearAgoQuote = priceOn(o.instrumentId!, endOf(addMonths(current, -12)))
     const fx = quote ? resolveFx(fxInputs(model, current), quote.currency, model.policy, at) : undefined
     const marketValue = quote && fx ? num(o.quantity).times(quote.price).times(fx.rate) : new Num(0)
     return {
-      name: instrument.name, kind: instrument.kind === 'fund' ? 'Fund' : 'Stock', units: amount(o.quantity!, 4),
+      key: o.instrumentId!, name: instrument.name, kind: instrument.kind === 'fund' ? 'Fund' : 'Stock', units: amount(o.quantity!, 4),
       price: quote ? amount(quote.price, 2) : null, ...(quote && quote.currency !== model.policy.baseCurrency ? { currency: quote.currency } : {}),
       value: amount(marketValue), share: value ? marketValue.toNumber() / value : 0,
       change: quote && yearAgoQuote ? num(quote.price).div(yearAgoQuote.price).minus(1).toNumber() : null,
     }
   }).sort((a, b) => Number(b.value) - Number(a.value))
+  const instrumentName = (id: string) => model.rows.instrument.find(i => i.id === id)?.name ?? id
+  const split = holdingHistory({
+    months, total: month => accountWorth(model, month, info.row.id) ?? 0, held: holdingsOf(model, info), label: instrumentName,
+    palette: shadesOf('var(--broker)'), color: 'var(--broker)', totalLabel: 'Value',
+  })
+  // The table and the chart share their colours: a holding wears the colour of its series.
+  const holdings: BrokerDetail['holdings'] = held.map(({ key, ...holding }) => {
+    const color = split.colorOf(key)
+    return { ...holding, ...(color ? { color } : {}) }
+  })
   if (holdings.length) {
     const cash = value - sum(holdings.map(h => Number(h.value)))
-    holdings.push({ name: 'Cash', units: null, price: null, value: amount(cash), share: value ? cash / value : 0, change: null })
+    holdings.push({ name: 'Cash', units: null, price: null, value: amount(cash), share: value ? cash / value : 0, change: null,
+      ...(split.cashColor ? { color: split.cashColor } : {}) })
   }
 
   const year = Number(current.slice(0, 4))
@@ -172,9 +359,12 @@ function broker(model: Model, info: AccountInfo, id: string): BrokerDetail {
   const taxBase = sum(quarters.map(q => q.opening + q.deposits)) / 4
   const recent = latestMovements(model, [info], 12).rows
   return {
-    ...base(model, [info], id), kind: 'broker',
+    ...base(model, [info]), kind: 'broker',
     yearChange: yearAgo ? value / yearAgo - 1 : 0,
-    history: months.map(month => ({ ...period(model, month), value: amount(accountWorth(model, month, info.row.id) ?? 0), deposits: amount(deposits(month)) })),
+    series: split.series,
+    history: months.map((month, index) => ({
+      ...period(model, month), value: amount(accountWorth(model, month, info.row.id) ?? 0), deposits: amount(deposits(month)), values: split.values[index]!,
+    })),
     holdings, accountId: info.row.id,
     tax: !rules ? null : {
       label: info.row.type === 'isk' ? 'ISK tax' : 'KF tax',
@@ -196,9 +386,10 @@ const endOf = (month: string) => {
 const capital = (text: string) => (text.charAt(0).toUpperCase() + text.slice(1)).replaceAll('_', ' ')
 
 /* ── Crypto ───────────────────────────────────────────────────────────── */
-const COIN_COLORS = ['var(--crypto)', 'var(--eth-coin)', '#8a8f98', '#5d6470']
+/** The two largest coins keep the page's own pair of colours; the next ones are shades of the class colour. */
+const COIN_COLORS = ['var(--crypto)', 'var(--eth-coin)', ...shadesOf('var(--crypto)').slice(2)]
 
-function crypto(model: Model, infos: AccountInfo[], id: string): CryptoDetail {
+function crypto(model: Model, infos: AccountInfo[]): CryptoDetail {
   const ids = new Set(infos.map(i => i.row.id))
   const current = model.currentMonth
   const total = worth(model, current, infos)
@@ -221,6 +412,20 @@ function crypto(model: Model, infos: AccountInfo[], id: string): CryptoDetail {
     invested = invested.plus(inflow)
     if (outflow.gt(0) && before.gt(0)) invested = invested.times(new Num(1).minus(Num.min(1, outflow.div(before))))
   }
+  const instrumentId = (key: string) => key.slice('position:'.length)
+  const heldBy = infos.map(info => holdingsOf(model, info))
+  const split = holdingHistory({
+    months: model.months, total: month => worth(model, month, infos),
+    held: (month) => {
+      const known = heldBy.flatMap(held => held(month) ?? [])
+      if (!known.length) return null
+      const all = new Map<string, number>()
+      for (const held of known) for (const [id, value] of held) all.set(id, (all.get(id) ?? 0) + value)
+      return all
+    },
+    label: id => model.rows.instrument.find(i => i.id === id)?.symbol ?? id,
+    palette: COIN_COLORS, color: 'var(--crypto)', totalLabel: 'Value',
+  })
   const holdings = keys.map((key) => {
     const rows = latest.filter(c => c.key === key)
     const instrument = instrumentOf(key)!
@@ -231,6 +436,7 @@ function crypto(model: Model, infos: AccountInfo[], id: string): CryptoDetail {
       symbol: instrument.symbol, name: instrument.name, units: amount(units, 8),
       price: amount(units.isZero() ? 0 : value.div(units), 2), value: amount(value), share: total ? value.toNumber() / total : 0,
       averageCost: amount(units.isZero() ? 0 : cost.div(units), 0), unrealised: amount(value.minus(cost)),
+      color: split.colorOf(instrumentId(key)) ?? OTHER_COLOR,
       locations: rows.map(c => {
         const account = infos.find(i => i.row.id === c.accountId)!
         return { name: locationName(account), units: amount(c.quantity ?? 0, 8), value: amount(c.baseValue ?? 0), share: total ? Number(c.baseValue) / total : 0 }
@@ -240,13 +446,10 @@ function crypto(model: Model, infos: AccountInfo[], id: string): CryptoDetail {
   const sources = sourceInfos(model, now())
   const recent = latestMovements(model, infos, 12)
   return {
-    ...base(model, infos, id), kind: 'crypto',
+    ...base(model, infos), kind: 'crypto',
     unrealised: amount(sum(holdings.map(h => Number(h.unrealised)))),
-    series: keys.map((key, index) => ({ label: instrumentOf(key)?.symbol ?? key, color: COIN_COLORS[index] ?? COIN_COLORS.at(-1)! })),
-    history: model.months.map(month => {
-      const rows = positionsAt(month)
-      return { ...period(model, month), values: keys.map(key => amount(sum(rows.filter(c => c.key === key).map(c => Number(c.baseValue))))) }
-    }),
+    series: split.series,
+    history: model.months.map((month, index) => ({ ...period(model, month), values: split.values[index]! })),
     holdings,
     // An emptied account is no longer a place where coins are held (a single-account page still shows its own).
     locations: infos.filter(info => infos.length === 1 || accountWorth(model, current, info.row.id) !== 0).map((info) => {
@@ -274,7 +477,7 @@ const locationName = (info: AccountInfo) => info.row.type === 'crypto_exchange' 
 const BANDS: Record<string, string> = { '<=3m': '≤3 months', '3-6m': '3–6 months', '6-12m': '6–12 months', '>12m': '>12 months' }
 const bandOrder = (key: string) => { const index = Object.keys(BANDS).indexOf(key); return index < 0 ? 99 : index }
 
-function p2p(model: Model, infos: AccountInfo[], id: string): P2PDetail {
+function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   const ids = new Set(infos.map(i => i.row.id))
   const current = model.currentMonth
   const cutoff = endOf(current)
@@ -314,7 +517,7 @@ function p2p(model: Model, infos: AccountInfo[], id: string): P2PDetail {
   const claim = events.find(e => e.kind === 'default')
   const bands = sek?.maturityBands ?? {}
   return {
-    ...base(model, infos, id), kind: 'p2p',
+    ...base(model, infos), kind: 'p2p',
     liquid: amount(rows[0]![1].total), overdue: amount(late.plus(impairment)),
     fx: { pair: `EUR/${model.policy.baseCurrency}`, rate: amount(fxOf('EUR'), 4) },
     interestPeriod: `${shortYear(trail[0]!)} – ${shortYear(trail.at(-1)!)} · ${model.policy.baseCurrency}`,
@@ -354,7 +557,7 @@ function registerInputs(model: Model, infos: AccountInfo[]) {
   return { assets, events, interests, owners: [...new Set(infos.map(i => i.row.holderEntityId))] }
 }
 
-function physical(model: Model, infos: AccountInfo[], id: string): PhysicalDetail {
+function physical(model: Model, infos: AccountInfo[]): PhysicalDetail {
   const { assets, events, interests, owners } = registerInputs(model, infos)
   const policy = { ...model.reportingPolicy, ownerIds: owners }
   const valueAt = (asset: Asset, month: string) => valueAsset(asset, events, {
@@ -399,7 +602,7 @@ function physical(model: Model, infos: AccountInfo[], id: string): PhysicalDetai
   const per = compsRows[0]?.evidence?.match(/price per (\w+)/i)?.[1]?.toUpperCase()
   const classRollup = infos.length === model.accounts.filter(a => a.cls === 'physical').length
   return {
-    ...base(model, infos, id), kind: 'physical',
+    ...base(model, infos), kind: 'physical',
     cost: amount(sum(register.map(({ valued }) => num(valued.acquisitionBasis).times(valued.ownershipShare).toNumber()))),
     history: model.months.map(month => ({
       ...period(model, month),
@@ -431,7 +634,7 @@ const MOVEMENT_TYPE: Record<string, string> = {
   debt_principal: 'Loan', investment_reallocation: 'Investment', fee: 'Fee',
 }
 
-function bank(model: Model, infos: AccountInfo[], id: string): BankDetail {
+function bank(model: Model, infos: AccountInfo[]): BankDetail {
   const ids = new Set(infos.map(i => i.row.id))
   const current = model.currentMonth
   // A loan page shows what is owed as positive figures.
@@ -472,7 +675,7 @@ function bank(model: Model, infos: AccountInfo[], id: string): BankDetail {
   const recent = infos.length === 1 ? latestMovements(model, infos)
     : { rows: movementsIn(model, infos, current).slice(0, 6), label: MONTH[Number(current.slice(5, 7)) - 1]! }
   return {
-    ...base(model, infos, id), kind: 'bank', value: amount(value), ...(liability ? { liability } : {}),
+    ...base(model, infos), kind: 'bank', value: amount(value), ...(liability ? { liability } : {}),
     interestYtd: amount(sum(interest.map(m => Number(m.amount)))), heldAt,
     pockets,
     series: currencies.map(currency => ({ label: currency, color: liability ? 'var(--quiet)' : colorOf(currency) })),
@@ -489,13 +692,6 @@ function bank(model: Model, infos: AccountInfo[], id: string): BankDetail {
 }
 
 /* ── Class ────────────────────────────────────────────────────────────── */
-/** Shades of the class colour, alternating light and dark so neighbouring segments of the stack stay apart. */
-const shadesOf = (color: string) => [
-  color, `color-mix(in srgb, ${color} 52%, #fff)`, `color-mix(in srgb, ${color} 58%, #000)`, `color-mix(in srgb, ${color} 28%, #fff)`,
-  `color-mix(in srgb, ${color} 38%, #000)`, `color-mix(in srgb, ${color} 62%, #9a9a9a)`,
-]
-const OTHER_COLOR = '#5d6470'
-
 /** Health of everything in the class that is still open: the worst state wins. */
 function classStatus(model: Model, infos: AccountInfo[]): DetailStatus {
   const open = infos.filter(info => !isClosed(model, info))
@@ -515,7 +711,7 @@ function classStatus(model: Model, infos: AccountInfo[]): DetailStatus {
  * A class page: the sum, each account's month-end values side by side (the chart stacks them) and the accounts
  * with links to their own pages. Accounts closed earlier stay in the history they were part of.
  */
-function classDetail(model: Model, cls: ClassKey, id: string): ClassDetail | null {
+function classDetail(model: Model, cls: ClassKey): ClassDetail | null {
   const members = model.accounts.filter(a => a.cls === cls)
   if (!members.length) return null
   const sign = cls === 'loan' ? -1 : 1
@@ -548,7 +744,7 @@ function classDetail(model: Model, cls: ClassKey, id: string): ClassDetail | nul
     const source = sources.find(s => s.accounts.includes(info))
     const at = named.indexOf(info)
     return {
-      id: info.row.id, name: label(info), institution: info.institution.name, href: '/accounts/' + info.row.id,
+      id: info.row.id, name: label(info), institution: info.institution.name, href: accountHref(info),
       value: amount(held.get(info)!), share: total ? held.get(info)! / total : 0, yearAgo: yearAgoOf(info),
       freshness: source?.state ?? 'ok', age: source?.age ?? '—',
       ...(isClosed(model, info) ? { closed: info.row.closedOn!.slice(0, 7) } : {}),
@@ -556,10 +752,10 @@ function classDetail(model: Model, cls: ClassKey, id: string): ClassDetail | nul
     }
   })
   const open = members.filter(info => !isClosed(model, info))
-  const currencies = cls === 'cash' && open.length ? bank(model, open, id).pockets : []
-  const coins = cls === 'crypto' && open.length ? crypto(model, open, id) : null
+  const currencies = cls === 'cash' && open.length ? bank(model, open).pockets : []
+  const coins = cls === 'crypto' && open.length ? crypto(model, open) : null
   return {
-    id, kind: 'class', asset: cls, title: GROUP[cls].label, group: GROUP[cls], status: classStatus(model, members),
+    id: GROUP[cls].anchor, path: classHref(cls), kind: 'class', asset: cls, title: GROUP[cls].label, group: GROUP[cls], status: classStatus(model, members),
     value: amount(total),
     yearAgo: months.includes(before) ? amount(sum(members.map(info => valueAt(info, before)))) : null,
     series,
@@ -569,8 +765,8 @@ function classDetail(model: Model, cls: ClassKey, id: string): ClassDetail | nul
     })),
     accounts,
     ...(currencies.length > 1 ? { currencies } : {}),
-    ...(coins?.holdings.length ? { coins: coins.holdings.map((coin, index) => ({
-      symbol: coin.symbol, name: coin.name, units: coin.units, value: coin.value, share: coin.share, color: coins.series[index]?.color ?? OTHER_COLOR,
+    ...(coins?.holdings.length ? { coins: coins.holdings.map(coin => ({
+      symbol: coin.symbol, name: coin.name, units: coin.units, value: coin.value, share: coin.share, color: coin.color,
     })) } : {}),
   }
 }
@@ -600,7 +796,7 @@ const COST_SECTIONS: [string, string][] = [
 ]
 const PROFIT_SECTIONS = new Set(['revenue', ...COST_SECTIONS.map(([key]) => key)])
 
-function company(model: Model, info: AccountInfo, id: string): CompanyDetail {
+function company(model: Model, info: AccountInfo): CompanyDetail {
   const entity = companyEntityOf(model, info)
   const lines = model.rows.companyStatementLine.filter(l => l.companyEntityId === entity?.id && l.periodMonth.slice(0, 7) <= model.currentMonth)
   const months = [...new Set(lines.map(l => l.periodMonth.slice(0, 7)))].sort()
@@ -653,7 +849,7 @@ function company(model: Model, info: AccountInfo, id: string): CompanyDetail {
   const imported = model.rows.importFile.find(f => f.id === importRef)?.createdAt
   const closingStep: BridgeStep = { label: 'Closing', amount: amount(closing), total: true }
   return {
-    ...base(model, [info], id), kind: 'company',
+    ...base(model, [info]), kind: 'company',
     status: {
       tone: complete ? 'ok' : 'stale', label: complete ? 'Closed' : 'Preliminary',
       ...(imported ? { snapshot: isoWithOffset(new Date(isoInstant(imported)), model.policy.timezone) } : {}),

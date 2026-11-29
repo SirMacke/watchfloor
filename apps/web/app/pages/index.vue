@@ -9,9 +9,6 @@ const overview = computed(() => data.value!)
 
 const route = useRoute()
 const router = useRouter()
-const ANCHORS: Record<AssetClass, string> = {
-  cash: 'cash', broker: 'brokerage', company: 'companies', p2p: 'p2p', physical: 'physical', crypto: 'crypto',
-}
 
 /**
  * History ranges follow the data: each of 1, 3, 5, 10, 20 and 30 years that the history is longer than,
@@ -46,10 +43,30 @@ onMounted(() => {
 })
 watch(tagId, reveal)
 watch([tagId, range, showForecast], () => {
-  router.replace({ query: {
+  router.replace({ query: withClass({
     ...(tagId.value ? { tag: tagId.value } : {}), range: range.value || 'all', ...(showForecast.value ? {} : { forecast: '0' }),
-  } })
+  }, only.value) })
 })
+
+/**
+ * Drill-down: one class shown alone in the History chart (`?class=brokerage`). The address holds the state, so
+ * Back returns to all classes. A segment of the chart, a row of the change table and an entry of the allocation
+ * all pick a class; picking the one that is shown, or Escape, goes back.
+ */
+const pickable = computed(() => overview.value.classes.map(asset => asset.key)
+  .filter(key => overview.value.history.some(month => Number(month.assets[key]) !== 0)))
+const only = computed(() => classFromQuery(route.query.class, pickable.value))
+const isolate = (key: AssetClass | null) => router.push({ query: withClass(route.query, key) })
+const pick = (key: AssetClass) => isolate(toggleClass(only.value, key))
+const pickTitle = (key: AssetClass, name: string) => only.value === key ? 'Show all classes again' : `Show only ${name} in the chart`
+function onEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !only.value || event.defaultPrevented) return
+  // Escape inside a form control or an open dialog belongs to that control.
+  if ((event.target as HTMLElement | null)?.closest?.('input, select, textarea, dialog[open]')) return
+  isolate(null)
+}
+onMounted(() => window.addEventListener('keydown', onEscape))
+onBeforeUnmount(() => window.removeEventListener('keydown', onEscape))
 
 const history = computed(() => overview.value.history.slice(-span(range.value)))
 const horizon = computed(() => showForecast.value ? horizonFor(history.value.length) : 0)
@@ -64,9 +81,15 @@ const allocation = computed(() => {
   const total = overview.value.classes.reduce((sum, asset) => sum + Number(latest.value.assets[asset.key]), 0)
   return overview.value.classes.map((asset) => {
     const value = Number(latest.value.assets[asset.key]), share = total ? value / total : 0
-    return { ...asset, value, share, to: '/accounts#' + ANCHORS[asset.key], title: asset.name + ' · ' + money(value),
-      text: percent(share, share < .0995 ? 1 : 0) }
+    return { ...asset, value, share, text: percent(share, share < .0995 ? 1 : 0) }
   }).filter(asset => asset.value !== 0)
+})
+/** The class shown alone: its name, what it is worth now and the way to its own page. */
+const focus = computed(() => {
+  const asset = overview.value.classes.find(item => item.key === only.value)
+  if (!asset) return null
+  const held = allocation.value.find(item => item.key === asset.key)
+  return { ...asset, value: Number(latest.value.assets[asset.key]), share: held?.text ?? '', to: '/assets/' + CLASS_SLUG[asset.key] }
 })
 
 /**
@@ -81,11 +104,11 @@ const change = computed(() => {
     const before = Number(then(back).net), diff = Number(latest.value.net) - before
     return { diff, rate: before > 0 ? diff / before : null }
   })
-  const rows = overview.value.classes.slice().reverse().map(asset => ({
-    key: asset.key as string, label: asset.label, swatch: `var(--${asset.key})`,
+  const rows: { key: string; asset?: AssetClass; label: string; name: string; swatch: string; values: number[] }[] = overview.value.classes.slice().reverse().map(asset => ({
+    key: asset.key, asset: pickable.value.includes(asset.key) ? asset.key : undefined, label: asset.label, name: asset.name, swatch: `var(--${asset.key})`,
     values: spans.map(({ back }) => Number(latest.value.assets[asset.key]) - Number(then(back).assets[asset.key])),
   }))
-  rows.push({ key: 'debt', label: 'Liabilities', swatch: '', values: spans.map(({ back }) => Number(then(back).debt) - Number(latest.value.debt)) })
+  rows.push({ key: 'debt', label: 'Liabilities', name: 'Liabilities', swatch: '', values: spans.map(({ back }) => Number(then(back).debt) - Number(latest.value.debt)) })
   return { spans, net, rows: rows.filter(row => row.values.some(Boolean)) }
 })
 const rateText = (rate: number | null) => rate === null ? '' : percent(rate, Math.abs(rate) < .9995 ? 1 : 0, true)
@@ -122,7 +145,7 @@ const netText = computed(() => fmt(overview.value.kpis.net))
             <h1 id="wealth-title" class="label">Net worth</h1>
             <p class="number hero-number"><span>{{ netText }}</span><span class="unit">SEK</span></p>
           </div>
-          <table v-if="change.spans.length" class="change-table">
+          <table v-if="change.spans.length" class="change-table" :class="{ 'has-focus': only }">
             <caption class="visually-hidden">Change in net worth and in each asset class, in SEK</caption>
             <thead>
               <tr>
@@ -138,39 +161,54 @@ const netText = computed(() => fmt(overview.value.kpis.net))
                   <small>{{ rateText(cell.rate) }}</small>
                 </td>
               </tr>
-              <tr v-for="row in change.rows" :key="row.key">
+              <tr v-for="row in change.rows" :key="row.key" :class="{ 'is-focus': only === row.key }">
                 <th scope="row">
-                  <i class="swatch" :class="{ 'swatch-outline': !row.swatch }" aria-hidden="true" :style="row.swatch ? { '--swatch': row.swatch } : undefined" />{{ row.label }}
+                  <button v-if="row.asset" type="button" class="class-pick" :aria-pressed="only === row.asset" :title="pickTitle(row.asset, row.name)" @click="pick(row.asset)">
+                    <i class="swatch" aria-hidden="true" :style="{ '--swatch': row.swatch }" />{{ row.label }}
+                  </button>
+                  <template v-else>
+                    <i class="swatch" :class="{ 'swatch-outline': !row.swatch }" aria-hidden="true" :style="row.swatch ? { '--swatch': row.swatch } : undefined" />{{ row.label }}
+                  </template>
                 </th>
                 <td v-for="(value, index) in row.values" :key="index">{{ value ? signed(value) : '–' }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div class="chart-head">
-          <h2>History</h2>
+        <div class="chart-head" :class="{ 'is-isolated': focus }">
+          <h2 v-if="!focus">History</h2>
+          <div v-else class="isolated-head" :style="{ '--swatch': `var(--${focus.key})` }">
+            <button type="button" class="back-all" title="Back to all classes (Esc)" @click="isolate(null)">
+              <i class="back-arrow" aria-hidden="true" />All classes
+            </button>
+            <h2><i class="swatch" aria-hidden="true" />{{ focus.name }}<span class="visually-hidden"> history</span></h2>
+            <p class="mono isolated-value">{{ money(focus.value) }}<span v-if="focus.share"> · {{ focus.share }} of assets</span></p>
+            <NuxtLink class="isolated-link" :to="focus.to">Open {{ focus.label }}<i class="account-arrow" aria-hidden="true" /></NuxtLink>
+          </div>
           <div class="chart-key">
             <button v-if="overview.forecast.length" type="button" class="key-toggle" :aria-pressed="showForecast"
               title="Where net worth is heading if the plan holds. The band runs from the plan's downside to its upside scenario. Change the assumptions in Planning."
               @click="showForecast = !showForecast">
-              <i class="band-key" aria-hidden="true" />Forecast<span class="key-note">downside to upside</span>
+              <i class="band-key" aria-hidden="true" />Forecast<span v-if="!focus" class="key-note">downside to upside</span>
             </button>
-            <div v-if="overview.tags.length" class="tag-control" title="Draws what a tagged set of purchases has cost on top of net worth. Tag purchases under Data › Tags.">
+            <div v-if="overview.tags.length && !focus" class="tag-control" title="Draws what a tagged set of purchases has cost on top of net worth. Tag purchases under Data › Tags.">
               <i class="hatch" aria-hidden="true" />
               <select v-model="tagId" aria-label="Spending tag" :data-active="tagId ? '' : undefined">
                 <option value="">{{ tagId ? 'Hide the cost' : 'Show the cost of…' }}</option>
                 <option v-for="item in overview.tags" :key="item.id" :value="item.id">{{ item.label }}</option>
               </select>
             </div>
-            <p v-if="tag" class="key-item key-explain" aria-live="polite">
+            <p v-if="tag && !focus" class="key-item key-explain" aria-live="polite">
               <strong>{{ money(tagTotal) }}</strong><span>Hatched caps: net worth without this spending</span>
             </p>
           </div>
           <SegmentBar v-model="range" class="ranges" :options="ranges" label="History range" />
         </div>
         <StackedColumns :history="history" :forecast="forecast" :upside="upside" :downside="downside"
-          :classes="overview.classes" :milestones="overview.milestones" :tag="tag"
-          label="Net worth over time in SEK, stacked by asset class. Use arrow keys to explore and Escape to dismiss the detail." />
+          :classes="overview.classes" :milestones="overview.milestones" :tag="tag" :only="only" @pick="pick"
+          :label="focus
+            ? `${focus.name} over time in SEK. Left and right arrows explore the months. Enter or Escape goes back to all classes.`
+            : 'Net worth over time in SEK, stacked by asset class. Left and right arrows explore the months, up and down the asset classes of a month; Enter shows that class alone. Escape dismisses the detail.'" />
         <div class="allocation" aria-labelledby="allocation-title">
           <div class="allocation-head">
             <h2 id="allocation-title">Allocation</h2>
@@ -178,13 +216,15 @@ const netText = computed(() => fmt(overview.value.kpis.net))
               Liquid <b class="mono">{{ liquid.share }}</b><span class="mono">{{ liquid.amount }}</span>
             </p>
           </div>
-          <div class="allocation-bar" aria-hidden="true">
-            <i v-for="asset in allocation" :key="asset.key" :style="{ '--swatch': `var(--${asset.key})`, 'flexGrow': asset.share }" />
+          <div class="allocation-bar" :class="{ 'has-focus': only }" aria-hidden="true">
+            <i v-for="asset in allocation" :key="asset.key" :class="{ 'is-focus': only === asset.key }" :title="pickTitle(asset.key, asset.name)"
+              :style="{ '--swatch': `var(--${asset.key})`, 'flexGrow': asset.share }" @click="pick(asset.key)" />
           </div>
-          <ul class="allocation-legend" aria-label="Asset classes and shares" :style="{ '--classes': allocation.length }">
-            <li v-for="asset in allocation" :key="asset.key">
-              <i class="swatch" aria-hidden="true" :style="{ '--swatch': `var(--${asset.key})` }" />
-              <NuxtLink :to="asset.to" :title="asset.title">{{ asset.label }}</NuxtLink>
+          <ul class="allocation-legend" :class="{ 'has-focus': only }" aria-label="Asset classes and shares" :style="{ '--classes': allocation.length }">
+            <li v-for="asset in allocation" :key="asset.key" :class="{ 'is-focus': only === asset.key }">
+              <button type="button" class="class-pick" :aria-pressed="only === asset.key" :title="pickTitle(asset.key, asset.name) + ' · ' + money(asset.value)" @click="pick(asset.key)">
+                <i class="swatch" aria-hidden="true" :style="{ '--swatch': `var(--${asset.key})` }" />{{ asset.label }}
+              </button>
               <span class="mono">{{ asset.text }}</span>
             </li>
           </ul>

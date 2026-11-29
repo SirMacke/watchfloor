@@ -74,7 +74,7 @@ const entries = (group: (typeof groups.value)[number]): { row: AccountRow | null
           :style="{ '--swatch': group.asset === 'loan' ? 'var(--quiet)' : `var(--${group.asset})` }">
           <div class="group-heading account-grid">
             <h2 :id="group.id + '-title'">
-              <NuxtLink class="group-link" :to="'/accounts/' + group.id" :title="'All of ' + group.label + ': the sum and every account in it'">
+              <NuxtLink class="group-link" :to="'/assets/' + group.id" :title="'All of ' + group.label + ': the sum and every account in it'">
                 <i class="swatch" aria-hidden="true" />{{ group.label }}<i class="account-arrow" aria-hidden="true" />
               </NuxtLink>
             </h2>

@@ -26,7 +26,10 @@ export const connection = pgTable('connection', {
 ])
 
 export const account = pgTable('account', {
-  id: id(), name: text('name').notNull(), type: text('type').notNull(),
+  id: id(), name: text('name').notNull(),
+  /** The readable part of the account's address, derived from the name and unique (`../slug.ts`, D-0025). */
+  slug: text('slug').notNull().unique(),
+  type: text('type').notNull(),
   holderEntityId: text('holder_entity_id').notNull().references(() => entity.id),
   institutionId: text('institution_id').notNull().references(() => institution.id),
   connectionId: text('connection_id').references(() => connection.id),
@@ -39,6 +42,12 @@ export const account = pgTable('account', {
   check('account_lifetime', sql`${t.closedOn} >= ${t.openedOn}`),
   check('company_link_class', sql`${t.companyEntityId} is null or ${t.reportingClass} = 'company'`),
   check('company_link_not_holder', sql`${t.companyEntityId} is distinct from ${t.holderEntityId}`)])
+
+/** Slugs an account had before a rename. They keep resolving to it, and are never given to another account. */
+export const accountSlugAlias = pgTable('account_slug_alias', {
+  slug: text('slug').primaryKey(), accountId: text('account_id').notNull().references(() => account.id),
+  retiredAt: instant('retired_at').notNull().defaultNow(),
+})
 
 export const accountValuationMode = pgTable('account_valuation_mode', {
   id: id(), accountId: text('account_id').notNull().references(() => account.id),
