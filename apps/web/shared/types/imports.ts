@@ -123,6 +123,8 @@ export interface NamedImportPreview extends Omit<ImportPreview, 'parser' | 'mont
   holdings: number
   /** Trade prices in the files for the mapped accounts; prices already stored are skipped at commit. */
   prices: number
+  /** P2P loan-book statements (month ends and the last day) for mapped P2P accounts; stored ones are skipped at commit. */
+  loanBook: number
   notes: string[]
 }
 export interface NamedImportResult extends ImportResult {
@@ -132,6 +134,8 @@ export interface NamedImportResult extends ImportResult {
   holdings: number
   /** Trade prices added. */
   prices: number
+  /** P2P loan-book statements added. */
+  loanBook: number
   archived: boolean
 }
 

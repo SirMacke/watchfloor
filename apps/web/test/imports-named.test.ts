@@ -65,12 +65,13 @@ async function importTwice(files: ReturnType<typeof upload>[], assign: (key: str
   expect(result.inserted.observations).toBe(preview.counts.observations)
   expect(result.reconstructed).toBe(preview.reconstructed)
   expect(result.holdings).toBe(preview.holdings)
+  expect(result.loanBook).toBe(preview.loanBook)
 
   const again = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
-  expect(again).toMatchObject({ alreadyImported: true, token: preview.token, reconstructed: 0, holdings: 0, links: [] })
+  expect(again).toMatchObject({ alreadyImported: true, token: preview.token, reconstructed: 0, holdings: 0, loanBook: 0, links: [] })
   expect(again.duplicates.existing).toBe(preview.counts.movements + preview.counts.observations)
   const second = await ok<NamedImportResult>('POST', '/api/imports/named', { ...request, token: again.token })
-  expect(second).toMatchObject({ importId: result.importId, inserted: { movements: 0, observations: 0 }, reconstructed: 0, holdings: 0, prices: 0, linked: 0 })
+  expect(second).toMatchObject({ importId: result.importId, inserted: { movements: 0, observations: 0 }, reconstructed: 0, holdings: 0, prices: 0, loanBook: 0, linked: 0 })
   const remembered = await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files })
   for (const s of remembered.sources) expect(s.rememberedAccountId).toBe(mapping[s.key] ?? null)
   return { inspected, preview, result }
@@ -97,6 +98,9 @@ describe('named imports', () => {
     const savelend = await importTwice([upload('savelend-primary.csv'), upload('savelend-andra-depa.csv')],
       key => key === 'savelend:primary' ? primary : second, { reconstruct: false })
     expect(savelend.result.linked).toBe(2)
+    const book = (await client.db.select().from(schema.loanBookStatement)).filter(b => b.accountId === primary || b.accountId === second)
+    expect(book.map(b => [b.accountId === primary ? 'primary' : 'second', b.effectiveDate, Number(b.cash), Number(b.principal), Number(b.impairment)]).sort())
+      .toEqual([['primary', '2025-01-31', 4254.0226, 750, 0], ['primary', '2025-02-28', 3374.2605, 630, 0], ['second', '2025-02-27', 100.75, 900, 0]])
 
     const wise = await account('Wise', { mode: 'components', type: 'multi_currency', currencies: ['EUR', 'SEK', 'USD'] })
     const w = await importTwice(['wise-EUR.csv', 'wise-SEK.csv', 'wise-USD.csv'].map(f => upload(f)), () => wise)
@@ -135,6 +139,8 @@ describe('named imports', () => {
     const kameoTotals = (await client.db.select().from(schema.observation)).filter(o => o.accountId === kameoSek && o.sourceKind === 'import')
     expect(kameoTotals.every(o => o.scope === 'account_total')).toBe(true)
     expect(kameoTotals.map(o => [o.effectiveDate, Number(o.amount)]).sort().at(-1)).toEqual(['2025-02-25', 7045])
+    const kameoBook = (await client.db.select().from(schema.loanBookStatement)).filter(b => b.accountId === kameoSek)
+    expect(kameoBook.map(b => [b.effectiveDate, b.currency, Number(b.cash), Number(b.principal)]).sort()).toEqual([['2025-01-31', 'SEK', 6000, 4000], ['2025-02-25', 'SEK', 3545, 3500]])
 
     const fpSek = await account('FundingPartner SEK', p2p)
     const fpEur = await account('FundingPartner EUR', { ...p2p, currencies: ['EUR'] })

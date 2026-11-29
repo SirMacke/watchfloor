@@ -21,7 +21,7 @@
 import { createHash } from 'node:crypto'
 import {
   accountModeAt, accountPockets, accountsById, ensureInstrument, ensurePocket, existingFingerprints, findImportFile, importedScopes, importedSourceAccounts,
-  insertPrices, linkTransferLegs, movementIdBySource, movementsByFingerprint, movementsForAccounts, observationsForAccounts, openAccountsWithInstitution,
+  insertLoanBookStatements, insertPrices, linkTransferLegs, loanBookKeys, movementIdBySource, movementsByFingerprint, movementsForAccounts, observationsForAccounts, openAccountsWithInstitution,
   personNames, unlinkedMovements,
   type Database, type ImportCommit,
 } from '@watchfloor/db'
@@ -187,6 +187,7 @@ type Movements = NonNullable<ImportCommit['movements']>
 interface Coverage { accountId: string, from: string, to: string, evidence: string }
 type Observations = NonNullable<ImportCommit['observations']>
 type Prices = Parameters<typeof insertPrices>[1]
+type LoanBookRows = { accountId: string, effectiveDate: string, currency: string, cash: string, principal: string }[]
 interface PendingLink { group: string, legs: ({ stored: string } | { accountId: string, sourceScope: string, fingerprint: string })[] }
 
 export interface PreparedNamed {
@@ -194,7 +195,7 @@ export interface PreparedNamed {
   checksum: string
   files: NamedFile[]
   preview: Omit<NamedImportPreview, 'token'>
-  build: () => Promise<{ commit: ImportCommit, reconstructed: Observations, positions: Observations, prices: Prices, links: PendingLink[], coverage: Coverage[] }>
+  build: () => Promise<{ commit: ImportCommit, reconstructed: Observations, positions: Observations, prices: Prices, loanBook: LoanBookRows, links: PendingLink[], coverage: Coverage[] }>
 }
 
 /**
@@ -458,6 +459,17 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
   }
   const newHoldings = positionRows.filter(r => !storedPositions.has(`${r.accountId}|${r.position.sourceFingerprint}`)).length
 
+  // ── Loan book (P2P): cash and principal at cost at month ends and on the file's last day, for mapped P2P accounts ──
+  const loanBook: LoanBookRows = []
+  for (const b of run.result.loanBook ?? []) {
+    const accountId = options.mapping[sourceKeyOf(format, { kind: 'movement', accountRef: b.accountRef, currency: b.currency } as NamedMovementCandidate)]
+    const account = accountId ? accounts.get(accountId) : undefined
+    if (!account || account.reportingClass !== 'p2p' || b.date > today || b.date < account.openedOn || (account.closedOn && b.date > account.closedOn)) continue
+    loanBook.push({ accountId: account.id, effectiveDate: b.date, currency: b.currency, cash: b.cash, principal: b.principal })
+  }
+  const storedBook = new Set((await loanBookKeys(db, [...new Set(loanBook.map(r => r.accountId))])).map(k => `${k.accountId}|${k.effectiveDate}|${k.currency}`))
+  const newLoanBook = loanBook.filter(r => !storedBook.has(`${r.accountId}|${r.effectiveDate}|${r.currency}`)).length
+
   // ── Preview ──
   const totals = new Map<string, { inflows: number, outflows: number }>()
   for (const x of mappedMoves) {
@@ -486,7 +498,7 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
     })),
     skippedSources: run.sources.filter(s => !options.mapping[s.key]).map(s => s.label),
     links: options.linkTransfers ? previewLinks : [],
-    reconstruction, reconstructed: newRebuilt, holdings: newHoldings, prices: priceRows.size,
+    reconstruction, reconstructed: newRebuilt, holdings: newHoldings, prices: priceRows.size, loanBook: newLoanBook,
     notes: [...new Set(notes)],
   }
 
@@ -543,7 +555,7 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
       }
       return {
         commit: { checksum, parser: format, parserVersion: run.parserVersion, movements: movementRows, observations: observationRows },
-        reconstructed, positions, prices,
+        reconstructed, positions, prices, loanBook,
         links: options.linkTransfers ? links.filter(l => l.legs.some(leg => 'stored' in leg)) : [],
         coverage,
       }

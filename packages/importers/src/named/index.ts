@@ -15,6 +15,7 @@ import type { NamedParserInfo } from './common.js'
 
 export * from './common.js'
 export * from './reconstruct.js'
+export * from './loanbook.js'
 export * from './avanza.js'
 export * from './savelend.js'
 export * from './wise.js'

@@ -47,6 +47,16 @@ describe('FundingPartner past transactions', async () => {
     expect(observations(result).filter((o) => o.unit === 'EUR').map((o) => o.amount)).toEqual(['175', '175', '176.5'])
   })
 
+  it('gives the loan book at each month end and on the last day', () => {
+    expect(result.loanBook!.filter((b) => b.currency === 'SEK')).toEqual([
+      { accountRef: 'fundingpartner:SEK', date: '2025-01-31', currency: 'SEK', cash: '3000', principal: '15000' },
+      { accountRef: 'fundingpartner:SEK', date: '2025-02-28', currency: 'SEK', cash: '4100', principal: '14000' },
+      { accountRef: 'fundingpartner:SEK', date: '2025-03-31', currency: 'SEK', cash: '2190', principal: '13000' },
+    ])
+    const eur = result.loanBook!.filter((b) => b.currency === 'EUR')
+    expect(eur.at(-1)).toMatchObject({ cash: '76.5', principal: '100' })
+  })
+
   it('pairs transfers between the currency accounts', () => {
     const out = all.find((m) => m.sourceType === 'Till annan valuta')!
     const into = all.find((m) => m.sourceType === 'Från annan valuta')!

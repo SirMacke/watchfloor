@@ -5,8 +5,9 @@ import {
   Fingerprinter, UnknownTypes, buildMovement, hasHeaders, normalizeHeader, pairTransfers, summarize,
 } from './common.js'
 import type {
-  DerivedObservationCandidate, NamedFlowType, NamedMovementCandidate, NamedParseResult, NamedParserInfo,
+  DerivedObservationCandidate, LoanBookCandidate, NamedFlowType, NamedMovementCandidate, NamedParseResult, NamedParserInfo,
 } from './common.js'
+import { loanBookPoints, type LoanBookDay } from './loanbook.js'
 import { monthEndsBetween } from './reconstruct.js'
 
 export const SAVELEND_PARSER_ID = 'savelend-transactions'
@@ -94,10 +95,45 @@ export function parseSavelendTransactions(files: readonly SavelendFile[]): Savel
     }
   }
   pairTransfers(movements, 'savelend')
+  const loanBook = portfolios.flatMap((p) => portfolioLoanBook(movements, p.accountRef, warnings))
   return {
-    parserId: SAVELEND_PARSER_ID, parserVersion: SAVELEND_PARSER_VERSION, candidates: movements, warnings, portfolios,
+    parserId: SAVELEND_PARSER_ID, parserVersion: SAVELEND_PARSER_VERSION, candidates: movements, warnings, portfolios, loanBook,
     summary: summarize(movements, rows, 0),
   }
+}
+
+/** Cash or principal below this means the file starts after the portfolio's first deposit. */
+const ROUNDING_FLOOR = new Money(-1)
+
+/**
+ * The portfolio's loan book from its own rows, starting at zero: cash is the running sum of every row, principal at
+ * cost moves with investments, purchases, repaid principal and sales. Only for a file that starts at the first
+ * deposit (cash and principal never below zero); otherwise nothing, with a warning. The export does not say which
+ * claims were sold on (`Forward flow`) or written off, so their principal stays in the principal at cost.
+ */
+function portfolioLoanBook(movements: readonly NamedMovementCandidate[], accountRef: string, warnings: ImportWarning[]): LoanBookCandidate[] {
+  const own = movements.filter((m) => m.accountRef === accountRef).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  const currency = own[0]?.currency
+  if (!currency) return []
+  if (own.some((m) => m.currency !== currency)) {
+    warnings.push({ code: 'loan-book-unknown', message: `${accountRef}: more than one currency; no loan book is imported` })
+    return []
+  }
+  let cash = ZERO
+  let principal = ZERO
+  const days = new Map<string, LoanBookDay>()
+  for (const m of own) {
+    const amount = new Money(m.amount)
+    cash = cash.plus(amount)
+    if (m.flowType === 'buy' || m.flowType === 'sell') principal = principal.minus(amount)
+    days.set(m.date, { cash: cash.toFixed(), principal: principal.toFixed() })
+  }
+  // Rows of one day come in no particular order, so only the state at the end of a day is checked.
+  if ([...days.values()].some((d) => new Money(d.cash).lt(ROUNDING_FLOOR) || new Money(d.principal).lt(ROUNDING_FLOOR))) {
+    warnings.push({ code: 'loan-book-unknown', message: `${accountRef}: cash or principal goes below zero, so the file does not start at the first deposit; no loan book is imported` })
+    return []
+  }
+  return loanBookPoints(accountRef, currency, days)
 }
 
 export interface LoanBookMonth {
