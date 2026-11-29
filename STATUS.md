@@ -165,11 +165,49 @@ O2 KPI row (a none · b a row with Liquid, month, 12 months, 5 years), O6 spendi
 b only on Cash flow), O8 forecast (a named toggle · b Planning only), O9 space beside the net worth
 (a change breakdown · b allocation · c key figures). Log the answers in `02-DECISIONS.md`.
 
-Left for later: negative net worth is not drawn (columns need a value above zero); Data coverage lists closed
-accounts for every year; Planning inputs still show ungrouped figures with a decimal comma (U13 remainder);
+Left for later: negative net worth is not drawn (columns need a value above zero); Planning inputs still show ungrouped figures with a decimal comma (U13 remainder);
 U14 dates, U17, U18, U20–U22, U25–U28 and the rest of U15/U16/U23/U24 on other pages; the README screenshots in
 `design/app-screenshots/` predate this round (retake after the choices); `Metric`/`MetricRow` are unused
 unless O2b or O9c is picked.
+
+## Owner round 3: account pages, background, provisional months, Data (2026-11-29, branch `ui/round-3`, draft PR stacked on `ui/round-2`)
+
+The owner's eight points (brief kept outside the repo with the review image). Built (owner reviews before merge):
+
+- Account pages: every account has its own page (`/accounts/<account id>`, loans and closed accounts too) with its
+  value history, transactions or holdings, source status and links to Enter value and Import file. Every class has a
+  page (`/accounts/cash`, `brokerage`, `companies`, `p2p`, `physical`, `crypto`, `liabilities`): the sum, the history
+  of each account stacked into it (`ClassDetail`, the six largest plus "Other accounts") and the accounts as links.
+  The old short links `bank`, `broker`, `company` still answer. Group names on Accounts link to the class page.
+- Only currencies that held something are shown: in the chart for the months on screen, in the table for today
+  (`BankDetail.series`, `pockets`). The demo has a GBP balance that never held anything to prove it.
+- Tables sit in a column of readable width; the breadcrumb lists only the pages above (`Breadcrumb` has no
+  "current" entry any more); account charts take their ranges from the data and thin long ranges
+  (`useHistoryRange`).
+- Background: the dot grid stays fixed, three clouds of light drift and fade on slow CSS loops (transform and
+  opacity only, stepped; no script). Reduced motion keeps it still; a switch in the top bar turns it off, kept in
+  localStorage (`useBackdrop`). `apps/web/test/backdrop-check.mjs` checks motion, the fixed grid and main-thread cost.
+  This replaces the script-driven mask offsets described in `design/rev5/concept-rev5.md`.
+- Months that are not closed are provisional instead of missing: cash flow covers every finished month from the
+  first transaction (`flowMonths`), Planning starts from the month in progress until every finished month is closed
+  and uses built-in assumptions when no plan is stored (`defaultAssumptions`; the Overview forecast still needs a
+  stored plan). The history starts at the first close or the first value, whichever is earlier, so a first close
+  no longer hides the months before it. `WATCHFLOOR_DEMO_CLOSES=0` seeds the demo without closes.
+- Data: opens on the month to close and the accounts that lack a value, then the four tasks (add an account,
+  import a file, enter a value, close a month), sources and a month-by-month table whose empty boxes link to Enter
+  value. Accounts are listed only for the years they were open (`CoverageState` `idle`). The importer guides of
+  `docs/importers/` are bundled and shown at `/help/import` (`app/utils/guides.ts`; the Docker context allowlist
+  includes `docs/importers`). UI copy avoids internal terms; the guides were reworded to match.
+- `apps/web/test/pages-captures.mjs` captures the pages for review (`UNCLOSED=1` for the instance without closes).
+
+Owner choice still open: R3-1 class history as stacked columns (a, built) or one line per account (b, kept as a
+patch with the review image). Round 2's O2, O6, O8 and O9 are still open too.
+
+Left for later: closing many past months is one month at a time (no "close everything up to" yet); the Overview
+forecast does not use the built-in assumptions; a plan cannot be created or edited in the UI (Planning's inputs
+are not saved); Planning's P2P wind-down is a fixed figure; the cash class page does not list transfers in
+transit; entry tables for tags and the CSV column step were not restyled; audit items U14, U17, U18, U20–U22 and
+U25–U28 remain.
 
 ## Design status (2026-11-27)
 

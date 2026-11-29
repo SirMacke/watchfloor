@@ -73,7 +73,8 @@ close the month. The step to do next carries the button.
 
 ## 5. Import a first file
 
-Open **Import** (`+` → Import) and drop one or more files:
+Open **Import file** (`+` → Import, or Data → Import file) and drop one or more files. The screen links to a
+guide per bank or broker that says where to find the export (the same texts as `docs/importers/`):
 
 - A **supported export** (Avanza, Montrose, SaveLend, Kameo, FundingPartner, Wise, PayPal, Revolut, eToro) is
   recognised by its header. Map each source account in the file onto a Watchfloor account (or skip it),
@@ -96,9 +97,10 @@ curl -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:30
   http://localhost:3000/api/jobs/fx-backfill
 ```
 
-When a month's values are in, close it: **Data → Month close → Close month**. Data shows the month waiting
-to be closed and which accounts still lack a value for it. A close freezes that month's net worth with its
-inputs; a later correction creates a new revision instead of editing the old one.
+When a month's values are in, close it: **Data → Close month**, or the button on Data itself. Data shows the
+month waiting to be closed and which accounts still lack a value for it. A close freezes that month's net worth
+with its inputs; a later correction creates a new version instead of editing the old one. Until a month is
+closed it is shown as it stands today and marked "not closed": Cash flow and Planning work from the first value on.
 
 ## Next
 
