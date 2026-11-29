@@ -319,7 +319,8 @@ describe('format list and labels', () => {
     const { importFormats } = await ok<EntryContext>('GET', '/api/entry/context')
     expect(importFormats.map(f => f.id)).toEqual([...NAMED_FORMATS])
     expect(importFormats.map(f => f.institution)).toEqual(
-      ['Avanza', 'SaveLend', 'Wise', 'PayPal', 'eToro', 'Montrose', 'Kameo', 'FundingPartner', 'Revolut'])
+      ['Avanza', 'SaveLend', 'Wise', 'PayPal', 'eToro', 'Montrose', 'Kameo', 'FundingPartner', 'Revolut',
+        'Skandia', 'Northmill', 'Länsförsäkringar', 'Froda', 'Fedelta'])
     for (const format of importFormats) expect(format.label).toBe(NAMED_FORMAT_INFO[format.id].label)
   })
 

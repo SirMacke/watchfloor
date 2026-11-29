@@ -185,7 +185,7 @@ Owner: an id in the path says nothing (`/accounts/<uuid>`), and a class page is 
 
 - An account lives at `/accounts/<slug>`. The slug is the account's name in lowercase ASCII (å/ä/ö → a/a/o, other
   diacritics folded, words joined by hyphens, at most 60 characters), unique, with `-2`, `-3` on a clash. It is stored
-  (`account.slug`, migration 0003, which backfills existing accounts oldest first).
+  (`account.slug`, migration 0004, which backfills existing accounts oldest first).
 - The slug follows the name. A slug that stayed fixed would keep bookmarks alive but go stale, which is the unclear
   address this decision removes. So a rename gives a new slug, and the old one is kept in `account_slug_alias`: it
   redirects (301) to the new address for good and is never handed to another account. Renaming back takes the old

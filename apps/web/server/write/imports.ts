@@ -1,12 +1,12 @@
 import {
   accountModeAt, accountPockets, commitImport, createEntity, ensurePocket, existingFingerprints, findCompanyByName, findImportFile, getAccount,
-  getEntity, getImportFile, insertPrices, listImportFiles, setImportArchive,
+  getEntity, getImportFile, insertPrices, listImportFiles, recordCoverage, setImportArchive,
   statementLinesFor, type Database, type ImportCommit,
 } from '@watchfloor/db'
 import {
   decodeImport, IMPORT_LIMITS, ImportParseError, parseCsv, parseSie4, type CsvColumns, type CsvConfig, type NamedFile, type Sie4Result,
 } from '@watchfloor/importers'
-import { contentHash } from '@watchfloor/domain'
+import { classifyImported, contentHash } from '@watchfloor/domain'
 import type { ArchiveListResponse, NamedImportPreview, NamedImportResult, NamedOptions, ReparseResponse } from '../../shared/types/imports'
 import type {
   CsvOptions, ImportCommitRequest, ImportPreview, ImportRequest, ImportResult, InspectResponse, SieOptions,
@@ -172,9 +172,13 @@ async function prepareCsv(db: Database, bytes: Uint8Array, checksum: string, opt
       return {
         checksum, parser: PARSER_ID.csv, parserVersion: parsed.parserVersion, observations: rows,
         movements: movements.map(m => {
-          const flowType = m.flowTypeHint ?? (Number(m.amount) >= 0 ? 'income' : 'spending')
+          const hinted = m.flowTypeHint ?? (Number(m.amount) >= 0 ? 'income' : 'spending')
+          const description = m.description || '·'
+          // Spending rules (category, or tax / own transfer / income); read time applies the same rules again.
+          const rules = classifyImported({ flowType: hinted, amount: m.amount, description, counterparty: m.counterparty })
+          const flowType = rules.flowType as typeof hinted
           return { accountId: account.id, effectiveDate: m.date, amount: m.amount, unit: m.currency, flowType,
-            category: flowType === 'spending' ? 'unclassified' as const : null, description: m.description || '·',
+            category: rules.category as 'unclassified' | null, description,
             counterparty: m.counterparty ?? null, classification: 'import', sourceKind: 'import' as const, sourceScope: SOURCE_SCOPE.csv,
             sourceFingerprint: m.fingerprint }
         }),
@@ -408,6 +412,7 @@ export const namedCommitHandler: WriteHandler<NamedImportResult> = async (ctx) =
     : null
   const priced = await insertPrices(ctx.db, built.prices)
   const linked = await applyLinks(ctx.db, built.links)
+  await recordCoverage(ctx.db, built.coverage)
   await archiveImport(ctx.db, result.importId, prepared.checksum, namedArchivePayload(prepared, options, built.commit.parserVersion), config)
   await audit(ctx, result.reused ? 'import.recommitted' : 'import.committed', result.importId)
   // Legs grouped at insert count only when they were new; legs linked to stored movements are counted by applyLinks.

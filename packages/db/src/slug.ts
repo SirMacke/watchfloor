@@ -3,7 +3,7 @@
  * Lowercase ASCII letters, digits and single hyphens. Decision D-0025: the slug follows the name, and a slug an
  * account once had keeps pointing at it (`account_slug_alias`), so a rename never breaks a bookmark.
  *
- * Migration 0003 backfills existing rows with the same rules in SQL; `FOLD_FROM`/`FOLD_TO` are the letters both
+ * Migration 0004 backfills existing rows with the same rules in SQL; `FOLD_FROM`/`FOLD_TO` are the letters both
  * sides fold. Anything else with a diacritic is folded here through Unicode decomposition.
  */
 
@@ -16,7 +16,7 @@ const FOLD_GROUPS: [letters: string, to: string][] = [
   ['ÑŃŇñńň', 'n'], ['ÖÓÒÔÕØŌŐöóòôõøōő', 'o'], ['Řř', 'r'], ['ŚŠŞśšş', 's'], ['Ťť', 't'], ['ÜÚÙÛŪŮŰŲüúùûūůűų', 'u'], ['ÝŸýÿ', 'y'],
   ['ŹŻŽźżž', 'z'],
 ]
-/** The same folding as two strings of equal length, as `translate()` in migration 0003 takes it. */
+/** The same folding as two strings of equal length, as `translate()` in migration 0004 takes it. */
 export const FOLD_FROM = FOLD_GROUPS.map(([letters]) => letters).join('')
 export const FOLD_TO = FOLD_GROUPS.map(([letters, to]) => to.repeat([...letters].length)).join('')
 /** Letters that become two (the migration replaces the same ones). */

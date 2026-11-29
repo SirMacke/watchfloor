@@ -30,7 +30,7 @@ import {
   type DerivedObservationCandidate, type HoldingInstrument, type NamedFile, type NamedFormat, type NamedMovementCandidate, type NamedRun,
   type ObservationCandidate, type TradePrice,
 } from '@watchfloor/importers'
-import { contentHash } from '@watchfloor/domain'
+import { classifyImported, contentHash } from '@watchfloor/domain'
 import type {
   ImportFormatInfo, NamedImportPreview, NamedInspectResponse, NamedOptions, NamedReconstruction, NamedTransferLink,
 } from '../../shared/types/imports'
@@ -183,6 +183,8 @@ export function namedOptions(raw: unknown): NamedOptions {
 }
 
 type Movements = NonNullable<ImportCommit['movements']>
+/** Whole months a statement lists completely, for the cash-flow coverage of the mapped account. */
+interface Coverage { accountId: string, from: string, to: string, evidence: string }
 type Observations = NonNullable<ImportCommit['observations']>
 type Prices = Parameters<typeof insertPrices>[1]
 interface PendingLink { group: string, legs: ({ stored: string } | { accountId: string, sourceScope: string, fingerprint: string })[] }
@@ -192,7 +194,7 @@ export interface PreparedNamed {
   checksum: string
   files: NamedFile[]
   preview: Omit<NamedImportPreview, 'token'>
-  build: () => Promise<{ commit: ImportCommit, reconstructed: Observations, positions: Observations, prices: Prices, links: PendingLink[] }>
+  build: () => Promise<{ commit: ImportCommit, reconstructed: Observations, positions: Observations, prices: Prices, links: PendingLink[], coverage: Coverage[] }>
 }
 
 export async function prepareNamed(ctx: WriteContext, files: NamedFile[], options: NamedOptions): Promise<PreparedNamed> {
@@ -387,6 +389,14 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
     }
   }
 
+  // ── Coverage: a bank statement lists every row of its period ──
+  const coverage: Coverage[] = []
+  for (const c of run.coverage ?? []) {
+    const accountId = options.mapping[sourceKeyOf(format, { kind: 'movement', accountRef: c.accountRef, currency: '' } as NamedMovementCandidate)]
+    if (!accountId) continue
+    coverage.push({ accountId, from: c.from, to: c.to, evidence: info.label })
+    notes.push(`${name(accountId)}: every transaction from ${c.from.slice(0, 7)} to ${c.to.slice(0, 7)} is in the file, so cash flow counts these months as complete`)
+  }
   // ── Holdings (Avanza, Montrose): independent of the month-end cash toggle ──
   const positionRows: { accountId: string, position: DerivedObservationCandidate, instrument: HoldingInstrument }[] = []
   const priceRows = new Map<string, { instrument: HoldingInstrument, price: TradePrice }>()
@@ -458,9 +468,12 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
       }
       const movementRows: Movements = mappedMoves.map(x => {
         const group = groupOf.get(`${x.accountId}|${x.scope}|${x.m.fingerprint}`) ?? null
-        const flowType = group ? 'transfer' : dbFlowType(format, x.m)
+        const description = (x.m.description || x.m.sourceType || '·').slice(0, 500)
+        // Spending rules (category, or tax / own transfer / income); read time applies the same rules again.
+        const rules = group ? null : classifyImported({ flowType: dbFlowType(format, x.m), amount: x.m.amount, description, counterparty: x.m.counterparty })
+        const flowType = (rules?.flowType ?? 'transfer') as FlowType
         return { accountId: x.accountId, effectiveDate: x.m.date, amount: x.m.amount, unit: x.m.currency, flowType,
-          category: flowType === 'spending' ? 'unclassified' as const : null, description: (x.m.description || x.m.sourceType || '·').slice(0, 500),
+          category: (rules?.category ?? null) as Movements[number]['category'], description,
           counterparty: x.m.counterparty ?? null, transferGroup: group, classification: 'import', sourceKind: 'import' as const,
           sourceScope: x.scope, sourceFingerprint: x.m.fingerprint }
       })
@@ -501,6 +514,7 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
         commit: { checksum, parser: format, parserVersion: run.parserVersion, movements: movementRows, observations: observationRows },
         reconstructed, positions, prices,
         links: options.linkTransfers ? links.filter(l => l.legs.some(leg => 'stored' in leg)) : [],
+        coverage,
       }
     },
   }

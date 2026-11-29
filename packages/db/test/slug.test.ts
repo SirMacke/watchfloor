@@ -115,14 +115,14 @@ describe('account slugs in the database', () => {
       const db = fresh.db
       await db.insert(entity).values({ id: 'e1', name: 'Test holder', kind: 'company' })
       await db.insert(institution).values({ id: 'i1', name: 'Test bank' })
-      // As a database looks before migration 0003: accounts without a slug, in opening order.
+      // As a database looks before migration 0004: accounts without a slug, in opening order.
       const names = ['Sparkonto Östra (ISK)', 'ÅÄÖ åäö', 'Savings', 'Savings', 'Crypto', 'Straße & Æble', '···', 'Demo Bank · Savings', 'x'.repeat(80)]
       await db.insert(account).values(names.map((name, index) => ({
         ...fields, id: `acc_${index}`, name, slug: `placeholder-${index}`, openedOn: `2020-01-${String(index + 1).padStart(2, '0')}`,
       })))
       await db.execute(sql`alter table account alter column slug drop not null`)
       await db.execute(sql`update account set slug = null`)
-      const migration = readFileSync(fileURLToPath(new URL('../migrations/0003_account_slug.sql', import.meta.url)), 'utf8')
+      const migration = readFileSync(fileURLToPath(new URL('../migrations/0004_account_slug.sql', import.meta.url)), 'utf8')
       const backfill = migration.split('--> statement-breakpoint').find(statement => statement.includes('DO $$'))!
       await db.execute(sql.raw(backfill))
       const rows = await db.select({ id: account.id, slug: account.slug }).from(account).orderBy(account.openedOn)
