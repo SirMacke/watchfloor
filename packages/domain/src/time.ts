@@ -60,10 +60,22 @@ function localInstant(value: string, timezone: string): number {
   return after
 }
 
+// Start of each calendar day in each timezone. Resolving one takes several Intl calls and the engine compares
+// the same few thousand dates millions of times on a large dataset, so each is resolved once per process.
+const dayStarts = new Map<string, number>()
+const DAY_START_LIMIT = 200_000
+
 export function effectiveMs(date: EffectiveDate, timezone: string): number {
   if (!datePattern.test(date)) return instantMs(date)
-  utcDate(date)
-  return localInstant(`${date}T00:00:00`, timezone)
+  const key = `${timezone} ${date}`
+  let ms = dayStarts.get(key)
+  if (ms === undefined) {
+    utcDate(date)
+    ms = localInstant(`${date}T00:00:00`, timezone)
+    if (dayStarts.size >= DAY_START_LIMIT) dayStarts.clear()
+    dayStarts.set(key, ms)
+  }
+  return ms
 }
 
 export function effectiveDay(date: EffectiveDate, timezone: string): string {

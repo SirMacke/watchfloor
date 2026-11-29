@@ -33,6 +33,9 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   (D-0024).
 - **Checks:** unit and DB tests (Vitest, Postgres 17 in CI), typecheck, gitleaks over the history, a local-mode
   smoke test, the Compose overlay, an image build on `main`.
+- **Scale:** every page answers in under 0.3 s on a real-scale instance (~60k movements, ~20k daily FX rates);
+  scale tests hold them to a budget (`apps/web/server/README.md`, "Scale"). Until 2026-11-29 a P2P account page
+  pinned the server for minutes (an FX scan per movement).
 
 ## In flight
 
@@ -58,6 +61,7 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   the import wizard does not show the holdings and prices counts that the API returns.
 - A broker account valued by its total has no screen to record positions by hand: they come from an importer.
   Until then its history stays undivided.
+- A read-model rebuild after a data change takes about 3 s on a real-scale instance.
 - The README screenshots in `design/app-screenshots/` predate the drill-down and the history by holding.
 
 ## Hosting target

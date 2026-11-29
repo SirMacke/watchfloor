@@ -1,5 +1,5 @@
 import { compareText, decimal, ONE, sum, ZERO } from './math'
-import { DEFAULT_TIMEZONE, effectiveMs, eligible, instantMs } from './time'
+import { DEFAULT_TIMEZONE, effectiveMs, instantMs } from './time'
 import type { AsOf } from './time'
 import type { AccountType, EffectiveDate, FxRate, Instant, OwnershipInterest, ReportingPolicy, SourceKind, SourcePrecedence } from './types'
 
@@ -79,6 +79,50 @@ export interface ResolvedFx {
   effectiveDate?: EffectiveDate
 }
 
+interface IndexedRate { rate: FxRate; effective: number; recorded: number; provider: string }
+interface PairRates {
+  /** Newest effective date first. */
+  rows: IndexedRate[]
+  /** Per provider precedence: the best rank of `rows[i..]`, so a lookup knows when nothing older can win. */
+  floors: Map<string, number[]>
+}
+interface FxIndex { length: number; pairs: Map<string, FxRate[]>; prepared: Map<string, PairRates> }
+const fxIndexes = new WeakMap<readonly FxRate[], FxIndex>()
+const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`)
+
+/**
+ * The rates of one currency pair (either direction) with their instants resolved, newest effective date first,
+ * kept per rate list and timezone. A real history (tens of thousands of daily rates) is then grouped and sorted
+ * once instead of scanned on every lookup. The list is keyed by identity; a changed length (rows pushed after a
+ * lookup) rebuilds the index.
+ */
+function pairRates(rates: readonly FxRate[], a: string, b: string, timezone: string): PairRates {
+  let index = fxIndexes.get(rates)
+  if (!index || index.length !== rates.length) {
+    const pairs = new Map<string, FxRate[]>()
+    for (const rate of rates) {
+      const key = pairKey(rate.fromCurrency, rate.toCurrency)
+      const list = pairs.get(key)
+      if (list) list.push(rate)
+      else pairs.set(key, [rate])
+    }
+    index = { length: rates.length, pairs, prepared: new Map() }
+    fxIndexes.set(rates, index)
+  }
+  const key = `${timezone}|${pairKey(a, b)}`
+  let prepared = index.prepared.get(key)
+  if (!prepared) {
+    const rows = (index.pairs.get(pairKey(a, b)) ?? []).map((rate) => ({
+      rate, effective: effectiveMs(rate.effectiveDate, timezone),
+      recorded: rate.recordedAt === undefined ? -Infinity : instantMs(rate.recordedAt),
+      provider: rate.provider.toLowerCase(),
+    })).sort((x, y) => y.effective - x.effective)
+    prepared = { rows, floors: new Map() }
+    index.prepared.set(key, prepared)
+  }
+  return prepared
+}
+
 /**
  * Latest rate on or before the cutoff from the most preferred provider that has one; either direction.
  * Returns undefined when no rate exists: callers must treat that as missing, never as 1.
@@ -87,16 +131,43 @@ export function resolveFx(rates: readonly FxRate[], currency: string, policy: Cl
   if (currency === policy.baseCurrency) return { rate: ONE }
   const base = policy.baseCurrency
   const preference = policy.fxProviderPrecedence.map((provider) => provider.toLowerCase())
-  const rank = (rate: FxRate) => {
-    const index = preference.indexOf(rate.provider.toLowerCase())
+  const rank = (provider: string) => {
+    const index = preference.indexOf(provider)
     return index < 0 ? preference.length : index
   }
-  const candidates = rates.filter((rate) =>
-    ((rate.fromCurrency === currency && rate.toCurrency === base)
-      || (rate.fromCurrency === base && rate.toCurrency === currency)) && eligible(rate, at))
-  if (candidates.length === 0) return undefined
-  const bestRank = Math.min(...candidates.map(rank))
-  const quote = pickLatest(candidates.filter((rate) => rank(rate) === bestRank), at.timezone)!
+  const { rows, floors } = pairRates(rates, currency, base, at.timezone)
+  const precedence = preference.join('|')
+  let floor = floors.get(precedence)
+  if (!floor) {
+    floor = new Array<number>(rows.length)
+    let best = Infinity
+    for (let i = rows.length - 1; i >= 0; i--) floor[i] = best = Math.min(best, rank(rows[i]!.provider))
+    floors.set(precedence, floor)
+  }
+  // First row on or before the cutoff.
+  let low = 0
+  let high = rows.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (rows[middle]!.effective > at.effective) low = middle + 1
+    else high = middle
+  }
+  // The most preferred provider with any eligible rate wins, then its latest effective date; `pickLatest` breaks
+  // ties on that date (recorded-at, then id), exactly as over the whole list. Walking newest first, the first row
+  // of a better rank is that rank's latest; the walk stops once no older row can have a better rank.
+  let bestRank = Infinity
+  let latest = -Infinity
+  let tied: FxRate[] = []
+  for (let i = low; i < rows.length; i++) {
+    const row = rows[i]!
+    if (row.effective < latest && floor[i]! >= bestRank) break
+    if (row.recorded > at.recorded) continue
+    const ranked = rank(row.provider)
+    if (ranked < bestRank) { bestRank = ranked; latest = row.effective; tied = [row.rate] }
+    else if (ranked === bestRank && row.effective === latest) tied.push(row.rate)
+  }
+  if (tied.length === 0) return undefined
+  const quote = pickLatest(tied, at.timezone)!
   const scale = decimal(quote.rate)
   if (scale.lte(0)) throw new RangeError(`Invalid FX rate: ${quote.id}`)
   return {
