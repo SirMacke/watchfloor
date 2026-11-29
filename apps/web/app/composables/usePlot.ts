@@ -67,7 +67,8 @@ export function usePlot(options: PlotOptions) {
     const element = host.value
     if (!element) return
     const measure = () => {
-      dismiss()
+      // A new width moves every mark, so the detail no longer points at one. A new height alone does not.
+      if (element.clientWidth !== width.value) dismiss()
       width.value = element.clientWidth
       height.value = element.clientHeight
     }

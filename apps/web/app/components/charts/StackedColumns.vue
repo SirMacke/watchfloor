@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AssetClass, AssetClassInfo, Milestone, MonthState, SpendingTag, WealthMonth } from '#shared/types/dashboard'
+import type { AssetClass, AssetClassInfo, ClassHistory, Milestone, MonthState, SpendingTag, WealthMonth } from '#shared/types/dashboard'
 
 /**
  * Net worth over time as columns stacked by asset class, on a labelled value grid. Optional layers: the
@@ -13,6 +13,10 @@ import type { AssetClass, AssetClassInfo, Milestone, MonthState, SpendingTag, We
  * Drill-down: a class segment can be picked (click; or arrow up and down to a class, then Enter), which emits
  * `pick`. With `only` set the chart shows that class alone, at its own value and on its own scale; the layers
  * that describe net worth (the forecast band, the cost of a tag) are left out. Picking it again asks to go back.
+ *
+ * With `accounts` as well, each column of that class is stacked by the accounts in it, at the same height. The
+ * detail lists the month's accounts, largest first, and picking an account's segment emits `open` with the
+ * address of its page. The forecast stays one segment: it is planned per class, not per account.
  */
 const props = withDefaults(defineProps<{
   history: WealthMonth[]
@@ -26,10 +30,12 @@ const props = withDefaults(defineProps<{
   tag?: SpendingTag | null
   /** Show this class alone. */
   only?: AssetClass | null
+  /** The months of the class shown alone, split by account. Used when it is the split of `only`. */
+  accounts?: ClassHistory | null
   stateTrack?: boolean
   label: string
-}>(), { forecast: () => [], upside: () => [], downside: () => [], tag: null, only: null, stateTrack: true })
-const emit = defineEmits<{ pick: [key: AssetClass] }>()
+}>(), { forecast: () => [], upside: () => [], downside: () => [], tag: null, only: null, accounts: null, stateTrack: true })
+const emit = defineEmits<{ pick: [key: AssetClass]; open: [href: string] }>()
 
 interface Column {
   key: string
@@ -101,11 +107,28 @@ const flags = computed(() => {
   return byColumn
 })
 
+/** The class shown alone, split by account: its series and each month's value per series. */
+const split = computed(() => {
+  const data = props.only && props.accounts?.asset === props.only ? props.accounts : null
+  return data && { series: data.series, months: new Map(data.history.map(month => [monthKey(month), month.values.map(Number)])) }
+})
+/** A segment is keyed by its class, or by the place of its account among the series. */
+const ACCOUNT = 'account-'
+const seriesOf = (key: string | null) => key?.startsWith(ACCOUNT) ? split.value?.series[Number(key.slice(ACCOUNT.length))] : undefined
+/** What a click or Enter on a segment does: open the account's page, or show the class alone (or all again). */
+function choose(key: string) {
+  const href = seriesOf(key)?.href
+  if (href) emit('open', href)
+  else if (!split.value) emit('pick', key as AssetClass)
+}
+/** A segment that leads somewhere. Split by account, only the accounts do: not the forecast, nor a part without a page. */
+const aimable = (key: string | null) => key && (split.value ? seriesOf(key)?.href : true) ? key : null
+
 const onFlag = ref(false)
-/** The class under the pointer, or reached with the arrow keys: the one a click or Enter picks. */
-const aimed = ref<AssetClass | null>(null)
+/** The segment under the pointer, or reached with the arrow keys: the one a click or Enter picks. */
+const aimed = ref<string | null>(null)
 const touched = ref(false)
-watch(() => props.only, () => { aimed.value = null })
+watch([() => props.only, split], () => { aimed.value = null })
 const hatch = 'tag-hatch'
 const shade = (key: AssetClass, dimmed: boolean) => dimmed ? `color-mix(in srgb, var(--${key}) 54%, #171717)` : `var(--${key})`
 
@@ -136,18 +159,24 @@ const columns = computed(() => {
     const total = worth(d)
     // Deduct debt from the first classes so the column height equals net worth. One class alone is shown whole.
     let debt = props.only ? 0 : d.debt
-    const parts = total > 0 ? props.classes.filter(({ key }) => !props.only || key === props.only).map(({ key }) => {
-      const offset = Math.min(debt, d.assets[key])
-      debt -= offset
-      return [key, d.assets[key] - offset] as const
-    }).filter(([, value]) => value > 0) : []
+    // The class shown alone is stacked by its accounts where their values are known: not in the forecast.
+    const byAccount = d.projected ? undefined : split.value?.months.get(d.key)
+    const parts: (readonly [key: string, value: number, fill: string])[] = total <= 0 ? [] : byAccount
+      ? byAccount.map((value, index) => [ACCOUNT + index, value, split.value!.series[index]!.color] as const).filter(([, value]) => value > 0)
+      : props.classes.filter(({ key }) => !props.only || key === props.only).map(({ key }) => {
+          const offset = Math.min(debt, d.assets[key])
+          debt -= offset
+          return [key, d.assets[key] - offset, shade(key, d.projected)] as const
+        }).filter(([, value]) => value > 0)
+    // The parts share the column's height in proportion: it stays the height of `total` whatever they add up to.
+    const sum = parts.reduce((all, [, value]) => all + value, 0)
     const available = Math.max(0, y(0) - y(total) - gap * (parts.length - 1 + Number(tagCost > 0)))
     let bottom = y(0)
-    const segments = parts.map(([key, value], position) => {
-      const segmentHeight = Math.max(0, available * value / total)
+    const segments = parts.map(([key, value, fill], position) => {
+      const segmentHeight = Math.max(0, available * value / sum)
       const top = bottom - segmentHeight
       bottom = top - gap
-      return { key, x: left, y: top, height: segmentHeight, rounded: position === parts.length - 1, fill: shade(key, d.projected) }
+      return { key, x: left, y: top, height: segmentHeight, rounded: position === parts.length - 1, fill }
     })
     const cap = tagCost > 0 ? { path: topBar(left + .5, y(d.net + tagCost), Math.max(1, barWidth - 1), y(d.net) - y(d.net + tagCost)), cost: tagCost } : null
     const gapY = d.gap && (!props.only || d.gap.asset === props.only) ? y(total) + (tagCost ? 2 : 0) - 3 : null
@@ -277,6 +306,11 @@ const tip = computed(() => {
   }
   const only = props.only
   const gross = props.classes.reduce((total, asset) => total + d.assets[asset.key], 0)
+  // The class shown alone, split by account: the month's accounts, largest first, each keyed with its colour.
+  const held = d.projected ? undefined : split.value?.months.get(d.key)
+  const accounts: (readonly [string, string, string?])[] = onFlag.value || !held ? [] : held
+    .map((value, index) => ({ value, series: split.value!.series[index]! })).filter(row => row.value > 0)
+    .sort((a, b) => b.value - a.value).map(row => [row.series.label, fmt(row.value), row.series.color] as const)
   // Rows read like the column: the top segment first, each keyed with its colour. Classes that hold nothing stay out.
   const values: (readonly [string, string, string?])[] = onFlag.value ? [] : only
     ? (d.assets[only] && gross > 0 ? [['Share of assets', percent(d.assets[only] / gross, 1)] as const] : [])
@@ -292,20 +326,21 @@ const tip = computed(() => {
     : []
   const notes = (flags.value.get(index) ?? []).filter(event => event.label !== tag?.label && !(tag && event.tagId === tag.id) && index !== tagStart.value)
   const aim = onFlag.value ? undefined : props.classes.find(asset => asset.key === aimed.value)
+  const account = onFlag.value ? undefined : seriesOf(aimed.value)
   const again = touched.value ? 'Tap again' : 'Click'
   return {
     title: monthName(d, true), status: STATUS[d.state], value: money(worth(d)),
-    tagName: tagRows.length ? tag!.label : '', tagRows, values, range, note: notes.map(event => event.label).join(' · '),
+    tagName: tagRows.length ? tag!.label : '', tagRows, accounts, values, range, note: notes.map(event => event.label).join(' · '),
     gap: d.gap && (!only || d.gap.asset === only) ? d.gap.source + ' · ' + d.gap.reason : '',
-    aim: only ? undefined : aim?.label,
-    hint: !aim ? '' : only ? `${again} to show all classes` : `${again} to show only ${aim.name}`,
+    aim: account?.label ?? (only ? undefined : aim?.label),
+    hint: account ? `${again} to open ${account.label}` : !aim ? '' : only ? `${again} to show all classes` : `${again} to show only ${aim.name}`,
   }
 })
 
-/** The class segment of a column under the pointer. */
+/** The segment of a column under the pointer, when it is one that leads somewhere. */
 function segmentUnder(index: number, event: MouseEvent) {
   const box = host.value?.getBoundingClientRect()
-  return box ? segmentAt(columns.value[index]?.segments ?? [], event.clientY - box.top) : null
+  return box ? aimable(segmentAt(columns.value[index]?.segments ?? [], event.clientY - box.top)) : null
 }
 function inspect(index: number, flag: boolean) {
   const handlers = hit(index, flag)
@@ -325,7 +360,7 @@ function inspect(index: number, flag: boolean) {
       const pick = key && (!touched.value || (selected.value === index && aimed.value === key))
       aimed.value = key
       handlers.click(event)
-      if (pick) emit('pick', key)
+      if (pick) choose(key)
     },
   }
 }
@@ -342,14 +377,14 @@ function onKeydown(event: KeyboardEvent) {
     event.preventDefault()
     touched.value = false
     if (selected.value === null) select(past.value - 1)
-    const keys = (columns.value[selected.value ?? 0]?.segments ?? []).map(segment => segment.key)
+    const keys = (columns.value[selected.value ?? 0]?.segments ?? []).flatMap(segment => aimable(segment.key) ?? [])
     const at = aimed.value ? keys.indexOf(aimed.value) : -1
     aimed.value = keys.length ? keys[Math.max(0, Math.min(keys.length - 1, at < 0 ? (event.key === 'ArrowUp' ? 0 : keys.length - 1) : at + (event.key === 'ArrowUp' ? 1 : -1)))]! : null
     return
   }
   if ((event.key === 'Enter' || event.key === ' ') && aimed.value && selected.value !== null) {
     event.preventDefault()
-    return emit('pick', aimed.value)
+    return choose(aimed.value)
   }
   listeners.keydown(event)
   // A class stays aimed at only while the month it was found in still shows it.
@@ -364,8 +399,10 @@ function onBlur() {
   listeners.blur()
 }
 const tagFlag = computed(() => markers.value.find(marker => marker.starts))
-/** Segments of the other classes step back while one class is aimed at. */
-const faded = (key: AssetClass) => Boolean(aimed.value && !props.only && aimed.value !== key)
+/** The other segments step back while one is aimed at: the other classes, or the other accounts of the class. */
+const faded = (key: string) => Boolean(aimed.value && (!props.only || split.value) && aimed.value !== key)
+/** A segment is marked with the class it belongs to and, when it is an account's, with the account. */
+const marks = (key: string) => ({ 'data-class': props.only ?? key, 'data-account': seriesOf(key)?.label })
 </script>
 
 <template>
@@ -392,9 +429,9 @@ const faded = (key: AssetClass) => Boolean(aimed.value && !props.only && aimed.v
         <g v-for="column in columns" :key="column.d.key">
           <template v-for="segment in column.segments" :key="segment.key">
             <path v-if="segment.rounded" class="class-segment" :class="{ faded: faded(segment.key) }" :d="topBar(segment.x, segment.y, layout.barWidth, segment.height)"
-              :fill="segment.fill" :data-class="segment.key" :data-month="column.d.key" />
+              :fill="segment.fill" v-bind="marks(segment.key)" :data-month="column.d.key" />
             <rect v-else class="class-segment" :class="{ faded: faded(segment.key) }" :x="segment.x" :y="segment.y" :width="layout.barWidth" :height="segment.height"
-              :fill="segment.fill" :data-class="segment.key" :data-month="column.d.key" />
+              :fill="segment.fill" v-bind="marks(segment.key)" :data-month="column.d.key" />
           </template>
           <rect v-if="column.gapY !== null" :x="column.left" :y="column.gapY" :width="layout.barWidth" height="3" :fill="`url(#${hatch})`" />
           <path v-if="column.cap" class="tag-cap" :d="column.cap.path" :data-month="column.d.key" :data-cost="column.cap.cost" />
@@ -439,6 +476,7 @@ const faded = (key: AssetClass) => Boolean(aimed.value && !props.only && aimed.v
           <strong>{{ tip.tagName }}</strong>
           <TipRows :rows="tip.tagRows" />
         </div>
+        <div v-if="tip.accounts.length" class="tooltip-note"><TipRows :rows="tip.accounts" :active="tip.aim" /></div>
         <div v-if="tip.values.length" class="tooltip-note"><TipRows :rows="tip.values" :active="tip.aim" /></div>
         <div v-if="tip.range.length" class="tooltip-note"><TipRows :rows="tip.range" /></div>
         <p v-if="tip.note" class="tooltip-note">{{ tip.note }}</p>

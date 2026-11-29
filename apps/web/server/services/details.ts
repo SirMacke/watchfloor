@@ -13,14 +13,14 @@ import {
   type Asset, type AssetEvent, type FxRate, type OwnershipInterest,
 } from '@watchfloor/domain'
 import type {
-  AccountDetail, BankDetail, BridgeStep, BrokerDetail, ClassAccount, ClassDetail, CompanyDetail, CryptoDetail, DetailStatus, P2PDetail, Period,
-  PhysicalDetail, SeriesKey, StatementRow,
+  AccountDetail, AssetClass, BankDetail, BridgeStep, BrokerDetail, ClassAccount, ClassDetail, ClassHistory, CompanyDetail, CryptoDetail, DetailStatus,
+  P2PDetail, Period, PhysicalDetail, SeriesKey, StatementRow,
 } from '../../shared/types/dashboard'
 import { MON, MONTH } from '../../shared/utils/format'
 import { isoWithOffset, now } from './clock'
 import { accountHref, classHref, companyEntityOf, primaryAccount, wealthMonth } from './dashboard'
 import {
-  accountWorth, amount, isClosed, monthInputs, monthTotals, num, splitMonth, type AccountInfo, type ClassKey, type Model, type Row,
+  accountWorth, amount, isClosed, monthInputs, monthTotals, num, splitMonth, whole, type AccountInfo, type ClassKey, type Model, type Row,
 } from './model'
 import { sourceInfos } from './sources'
 
@@ -44,6 +44,12 @@ const shortYear = (month: string) => `${MON[Number(month.slice(5, 7)) - 1]} ’$
 /** The class page behind `/assets/<id>`; null for anything but a class id, or a class without accounts. */
 export function classPage(model: Model, id: string): ClassDetail | null {
   return Object.hasOwn(CLASS_IDS, id) ? classDetail(model, CLASS_IDS[id]!) : null
+}
+
+/** A class's month-ends by account, for the Overview; null for anything but an asset class with accounts. */
+export function classHistoryPage(model: Model, id: string): ClassHistory | null {
+  const cls = Object.hasOwn(CLASS_IDS, id) ? CLASS_IDS[id]! : null
+  return cls && cls !== 'loan' ? classHistory(model, cls) : null
 }
 
 /** The account a link or API call names: by slug, by id, or by a slug it had before a rename. */
@@ -184,8 +190,10 @@ const shadesOf = (color: string) => [
 const OTHER_COLOR = '#5d6470'
 /** Money in the account that is in no holding. */
 const CASH_COLOR = '#a4a9b3'
-/** A month whose total is known but not what it was made of: the class colour, held back. */
+/** A value that is known but not what it is made of: the class colour, held back. */
 const undividedOf = (color: string) => `color-mix(in srgb, ${color} 44%, #1d1d1d)`
+/** What the holdings on record, and a cash balance on record, do not explain of an account's value. */
+const UNEXPLAINED = 'Not broken down'
 /** Holdings the history names before the rest are summed as "Other". */
 const HOLDING_SERIES = 6
 
@@ -264,11 +272,49 @@ function holdingsOf(model: Model, info: AccountInfo): (month: string) => Map<str
 }
 
 /**
+ * Cash in a broker account at each month-end, in the base currency; null where no cash balance is on record.
+ *
+ * An account valued by its parts: its pockets, as the valuation counted them. An account valued by its total:
+ * its pocket balances on record at that month-end, as long as they are at least as new as the holdings they
+ * stand next to (an older balance says nothing about what later trades left). What an account's total exceeds
+ * its holdings by is not cash on that ground alone: holdings carried at an old price leave such a gap too.
+ */
+function cashOf(model: Model, info: AccountInfo): (month: string) => number | null {
+  const own = model.rows.observation.filter(o => o.accountId === info.row.id)
+  const pockets = own.filter(o => o.scope === 'pocket' && o.pocketId)
+    .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || isoInstant(a.recordedAt).localeCompare(isoInstant(b.recordedAt)))
+  const pocketDates = [...new Set(pockets.map(o => o.effectiveDate))].map(date => ({ date }))
+  const positionDates = [...new Set(own.filter(o => o.scope === 'position' && o.instrumentId).map(o => o.effectiveDate))].sort().map(date => ({ date }))
+  const { fx } = market(model)
+  const base = model.policy.baseCurrency
+  return (month) => {
+    const parts = model.accountValuation(month, info.row.id)?.components.filter(c => c.included) ?? []
+    if (parts.some(c => c.kind === 'position' || c.kind === 'pocket') && !parts.some(c => c.kind === 'account')) {
+      return sum(parts.filter(c => c.kind === 'pocket').map(c => Number(c.baseValue ?? 0)))
+    }
+    const last = endOf(month)
+    const set = latestAt(pocketDates, last)
+    if (!set || set.date < (latestAt(positionDates, last)?.date ?? '')) return null
+    // A corrected balance is recorded later for the same day: the last row of a pocket wins.
+    const balances = new Map<string, (typeof pockets)[number]>()
+    for (const o of pockets) if (o.effectiveDate === set.date) balances.set(o.pocketId!, o)
+    let cash = 0
+    for (const o of balances.values()) {
+      const rate = o.unit === base ? 1 : latestAt(fx.get(o.unit), last)?.rate
+      if (!rate) return null
+      cash += Number(o.amount ?? 0) * rate
+    }
+    return cash
+  }
+}
+
+/**
  * A month-end value history split by holding, for the stacked chart of an account page. The total stays the
- * valued figure: holdings stack up to it, what is left is cash, and holdings that add up to more than the
- * total are scaled to fit. Series, bottom of the stack first: the largest holdings now (then by their peak),
- * "Other" for the long tail, "Cash", and "No breakdown" for months without a record of the holdings. An
- * account with no such record at all keeps one series, its total.
+ * valued figure: holdings stack up to it, and holdings that add up to more than the total are scaled to fit.
+ * What they leave of it is cash as far as a cash balance on record says so (`cash`), and "Not broken down"
+ * beyond that. Series, bottom of the stack first: the largest holdings now (then by their peak), "Other" for
+ * the long tail, "Cash", and "Not broken down", which is also all of a month without a record of the holdings.
+ * An account with no such record at all keeps one series, its total.
  */
 function holdingHistory(options: {
   months: string[]
@@ -280,21 +326,28 @@ function holdingHistory(options: {
   /** The class colour and the label of the single series when nothing is ever split. */
   color: string
   totalLabel: string
+  /**
+   * The cash on record at a month-end, null when none is. Left out, all that the holdings leave of the total is
+   * cash: an account valued by its parts is its holdings and its pockets, nothing else.
+   */
+  cash?(month: string): number | null
 }) {
   const months = options.months.map((month) => {
     const total = Math.max(0, options.total(month))
     const held = options.held(month)
-    if (!held) return { total, parts: null, cash: 0 }
+    if (!held) return { total, parts: null, cash: 0, rest: total }
     const parts = new Map([...held].filter(([, value]) => value > 0))
     const invested = sum(parts.values())
     if (invested > total) for (const [key, value] of parts) parts.set(key, value * total / invested)
-    return { total, parts, cash: Math.max(0, total - invested) }
+    const left = Math.max(0, total - invested)
+    const cash = options.cash ? Math.min(left, Math.max(0, options.cash(month) ?? 0)) : left
+    return { total, parts, cash, rest: left - cash }
   })
   const keys = [...new Set(months.flatMap(month => [...month.parts?.keys() ?? []]))]
   if (!keys.length) {
     return {
       series: [{ label: options.totalLabel, color: options.color }] as SeriesKey[], values: months.map(month => [amount(month.total)]),
-      split: false, colorOf: () => undefined as string | undefined, cashColor: undefined as string | undefined,
+      split: false, colorOf: () => undefined as string | undefined, cashColor: undefined as string | undefined, restColor: undefined as string | undefined,
     }
   }
   const now = months.at(-1)!.parts
@@ -303,21 +356,21 @@ function holdingHistory(options: {
   const limit = Math.min(HOLDING_SERIES, options.palette.length)
   const named = ranked.slice(0, ranked.length > limit ? limit - 1 : limit)
   const rest = ranked.slice(named.length)
-  // Under one unit is rounding, not cash.
-  const cash = months.some(month => month.parts && month.cash >= 1)
-  const undivided = months.some(month => !month.parts && month.total > 0)
+  // Under one unit is rounding, not cash and not a gap.
+  const cash = months.some(month => month.cash >= 1)
+  const unexplained = months.some(month => month.rest >= 1)
   const series: SeriesKey[] = [
     ...named.map((key, index) => ({ label: options.label(key), color: options.palette[index]! })),
     ...(rest.length ? [{ label: `Other (${rest.length})`, color: OTHER_COLOR }] : []),
     ...(cash ? [{ label: 'Cash', color: CASH_COLOR }] : []),
-    ...(undivided ? [{ label: 'No breakdown', color: undividedOf(options.color) }] : []),
+    ...(unexplained ? [{ label: UNEXPLAINED, color: undividedOf(options.color) }] : []),
   ]
   const values = months.map((month) => {
     const raw = [
       ...named.map(key => month.parts?.get(key) ?? 0),
       ...(rest.length ? [sum(rest.map(key => month.parts?.get(key) ?? 0))] : []),
-      ...(cash ? [month.parts && month.cash >= 1 ? month.cash : 0] : []),
-      ...(undivided ? [month.parts ? 0 : month.total] : []),
+      ...(cash ? [month.cash >= 1 ? month.cash : 0] : []),
+      ...(unexplained ? [month.rest >= 1 ? month.rest : 0] : []),
     ]
     // Each part is rounded on its own; the largest carries the difference, so the column adds up to the value.
     const rounded = raw.map(Math.round)
@@ -326,7 +379,7 @@ function holdingHistory(options: {
     return rounded.map(value => amount(Math.max(0, value)))
   })
   return {
-    series, values, split: true, cashColor: cash ? CASH_COLOR : undefined,
+    series, values, split: true, cashColor: cash ? CASH_COLOR : undefined, restColor: unexplained ? undividedOf(options.color) : undefined,
     colorOf: (key: string) => named.includes(key) ? options.palette[named.indexOf(key)]! : rest.includes(key) ? OTHER_COLOR : undefined,
   }
 }
@@ -363,25 +416,37 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
     return {
       key: o.instrumentId!, name: instrument.name, kind: instrument.kind === 'fund' ? 'Fund' : 'Stock', units: amount(o.quantity!, 4),
       price: quote ? amount(quote.price, 2) : null, ...(quote && quote.currency !== model.policy.baseCurrency ? { currency: quote.currency } : {}),
+      ...(quote ? { priced: quote.effectiveDate.slice(0, 10) } : {}), lastTrade: Boolean(quote?.provider.startsWith('trade:')),
       value: amount(marketValue), share: value ? marketValue.toNumber() / value : 0,
       change: quote && yearAgoQuote ? num(quote.price).div(yearAgoQuote.price).minus(1).toNumber() : null,
     }
   }).sort((a, b) => Number(b.value) - Number(a.value))
   const instrumentName = (id: string) => model.rows.instrument.find(i => i.id === id)?.name ?? id
+  const cashAt = cashOf(model, info)
   const split = holdingHistory({
     months, total: month => accountWorth(model, month, info.row.id) ?? 0, held: holdingsOf(model, info), label: instrumentName,
-    palette: shadesOf('var(--broker)'), color: 'var(--broker)', totalLabel: 'Value',
+    palette: shadesOf('var(--broker)'), color: 'var(--broker)', totalLabel: 'Value', cash: cashAt,
   })
   // The table and the chart share their colours: a holding wears the colour of its series.
-  const holdings: BrokerDetail['holdings'] = held.map(({ key, ...holding }) => {
+  const holdings: BrokerDetail['holdings'] = held.map(({ key, lastTrade: _lastTrade, ...holding }) => {
     const color = split.colorOf(key)
     return { ...holding, ...(color ? { color } : {}) }
   })
   if (holdings.length) {
-    const cash = value - sum(holdings.map(h => Number(h.value)))
-    holdings.push({ name: 'Cash', units: null, price: null, value: amount(cash), share: value ? cash / value : 0, change: null,
-      ...(split.cashColor ? { color: split.cashColor } : {}) })
+    // The rows add up to the account's value. Cash is listed only where a cash balance says so; what is then
+    // left is named for what it is: the part of the value that the holdings at their prices do not explain.
+    const rest = (name: string, kind: 'cash' | 'unexplained', figure: number, color: string | undefined) => holdings.push({
+      name, units: null, price: null, value: amount(figure), share: value ? figure / value : 0, change: null, rest: kind, ...(color ? { color } : {}),
+    })
+    const known = cashAt(current)
+    const cash = known === null ? 0 : whole(known)
+    const left = value - sum(holdings.map(h => Number(h.value))) - cash
+    if (known !== null) rest('Cash', 'cash', cash, split.cashColor)
+    if (left) rest(UNEXPLAINED, 'unexplained', left, split.restColor)
   }
+  const priced = held.flatMap(h => h.priced ? [h.priced] : []).sort()
+  const pricing: BrokerDetail['pricing'] = priced.length
+    ? { from: priced[0]!, to: priced.at(-1)!, lastTrade: held.every(h => !h.priced || h.lastTrade) } : undefined
 
   const year = Number(current.slice(0, 4))
   const quarters = [1, 4, 7, 10].map((start, index) => {
@@ -400,7 +465,7 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
     history: months.map((month, index) => ({
       ...period(model, month), value: amount(accountWorth(model, month, info.row.id) ?? 0), deposits: amount(deposits(month)), values: split.values[index]!,
     })),
-    holdings, accountId: info.row.id,
+    holdings, ...(pricing ? { pricing } : {}), accountId: info.row.id,
     tax: !rules ? null : {
       label: info.row.type === 'isk' ? 'ISK tax' : 'KF tax',
       year, estimate: amount(Math.max(0, taxBase - allowance) * rules.schablonRate * rules.taxRate),
@@ -752,7 +817,13 @@ function classStatus(model: Model, infos: AccountInfo[]): DetailStatus {
  * A class page: the sum, each account's month-end values side by side (the chart stacks them) and the accounts
  * with links to their own pages. Accounts closed earlier stay in the history they were part of.
  */
-function classDetail(model: Model, cls: ClassKey): ClassDetail | null {
+/**
+ * The accounts of a class as its charts show them, on the class page and in the Overview's drill-down: ranked
+ * by what they hold now (then by their peak), the largest named in shades of the class colour and the rest
+ * summed as "Other accounts". A series leads to its account's page, "Other accounts" to the class page. Null
+ * for a class without accounts.
+ */
+function classAccounts(model: Model, cls: ClassKey) {
   const members = model.accounts.filter(a => a.cls === cls)
   if (!members.length) return null
   const sign = cls === 'loan' ? -1 : 1
@@ -763,15 +834,62 @@ function classDetail(model: Model, cls: ClassKey): ClassDetail | null {
   const peak = new Map(members.map(info => [info, Math.max(...months.map(month => Math.abs(valueAt(info, month))))]))
   const ranked = [...members].sort((a, b) => held.get(b)! - held.get(a)! || peak.get(b)! - peak.get(a)! || a.row.name.localeCompare(b.row.name))
   const charted = ranked.filter(info => peak.get(info)! > 0)
-  const shades = shadesOf(cls === 'loan' ? 'var(--quiet)' : `var(--${cls})`)
+  const color = cls === 'loan' ? 'var(--quiet)' : `var(--${cls})`
+  const shades = shadesOf(color)
   const named = charted.slice(0, charted.length > shades.length ? shades.length - 1 : shades.length)
   const rest = charted.slice(named.length)
   // The short name, unless two accounts of the class share it ("Savings" at two banks).
   const label = (info: AccountInfo) => members.filter(other => other.short === info.short).length > 1 ? info.row.name : info.short
   const series: SeriesKey[] = [
-    ...named.map((info, index) => ({ label: label(info), color: shades[index]! })),
-    ...(rest.length ? [{ label: `Other accounts (${rest.length})`, color: OTHER_COLOR }] : []),
+    ...named.map((info, index) => ({ label: label(info), color: shades[index]!, href: accountHref(info) })),
+    ...(rest.length ? [{ label: `Other accounts (${rest.length})`, color: OTHER_COLOR, href: classHref(cls) }] : []),
   ]
+  /** A month's value per series. */
+  const valuesAt = (month: string) => [...named.map(info => valueAt(info, month)), ...(rest.length ? [sum(rest.map(info => valueAt(info, month)))] : [])]
+  return { members, sign, current, valueAt, months, held, ranked, color, shades, named, rest, label, series, valuesAt }
+}
+
+/** The part of a class's month-end that no account on record explains. */
+const UNSPLIT = 'Not split by account'
+
+/**
+ * A class's month-ends split by account, for the Overview's drill-down: the series of the class page over the
+ * months of the Overview's history. Each month adds up to the class's value on the Overview (for a closed month
+ * the published figure), so a column there keeps its height when it is split. Accounts that add up to more
+ * than that figure are scaled to fit. What they leave of it (a close published without them, cash on its way
+ * between own accounts) is "Not split by account". An account below zero has no segment.
+ */
+function classHistory(model: Model, cls: AssetClass): ClassHistory | null {
+  const found = classAccounts(model, cls)
+  if (!found) return null
+  const months = model.months.map((month) => {
+    const total = Math.max(0, monthTotals(model, month).assets[cls])
+    const parts = found.valuesAt(month).map(value => Math.max(0, value))
+    const split = sum(parts)
+    // Each account is rounded on its own: a difference that small is rounding, not a part of its own.
+    const fits = split > total || Math.abs(total - split) <= Math.max(1, parts.filter(Boolean).length)
+    const values = (fits && split ? parts.map(value => value * total / split) : parts).map(Math.round)
+    let rest = fits ? 0 : total - split
+    // The largest account carries what the rounding left; without one, the month is not split at all.
+    const largest = values.indexOf(Math.max(...values))
+    if (values[largest]) values[largest]! += total - rest - sum(values)
+    else rest = total - sum(values)
+    return { month, values, rest }
+  })
+  const unsplit = months.some(month => month.rest > 0)
+  return {
+    asset: cls, path: classHref(cls),
+    series: [...found.series, ...(unsplit ? [{ label: UNSPLIT, color: undividedOf(found.color) }] : [])],
+    history: months.map(({ month, values, rest }) => ({
+      ...period(model, month), values: [...values, ...(unsplit ? [rest] : [])].map(value => amount(value)),
+    })),
+  }
+}
+
+function classDetail(model: Model, cls: ClassKey): ClassDetail | null {
+  const found = classAccounts(model, cls)
+  if (!found) return null
+  const { members, sign, current, valueAt, months, held, ranked, shades, named, rest, label, series, valuesAt } = found
   // Transfers on their way between own accounts belong to the class but to no account.
   const inTransit = cls === 'cash' ? Number(amount(model.valuation(current).totals.inTransit)) : 0
   const total = sum(held.values()) + inTransit
@@ -800,10 +918,7 @@ function classDetail(model: Model, cls: ClassKey): ClassDetail | null {
     value: amount(total),
     yearAgo: months.includes(before) ? amount(sum(members.map(info => valueAt(info, before)))) : null,
     series,
-    history: months.map(month => ({
-      ...period(model, month),
-      values: [...named.map(info => amount(valueAt(info, month))), ...(rest.length ? [amount(sum(rest.map(info => valueAt(info, month))))] : [])],
-    })),
+    history: months.map(month => ({ ...period(model, month), values: valuesAt(month).map(value => amount(value)) })),
     accounts,
     ...(currencies.length > 1 ? { currencies } : {}),
     ...(coins?.holdings.length ? { coins: coins.holdings.map(coin => ({

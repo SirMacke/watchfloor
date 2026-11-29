@@ -20,11 +20,23 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - **Drill-down:** on the Overview, a class segment of the History chart, a row of the change table or an entry
   of the allocation shows that class alone, on its own scale, with a link to its page and a way back (Escape,
   Back, or picking it again). The state is the query, `/?class=brokerage` (`app/utils/drilldown.ts`).
+- **Drill-down by account:** the class shown alone is stacked by the accounts in it (Companies by company,
+  Brokerage by account), in the order and colours of the class page: the six largest, then "Other accounts".
+  The column keeps the class's value; the detail lists the month's accounts, largest first; the key under the
+  chart names the accounts that held something in the months on screen, each a link. A segment opens its
+  account's page (click; second tap; arrow up and down, then Enter). The accounts come from
+  `/api/assets/<class>/history` (`classHistory` in `details.ts`), asked for when a class is picked. What no
+  account explains (a close published without them, cash in transit) is "Not split by account".
 - **History by holding:** the chart of a broker account or a crypto wallet is stacked by holding in the colours
-  of its holdings table: the largest holdings, "Other (n)", "Cash", and "No breakdown" for months before
+  of its holdings table: the largest holdings, "Other (n)", "Cash", and "Not broken down" for months before
   holdings were recorded (`holdingHistory` in `apps/web/server/services/details.ts`). An account valued by its
   total uses the positions on record at each month-end to explain the total; the column stays the valued
   figure. An account with no holdings on record keeps one column per month and says so.
+- **Cash only on evidence:** on a broker account valued by its total, what the holdings at their prices leave
+  of the total is "Cash" only as far as a cash balance on record says so (a pocket balance at least as new as
+  the holdings, `cashOf` in `details.ts`). The rest is "Not broken down", with a line saying what it is, in the
+  holdings table and in the chart. The table's head dates the prices ("At last trade prices, Aug–Oct 2026"),
+  and a price from before the month in progress carries its day.
 - **Addresses (D-0025):** accounts at `/accounts/<slug>`, asset classes at `/assets/<class>`. The slug follows
   the account's name; account ids, slugs from before a rename and the old `/accounts/<class>` pages redirect
   with a 301. The API takes a slug or an id.

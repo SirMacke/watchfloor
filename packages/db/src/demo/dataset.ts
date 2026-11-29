@@ -213,7 +213,7 @@ export function buildDemoDataset(): DemoDataset {
   }
   const money = (n: number) => dec(n)
   let physicalBefore = 0
-  const iskValue = new Map<number, number>()
+  const iskValue = new Map<number, number>(), kfValue = new Map<number, number>()
   for (const p of persona) {
     const latest = p.i === 59
     const q = quotes(p.i)
@@ -234,6 +234,7 @@ export function buildDemoDataset(): DemoDataset {
     observe(p, 'isk', { amount: money(isk!), unit: SEK })
     iskValue.set(p.i, isk!)
     observe(p, 'kf', { amount: money(kf!), unit: SEK })
+    kfValue.set(p.i, kf!)
     observe(p, 'social', { amount: dec(round2(social! / q.USD)), unit: 'USD', importRef: latest ? 'imp_social_csv' : null })
     // Companies: equity mode, book equity from the monthly statements.
     observe(p, 'holding', { amount: money(holdingEquity.get(p.key)!), unit: SEK, importRef: 'imp_sie_holding' })
@@ -358,6 +359,14 @@ export function buildDemoDataset(): DemoDataset {
   const ISK_PAST: Record<string, { from?: number, past?: number }> = {
     ins_demo_health: { from: 40 }, ins_short_bond: { from: 30 }, ins_nordtech: { past: 1.7 }, ins_emerging: { from: 24 },
   }
+  // The broker's API also reports the money in the account: a cash balance next to every set of positions.
+  d.pocket.push({ id: 'pocket_isk_sek', accountId: 'acc_isk', currency: SEK })
+  const iskCash = (month: string, date: string, recorded: string, cash: Decimal) => {
+    const fingerprint = `acc_isk:${month}:pocket:SEK`
+    d.observation.push({ id: hashId('obs', fingerprint, ''), accountId: 'acc_isk', scope: 'pocket', pocketId: 'pocket_isk_sek', effectiveDate: date,
+      recordedAt: recorded, amount: dec(Decimal.max(0, cash), 2), unit: SEK, sourceKind: 'api', sourceScope: DEMO_SOURCE_SCOPE,
+      sourceFingerprint: fingerprint, snapshotSetId: `snap:acc_isk:${month}`, complete: true })
+  }
   const SKOG = { id: 'ins_demo_skog', symbol: 'DSKG', price: 132.4, change: .09, until: 44, weight: 150_000 }
   d.instrument.push({ id: SKOG.id, name: 'Demo Skog AB', kind: 'stock', symbol: SKOG.symbol, quoteUnit: SEK })
   const iskPrice = (price: number, change: number, i: number, wobble: number) =>
@@ -378,6 +387,10 @@ export function buildDemoDataset(): DemoDataset {
     ]
     const invested = iskValue.get(p.i)! * (.955 + .02 * Math.sin(p.i / 3))
     const weights = lots.reduce((total, lot) => total + lot.weight, 0)
+    // What the positions come to at the prices and the rate on record for the month-end (July 2026 has no USD
+    // rate of its own and is read at June's): the broker's cash balance is the rest of the account's value.
+    const usdOnRecord = p.gap?.key === 'broker' ? quotes(p.i - 1).USD : usd
+    let explained = new Decimal(0)
     for (const lot of lots) {
       // November 2025 keeps its one price from the 28th: the holdings' one-year return is measured from it.
       if (p.key !== '2025-11' && (lot.weight || p.i <= SKOG.until + 1 || lot.id !== SKOG.id)) {
@@ -388,9 +401,39 @@ export function buildDemoDataset(): DemoDataset {
       const fingerprint = `acc_isk:${p.key}:position:${lot.symbol}`
       const priced = p.key === '2025-11' && lot.id !== SKOG.id ? ISK_POSITIONS.find(([id]) => id === lot.id)![5] / (1 + ISK_POSITIONS.find(([id]) => id === lot.id)![6]) : lot.price
       const quantity = invested * lot.weight / weights / (priced * (lot.currency === 'USD' ? usd : 1))
+      explained = explained.plus(new Decimal(dec(quantity, 4)).times(dec(priced, 4)).times(lot.currency === 'USD' ? dec(usdOnRecord, 10) : 1))
       d.observation.push({ id: hashId('obs', fingerprint, ''), accountId: 'acc_isk', scope: 'position', instrumentId: lot.id, effectiveDate: date,
         recordedAt: at(nextDay(date)), quantity: dec(quantity, 4), unit: lot.symbol, sourceKind: 'api', sourceScope: DEMO_SOURCE_SCOPE,
         sourceFingerprint: fingerprint, snapshotSetId: `snap:acc_isk:${p.key}`, complete: true })
+    }
+    iskCash(p.key, date, at(nextDay(date)), new Decimal(iskValue.get(p.i)!).minus(explained))
+  }
+  iskCash('2026-11', LATEST_DATE, at(LATEST_DATE), ISK_POSITIONS.reduce((left, [, , , , units, price, , currency]) =>
+    left.minus(new Decimal(units).times(dec(price, 4)).times(currency === 'USD' ? dec(quotes(59).USD, 10) : 1)), new Decimal(iskValue.get(59)!)))
+
+  // ─── KF holdings: rebuilt from the trades of an imported file ────────────────
+  // The KF is followed by its total. A transactions file gave its positions from June 2026 and, as the only
+  // prices, those of its trades: there is no cash balance and no price since the last trade of each fund. Its page
+  // shows the funds at those prices and the rest of the value as "Not broken down", never as cash.
+  const KF_FUNDS: { id: string, name: string, symbol: string, share: number, trades: [i: number, date: string, price: number][] }[] = [
+    { id: 'ins_kf_world', name: 'Demo World Equity Fund', symbol: 'DWEF', share: .68, trades: [[53, '2026-05-20', 241.10], [56, '2026-08-14', 252.70]] },
+    { id: 'ins_kf_bond', name: 'Demo Nordic Bond Fund', symbol: 'DNBF', share: .27, trades: [[53, '2026-05-20', 118.40], [58, '2026-10-09', 119.85]] },
+  ]
+  for (const fund of KF_FUNDS) {
+    d.instrument.push({ id: fund.id, name: fund.name, kind: 'fund', symbol: fund.symbol, quoteUnit: SEK })
+    for (const [, date, price] of fund.trades) {
+      d.price.push({ id: hashId('px', fund.symbol, date), instrumentId: fund.id, effectiveDate: date, provider: 'trade:demo', unit: SEK,
+        amount: dec(price, 4), recordedAt: at('2026-11-02', '09:00:00') })
+    }
+    for (const p of persona) {
+      if (p.i < 54) continue
+      // Units change only with a trade: each one put the fund's share of the account's value then into it.
+      const [bought, , price] = fund.trades.findLast(([i]) => i <= p.i)!
+      const date = p.i === 59 ? LATEST_DATE : monthEnd(p.key), fingerprint = `acc_kf:${p.key}:position:${fund.symbol}`
+      d.observation.push({ id: hashId('obs', fingerprint, ''), accountId: 'acc_kf', scope: 'position', instrumentId: fund.id, effectiveDate: date,
+        recordedAt: at('2026-11-02', '09:00:00'), quantity: dec(kfValue.get(bought)! * fund.share / price, 4), unit: fund.symbol,
+        sourceKind: 'reconstructed', sourceScope: DEMO_SOURCE_SCOPE, sourceFingerprint: fingerprint, confidence: 'estimated',
+        reason: `Rebuilt from the trades since ${fund.trades[0]![1]}` })
     }
   }
 

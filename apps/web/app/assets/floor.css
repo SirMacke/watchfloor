@@ -413,6 +413,21 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .class-segment.faded { opacity: .5; }
 .tooltip :is(dt, dd).is-active { color: var(--ink); font-weight: 600; }
 .tooltip-hint { color: var(--quiet); font-size: 12px; }
+/* The class shown alone is stacked by its accounts: the key under the chart names them, each a link to its page. */
+/* It has its row from the moment a class is shown alone, so the chart is not resized when the accounts arrive. */
+.account-key { display: flex; flex-wrap: wrap; gap: 2px 20px; min-height: 26px; margin-top: 8px; padding: 0; list-style: none; font-size: 13px; }
+.account-key-item { display: inline-flex; align-items: baseline; gap: 7px; padding-block: 3px; color: var(--muted); white-space: nowrap; }
+.account-key-item .swatch { align-self: center; }
+.account-key-item .mono { color: var(--quiet); font-size: 12px; }
+a.account-key-item:hover { color: var(--ink); }
+a.account-key-item:hover span:first-of-type { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 520px) {
+  /* Two to a row, each a 32px target for a finger. */
+  .account-key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; min-height: 32px; margin-top: 4px; font-size: 12px; }
+  .account-key-item { display: flex; padding-block: 8px; line-height: 16px; }
+  .account-key-item span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
+  .account-key-item .mono { margin-left: auto; font-size: 11px; }
+}
 @media (prefers-reduced-motion: reduce) { .class-segment, .allocation-bar i { transition: none; } }
 @media (max-width: 960px) {
   /* Narrow: the class and its figures take the first line; the forecast switch and the ranges share the next. */
