@@ -53,7 +53,7 @@ describe('named format detection and runs', () => {
     expect(etoro.sources).toMatchObject([{ key: 'etoro', currencies: ['USD'], from: '2024-12-31', to: '2025-02-28' }])
   })
 
-  it('export coverage: whole months between the first and last row of each file, overlapping files joined (D-0026)', async () => {
+  it('export coverage: whole months between the first and last row of each file, overlapping files joined (D-0027)', async () => {
     const mv = (accountRef: string, date: string) => ({ kind: 'movement', accountRef, date, amount: '-1', currency: 'SEK' }) as NamedMovementCandidate
     const fileOf = (...moves: NamedMovementCandidate[]) => ({ candidates: moves, warnings: [] }) as unknown as NamedParseResult
     // One file: every account in it is complete over the file's span, even one with rows in a single month.

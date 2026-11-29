@@ -378,7 +378,7 @@ describe('raw-file archive', () => {
     expect(reparsed.fileNames).toEqual(['paypal-activity.csv'])
   })
 
-  it('records the coverage of archived imports again from their files, only when asked (D-0026)', async () => {
+  it('records the coverage of archived imports again from their files, only when asked (D-0027)', async () => {
     const recorded = async () => (await client.db.select().from(schema.coverageInterval)).map(c => [c.accountId, c.from, c.to].join('|')).sort()
     const before = await recorded()
     expect(before.length).toBeGreaterThan(0)

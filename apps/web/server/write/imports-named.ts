@@ -423,7 +423,7 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
     }
   }
 
-  // ── Coverage: a bank statement lists every row of its period, an export every row of its date span (D-0026) ──
+  // ── Coverage: a bank statement lists every row of its period, an export every row of its date span (D-0027) ──
   const coverage = namedCoverage(run, options, info.label)
   for (const c of coverage) {
     notes.push(`${name(c.accountId)}: every transaction from ${c.from.slice(0, 7)} to ${c.to.slice(0, 7)} is in the file, so cash flow counts these months as complete`)

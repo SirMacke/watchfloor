@@ -173,7 +173,7 @@ export interface NamedRun {
   sources: NamedSource[]
   /**
    * Whole months the files list completely, per source account ref: the statement period of a PDF bank statement,
-   * or the rows' own date span for an export (`exportCoverage`, D-0026).
+   * or the rows' own date span for an export (`exportCoverage`, D-0027).
    */
   coverage?: { accountRef: string; from: string; to: string }[]
   /** Broker formats (Avanza, Montrose): month-end holdings per source account, rebuilt from the trades. */
@@ -192,7 +192,7 @@ export function sourceKeyOf(format: NamedFormat, candidate: NamedCandidate): str
 }
 
 /**
- * Whole months an export provably lists completely (D-0026). An export lists every transaction of the period it was
+ * Whole months an export provably lists completely (D-0027). An export lists every transaction of the period it was
  * made for, and that period holds at least the file's first to last row, for every account or currency in the file
  * (the file names them, so they were part of the export). Files of one import whose spans overlap are one export
  * (the per-currency files of Wise and Revolut, overlapping yearly files); a gap between files that do not overlap

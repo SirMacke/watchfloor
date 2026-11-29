@@ -18,7 +18,7 @@ export interface FlowMonthInfo {
   spending: InstanceType<typeof Num> | null
   /**
    * Cash accounts open in the month and those with a complete statement for it (`coverage_interval`). When
-   * some but not all are covered, `spending` is partial (D-0026): what the imported rows add up to.
+   * some but not all are covered, `spending` is partial (D-0027): what the imported rows add up to.
    */
   coverage: { required: string[]; missing: string[] }
   /** True when `spending` is shown but some open cash account has no complete statement for the month. */
@@ -77,7 +77,7 @@ export function flowMonths(model: Model, cashIds: Set<string>): string[] {
  * Monthly flows for every month of `flowMonths`. The boundary is the personal cash accounts. A month is
  * complete when every cash account open in it has a complete statement for it (`coverage_interval`,
  * complete intervals only); partial when only some have, and then its spending is what the imported rows
- * add up to, marked partial (D-0026); unknown (`spending: null`) when none has. So a missing feed is never
+ * add up to, marked partial (D-0027); unknown (`spending: null`) when none has. So a missing feed is never
  * read as low spending without saying so.
  */
 export function flowSummary(model: Model): FlowSummary {

@@ -149,7 +149,7 @@ export interface ArchivedImport {
 }
 export interface ArchiveListResponse { imports: ArchivedImport[] }
 export interface ReparseRequest { importId: string }
-/** `POST /api/imports/archive/coverage`: complete months per archived named import (D-0026); recorded when `applied`. */
+/** `POST /api/imports/archive/coverage`: complete months per archived named import (D-0027); recorded when `applied`. */
 export interface ArchiveCoverageResponse {
   applied: boolean
   imports: { importId: string; label: string; months: { account: string; from: string; to: string }[]; error?: string }[]

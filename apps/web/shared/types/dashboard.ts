@@ -363,7 +363,7 @@ export interface FlowMonth extends Period {
   /** `null` when no cash account open in the month has a complete statement for it. Never shown as low spending. */
   spending: Amount | null
   /**
-   * Set when `spending` is partial (D-0026): `covered` of the `accounts` cash accounts open in the month have a
+   * Set when `spending` is partial (D-0027): `covered` of the `accounts` cash accounts open in the month have a
    * complete statement for it; `missing` names the others. The figure is what their imported rows add up to.
    */
   partial?: { covered: number; accounts: number; missing: string[] }

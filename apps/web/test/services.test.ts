@@ -395,7 +395,7 @@ describe('cash flow', () => {
     expect(flow.averages.rate).toBeCloseTo(0.5094616639477978, 9)
     near(flow.averages.income, 51083.33, 0.01)
     near(flow.averages.spending, 25058.33, 0.01)
-    // Every cash account has a complete statement for the window; February 2025 lacks one for one account (D-0026).
+    // Every cash account has a complete statement for the window; February 2025 lacks one for one account (D-0027).
     expect(flow.partial).toBe(0)
     expect(flow.history.filter(month => month.partial).map(month => [month.year, month.month])).toEqual([[2025, 2]])
     expect(flow.basis[1]).toEqual({ label: 'Spending', value: '12 complete months' })

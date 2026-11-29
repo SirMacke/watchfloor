@@ -19,7 +19,7 @@ export interface CashFlowInput {
   to: Month
   /**
    * Accounts in the reporting boundary; defaults the coverage requirement to its cash accounts. An account's
-   * lifecycle limits the requirement to the months it was open (D-0026).
+   * lifecycle limits the requirement to the months it was open (D-0027).
    */
   accounts?: readonly Account[]
   fxRates?: readonly FxRate[]

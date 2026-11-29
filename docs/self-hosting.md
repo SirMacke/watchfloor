@@ -1,7 +1,8 @@
 # Self-hosting with Docker Compose
 
 The Compose stack in [`deploy/`](../deploy) runs three containers: Postgres 17, a one-shot migration job and
-the web app. It publishes no port by itself; you choose how the app is reached. Operational details (what the
+the web app, plus an optional fourth that takes an encrypted backup every night ([Backups](#backups)). It
+publishes no port by itself; you choose how the app is reached. Operational details (what the
 stack guarantees, backups and restore tests, prebuilt images) are in [`deploy/README.md`](../deploy/README.md).
 
 Requirements: Docker Engine with Compose v2, `openssl`, about 1.5 GB of RAM for the three containers.
@@ -20,7 +21,7 @@ All three use the same images, database and backups. You can switch paths later 
 
 ```sh
 cd deploy
-./init-env.sh --local          # writes .env with generated passwords and archive key
+./init-env.sh --local          # writes .env with generated passwords and archive key; asks for a backup key
 docker compose -f docker-compose.yml -f compose.local.yml up -d --build
 docker compose -f docker-compose.yml -f compose.local.yml ps -a   # migrate: Exited (0); db, web: healthy
 ```
@@ -113,11 +114,50 @@ off) and the checks to run before loading real data: [`deploy/README.md`](../dep
 
 ## After it runs
 
-- **Back up before real data.** Nightly encrypted backups and a restore test:
-  [`deploy/README.md`](../deploy/README.md#backups). Keep `WATCHFLOOR_MASTER_KEY` with them.
+- **Back up before real data:** see [Backups](#backups) below.
 - **Update:** `git pull`, then the same `docker compose ... up -d --build`. The migration job runs before the
   new web container starts. Take a backup first; migrations are forward-only.
 - **Logs:** `docker compose logs -f web`. The first lines say which auth mode is active and, if the
   configuration is incomplete, why requests are refused.
 - **Demo instance:** set `WATCHFLOOR_DEMO=1` on a fresh database to serve the synthetic dataset, e.g. for a
   public demo behind path A or B.
+
+## Backups
+
+The stack backs itself up once you give it a public key. Nothing to install on the host, no cron.
+
+1. **On your own computer, not the server**, install [age](https://age-encryption.org) and make a key pair:
+
+   ```sh
+   age-keygen -o watchfloor-backup.key      # prints: Public key: age1...
+   ```
+
+   Put `watchfloor-backup.key` in your password manager and delete the file. It is the only key that can
+   read your backups; the server never gets it.
+2. **On the server**, give `./init-env.sh` the public key when it asks (or `AGE_RECIPIENTS=age1...
+   ./init-env.sh`), or set it in an existing `.env`:
+
+   ```sh
+   COMPOSE_PROFILES=backup
+   AGE_RECIPIENTS=age1...
+   BACKUP_AT=03:30          # daily, local time
+   ```
+
+   Then `docker compose up -d` (with the same `-f` files as above). `docker compose logs backup` shows the
+   next run; `docker compose run --rm backup watchfloor-backup once` takes a set right away.
+3. **Copy `deploy/backups/` off the machine**, regularly: `rsync` from another machine, `rclone` to cloud
+   storage, Syncthing, a USB disk. The sets are encrypted.
+4. **Test a restore** once, on a machine with Docker and the private key:
+   [`deploy/README.md`](../deploy/README.md#restore-test).
+
+What to keep where:
+
+| What | Where |
+|---|---|
+| Backup sets (`deploy/backups/`) | Off the server: another disk, machine or cloud storage |
+| age private key (`watchfloor-backup.key`) | Your password manager. Never on the server, never with the sets |
+| `WATCHFLOOR_MASTER_KEY` (in `deploy/.env`) | Your password manager, apart from the sets: archived original files need it after a restore |
+
+On Linux the service writes as UID 1000. If your user has another UID, `sudo chown 1000:1000 deploy/backups`
+(`init-env.sh` says so). Already run your own backup jobs? `deploy/backup/backup.sh` also runs from the host's
+scheduler; details, the restore test and a restore: [`deploy/README.md`](../deploy/README.md#backups).

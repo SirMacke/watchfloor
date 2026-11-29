@@ -102,7 +102,7 @@ Where each number comes from:
   at half of equity with 80 % after tax, P2P wind-down, amortisation from the
   surplus) are pre-computed as dated events. Amortisation and wind-down are the
   averages of the last 12 closed months' flows.
-- **Cash flow** (D-0026): personal cash accounts. A month needs a complete
+- **Cash flow** (D-0027): personal cash accounts. A month needs a complete
   `coverage_interval` for every cash account open in it: then it is complete;
   with only some it is partial (`partial` names the accounts without one, the
   spending is what their rows add up to); with none, or an amount without an FX

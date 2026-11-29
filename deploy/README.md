@@ -22,7 +22,7 @@ synthetic demo instead). Do not load real financial data before the checks in
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | `db` (Postgres 17, pinned by digest), `migrate` (one-shot), `web` |
+| `docker-compose.yml` | `db` (Postgres 17, pinned by digest), `migrate` (one-shot), `web`, and the optional `backup` service (profile `backup`) |
 | `.env.example` | Every variable the stack reads ([reference](../docs/configuration.md)) |
 | `init-env.sh` | Writes `.env` from the example with generated passwords and archive key (`--local` for local mode) |
 | `compose.local.yml` | Overlay without Cloudflare: local mode, published on `127.0.0.1:3000` |
@@ -30,6 +30,7 @@ synthetic demo instead). Do not load real financial data before the checks in
 | `migrate/migrate.mjs` | Applies `packages/db/migrations`, provisions the app's database role |
 | `build-image.sh` | Builds release images and saves them for transfer (CI runs it on every push to `main`) |
 | `backup/backup.sh` | Nightly encrypted backup set with a restore manifest |
+| `backup/backup.Dockerfile`, `backup/schedule.sh` | The `backup` service: `backup.sh` on a daily schedule, inside the stack |
 | `backup/restore-test.sh` | Restores a set into an isolated container and verifies it |
 | `backup/age.Dockerfile` | `age` as a container, for hosts that cannot install it |
 
@@ -144,9 +145,10 @@ idempotent and prints only the schema revision.
 ### Prebuilt image
 
 For a host without a registry or build tools. The archive holds
-`watchfloor:<sha>` (web and migrate) and `watchfloor-age:<sha>` (backups),
+`watchfloor:<sha>` (web and migrate), `watchfloor-age:<sha>` (age for
+`backup.sh` on the host) and `watchfloor-backup:<sha>` (the `backup` service),
 `<sha>` being the commit's 12-character short SHA; next to it are
-`watchfloor-<sha>.tar.gz.sha256` and `watchfloor-<sha>.txt` (commit and both
+`watchfloor-<sha>.tar.gz.sha256` and `watchfloor-<sha>.txt` (commit and the
 image IDs).
 
 **From CI (no Docker needed on the workstation).** Every push to `main` runs
@@ -168,13 +170,13 @@ repository's workflow and GitHub Actions.
 
 ```sh
 deploy/build-image.sh                 # needs Docker with buildx (e.g. Docker Desktop)
-# → deploy/dist/watchfloor-<sha>.tar.gz, .sha256 and .txt; prints both image IDs
+# → deploy/dist/watchfloor-<sha>.tar.gz, .sha256 and .txt; prints the image IDs
 ```
 
 **On the host:** check the SHA-256, `gunzip -c watchfloor-<sha>.tar.gz | docker
 load`, compare `docker image inspect -f '{{.Id}}' watchfloor:<sha>` with the ID
 in the `.txt` file, set `WATCHFLOOR_VERSION=<sha>` and run `docker compose up
--d` (without `--build`).
+-d` (without `--build`; `WATCHFLOOR_VERSION` also picks the `watchfloor-backup` tag).
 
 ## 4. Verify
 
@@ -199,15 +201,83 @@ against this Compose file on every change (`.github/workflows/ci.yml`, job
 ## Backups
 
 Volume or filesystem snapshots alone are not a tested backup. `backup/`
-produces portable, encrypted sets and tests them.
+produces portable, encrypted sets and tests them. Run them one of two ways:
+the built-in **`backup` service** (nothing to install on the host), or
+**`backup.sh` from the host's own scheduler** (cron, a NAS task, a systemd
+timer).
 
-**Keys.** Create an [age](https://age-encryption.org) key pair *off* the
-server: `age-keygen -o watchfloor-backup.key`. Keep the private file in your
-password manager or another offline place. The server only gets the public
-key (`age1...`). Record a key version label (`BACKUP_KEY_VERSION`, e.g. `v1`)
-and bump it when you rotate.
+### What to keep where
 
-**Nightly set.**
+| What | Where | Why |
+|---|---|---|
+| Backup sets (`deploy/backups/`) | Copied off the server: another disk, a second machine, cloud storage | They are encrypted; a copy on the same disk dies with it |
+| age **private** key (`watchfloor-backup.key`) | Your password manager or another offline place. **Never on the server**, never next to the sets | It is the only way to decrypt the sets |
+| `WATCHFLOOR_MASTER_KEY` (in `deploy/.env`) | Your password manager, apart from the sets | The database restores without it, but the archived original files cannot be read |
+| `deploy/.env` | Optional copy in your password manager | Saves retyping the settings; its database passwords can be regenerated |
+
+The server only ever holds the age **public** key (`age1...`): it can write
+sets but cannot read them.
+
+### Keys
+
+Create the key pair *off* the server, on your own computer, with
+[age](https://age-encryption.org) (`brew install age`, `apt install age`,
+`winget install FiloSottile.age`):
+
+```sh
+age-keygen -o watchfloor-backup.key      # prints: Public key: age1...
+```
+
+Keep `watchfloor-backup.key` in your password manager and delete the local
+file. The public key goes into `deploy/.env` (`AGE_RECIPIENTS`; several keys
+separated by spaces). Label the pair with `BACKUP_KEY_VERSION` (default `v1`)
+and bump it when you rotate. `./init-env.sh` asks for the public key when it
+writes `.env`, or takes it as `AGE_RECIPIENTS=age1... ./init-env.sh`.
+
+### The `backup` service (built in)
+
+```sh
+# deploy/.env
+COMPOSE_PROFILES=backup
+AGE_RECIPIENTS=age1...
+BACKUP_AT=03:30            # daily, 24-hour, local time (TZ)
+BACKUP_RETENTION=14
+```
+
+```sh
+docker compose up -d --build                                  # starts it with the stack
+docker compose logs backup                                    # "next set at ..."
+docker compose run --rm backup watchfloor-backup once         # take a set now
+```
+
+- One set every day at `BACKUP_AT`, into `deploy/backups/` on the host
+  (`WATCHFLOOR_BACKUPS` picks another folder). The newest `BACKUP_RETENTION`
+  sets are kept.
+- Its own small image (`backup/backup.Dockerfile`: Alpine pinned by digest,
+  `age`, the Postgres 17 client, `backup.sh` and a daily scheduler). It runs as
+  UID 1000, read-only, with every capability dropped, on the internal database
+  network only, and has **no Docker socket**.
+- It runs `backup.sh` with `DB_ACCESS=libpq`: `pg_dump` connects to `db` as
+  the schema owner and stops nothing. The dump is one consistent snapshot, and
+  the archive directory is copied after it; the app writes an archive file
+  before the row that names it and never deletes one, so every file the dump
+  refers to is in the set.
+- A failed run leaves nothing behind, shows in the log, and turns the service
+  `unhealthy` in `docker compose ps` until the next run succeeds.
+- The folder must be writable by UID 1000. `init-env.sh` creates
+  `deploy/backups`; on Linux, if your user is not UID 1000, run
+  `sudo chown 1000:1000 deploy/backups`. The sets are then readable by UID
+  1000 (or with `sudo`) only, as they should be.
+
+**Copy the sets off the machine.** Anything that copies a folder works, for
+example from another machine (`rsync -a server:watchfloor/deploy/backups/
+./watchfloor-backups/`), `rclone sync` to cloud storage, or Syncthing. The
+sets are encrypted, so the destination does not need to be trusted with your
+data, only to keep it.
+
+### `backup.sh` from the host
+
+For hosts that already have a scheduler and a backup plan (a NAS, a homelab).
 
 ```sh
 BACKUP_ROOT=/srv/watchfloor/backups \
@@ -218,33 +288,40 @@ ARCHIVE_DIR=/srv/watchfloor/archives \
 
 - Briefly stops `web` so the database dump and the archive directory are
   consistent with each other, then starts it again (`QUIESCE=0` skips this).
-- `pg_dump --format=custom` runs inside the `db` container and is streamed
-  straight into `age`; the plaintext never touches disk. Its SHA-256 is taken
-  on the way through.
+- `pg_dump --format=custom` runs inside the `db` container (`DB_ACCESS=docker`,
+  the default) and is streamed straight into `age`; the plaintext never touches
+  disk. Its SHA-256 is taken on the way through.
+- Without `age` on the host, build `backup/age.Dockerfile` and set
+  `AGE_IMAGE=<tag>`.
+- Schedule it with cron or a systemd timer before your snapshot schedule.
+
+### Both ways
+
 - Pipeline failures abort the run (`pipefail`). A set is written as
   `.<name>.incomplete` and renamed only when complete; failed runs are removed
   and nothing is published.
 - Keeps the newest 14 successful sets (`BACKUP_RETENTION`). Nothing that does
   not match the exact set name pattern is ever deleted.
-- Without `age` on the host, build `backup/age.Dockerfile` and set
-  `AGE_IMAGE=<tag>`.
 
-Each set contains `db.dump.age`, `archives.tar.age` (if `ARCHIVE_DIR` is set),
-`manifest.txt` and `SHA256SUMS`. The **restore manifest** records the
-plaintext hashes, the database server version and image (ID and digest), the
-app image, the schema revision (Drizzle migration count and last hash), login
-roles, the archive file count, and the key versions (`BACKUP_KEY_VERSION`,
-`APP_KEY_VERSIONS`). It holds no secrets and no amounts.
+Each set contains `db.dump.age`, `archives.tar.age` (if there is an archive
+directory), `manifest.txt` and `SHA256SUMS`. The **restore manifest** records
+the plaintext hashes, the database server version and image, the app image,
+the schema revision (Drizzle migration count and last hash), login roles, the
+archive file count, and the key versions (`BACKUP_KEY_VERSION`,
+`APP_KEY_VERSIONS`). It holds no secrets and no amounts. Sets from the
+`backup` service record image references; image IDs need Docker access and
+are `none`.
 
-Copy the sets off the machine (replication, sync to a second site). Schedule
-the job with cron or a systemd timer before your snapshot schedule.
+### Restore test
 
-**Restore test.** Do it once at setup and after every major upgrade (Postgres
-major version, large migrations):
+Do it once at setup and after every major upgrade (Postgres major version,
+large migrations). It needs Docker, bash and the private key, so the best place
+is a workstation with a copy of the sets; on the server, bring the key only for
+the test and delete it afterwards.
 
 ```sh
 AGE_IDENTITY_FILE=/path/to/watchfloor-backup.key \
-BACKUP_ROOT=/srv/watchfloor/backups \
+BACKUP_ROOT=/path/to/backups \
   deploy/backup/restore-test.sh nightly-YYYYMMDDTHHMMSSZ
 ```
 
@@ -253,9 +330,33 @@ hash against the manifest, restores into an isolated Postgres 17 container
 with no network and a `tmpfs` data directory, compares the schema revision,
 checks the app role's privileges, runs the recorded app image's migrator
 (which must find nothing to apply) and verifies the archives. Evidence goes to
-`restore-evidence/restore-<id>.txt`. Bring the private key to the host only for
-the test, and delete it afterwards. Close replay and an idempotent re-import
-are part of a full drill but are not automated yet; record them by hand.
+`restore-evidence/restore-<id>.txt`. For a set of the `backup` service, add
+`APP_IMAGE=watchfloor:<tag>` (the image that took it) for the migrator check,
+`AGE_IMAGE=watchfloor-backup:<tag>` if the machine has no `age`, and `sudo` if
+your user cannot read the sets. Close replay and an idempotent re-import are
+part of a full drill but are not automated yet; record them by hand.
+
+### Restore
+
+The same steps as the restore test, into a new stack: the same `deploy/.env`
+(or a new one that carries the old `WATCHFLOOR_MASTER_KEY`), empty volumes,
+and only `db` running. The app role is created first because roles are not
+part of a database dump; `migrate` then gives it its login and the password
+from `.env`.
+
+```sh
+docker compose up -d db
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "create role watchfloor_app nologin"'
+age -d -i watchfloor-backup.key backups/<set>/db.dump.age \
+  | docker compose exec -T db sh -c 'pg_restore --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+age -d -i watchfloor-backup.key backups/<set>/archives.tar.age \
+  | docker compose run --rm -T --no-deps web tar -C /data/archive -xf -
+docker compose up -d
+```
+
+Use your `WATCHFLOOR_APP_DB_USER` if you changed it. To keep the private key
+off the server, decrypt on your workstation and pipe over SSH
+(`age -d ... | ssh server 'cd watchfloor/deploy && docker compose exec -T db ...'`).
 
 ## Operating notes
 
@@ -267,6 +368,10 @@ are part of a full drill but are not automated yet; record them by hand.
   set. Check where Docker stores volumes on your host; on appliance-style
   systems the default location can be a small system disk. A bind mount must
   be an empty directory owned by UID/GID 999, mode 0700.
+- **Archive volume created before 2026-11-29:** images until then did not create
+  `/data/archive`, so a new `archive-data` volume was root-owned and archiving
+  imports failed. Fix an existing one once with
+  `docker run --rm -v watchfloor_archive-data:/a alpine chown 1000:1000 /a`.
 - **Logs:** `docker compose logs -f web`. Denied requests are logged as
   `[access] denied <status> <method> <path>`, without tokens or amounts.
 - **Lost access:** the app has no login of its own. If Access is misconfigured

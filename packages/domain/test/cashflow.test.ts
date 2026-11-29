@@ -68,7 +68,7 @@ describe('cash flow (plan §15.1)', () => {
     expect(cashFlowBaseline(months)).toEqual({ monthlyIncome: '20000', monthlySpending: '0', months: ['2026-06'] })
   })
 
-  it('requires coverage only in the months an account was open (D-0026)', () => {
+  it('requires coverage only in the months an account was open (D-0027)', () => {
     const life = [
       account('old', 'cash', { lifecycle: [{ effectiveDate: '2020-01-01', kind: 'opened' }, { effectiveDate: '2026-05-31', kind: 'closed' }] }),
       account('new', 'cash', { lifecycle: [{ effectiveDate: '2026-07-10', kind: 'opened' }] }),
