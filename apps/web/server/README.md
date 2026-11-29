@@ -73,6 +73,15 @@ Where each number comes from:
   and FX per series, transfer groups that straddle the cutoff): the same result,
   about 50× faster, because the engine resolves dates through `Intl` on every
   comparison.
+- **Scale** (a real instance: ~60k movements, ~20k daily FX rates). Never scan
+  every movement or every FX rate inside a per-month or per-movement loop: one
+  P2P page (twelve waterfalls, one full FX scan per foreign movement) once
+  pinned the server for over 25 minutes. The engine memoises day starts
+  (`effectiveMs`) and indexes FX rates per pair (`resolveFx`, keyed by the
+  rate list's identity); the services index movements per account, transfer
+  group and month (`details.ts`, `flows.ts`). `test/detail-scale.test.ts` and
+  `packages/domain/test/scale.test.ts` hold every page to a time budget at
+  that scale.
 - **Forecast**: the engine's `project` from the open month with the stored base,
   downside and upside assumptions. State-dependent rules (April dividend capped
   at half of equity with 80 % after tax, P2P wind-down, amortisation from the

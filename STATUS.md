@@ -209,6 +209,16 @@ are not saved); Planning's P2P wind-down is a fixed figure; the cash class page 
 transit; entry tables for tags and the CSV column step were not restyled; audit items U14, U17, U18, U20–U22 and
 U25–U28 remain.
 
+## P0: account pages hung the server (2026-11-29, branch `fix/account-detail-hang`)
+
+Opening a P2P account page pinned the web container at 100 % CPU and took the site down. Cause: each of the page's
+twelve month waterfalls resolved FX for every foreign movement of the household by scanning all ~20k rates and
+resolving each rate's date through `Intl`: about 12 s a month, 26 minutes for one page. The Overview took ~30 s the
+same way (cash flow); crypto, broker and some bank pages took up to ~1 s by rescanning every movement once per month.
+Fixed in the engine (memoised day starts, FX indexed per pair) and the services (movement indexes); every page now
+answers in under 0.3 s on a copy of the real data, with identical output. Scale tests guard it (see
+`apps/web/server/README.md`, "Scale"). Not changed: a model rebuild after a data change still takes ~3 s.
+
 ## Design status (2026-11-27)
 
 Revision 5 (`design/rev5/`, D-0021) is the current design system, with all
