@@ -13,9 +13,9 @@ import { demoMode } from './db'
 import { flowSummary, milestones, spendingTags } from './flows'
 import { forecast, independence, type ForecastRow } from './forecast'
 import {
-  CLASS_ORDER, accountWorth, amount, closedMonths, gapAccount, monthTotals, splitMonth, type AccountInfo, type ClassKey, type Model,
+  CLASS_ORDER, accountWorth, amount, closedMonths, gapAccount, isClosed, monthTotals, splitMonth, type AccountInfo, type ClassKey, type Model,
 } from './model'
-import { publicSource, sourceInfos } from './sources'
+import { liveSources, sourceInfos } from './sources'
 
 /** Fixed order = stack order, bottom → top. Colour follows the class, never its rank. */
 export const CLASSES: AssetClassInfo[] = [
@@ -86,7 +86,7 @@ export function overview(model: Model): OverviewResponse {
     downside: near?.paths.low.map(row => amount(row.net)) ?? [],
     upside: near?.paths.high.map(row => amount(row.net)) ?? [],
     milestones: milestones(model), tags: spendingTags(model, true),
-    sources: sourceInfos(model, at).map(publicSource), updatedAt: isoWithOffset(at, model.policy.timezone),
+    sources: liveSources(sourceInfos(model, at)), updatedAt: isoWithOffset(at, model.policy.timezone),
     kpis: {
       net: latest.net, yearChange: ratio(net - Number(yearAgo.net), Number(yearAgo.net)),
       liquid: amount(liquid), liquidShare: ratio(liquid, total),
@@ -169,6 +169,7 @@ export function accounts(model: Model): AccountsResponse {
       return {
         name: info.short, institution: info.institution.name, ...(href ? { href } : {}),
         source: source.name, freshness: source.state, age: source.age, ...(native ? { native } : {}),
+        ...(isClosed(model, info) ? { closed: info.row.closedOn!.slice(0, 7) } : {}),
         history: trail.map(month => {
           const worth = accountWorth(model, month, info.row.id)
           return worth === null ? null : amount(worth)
@@ -216,7 +217,7 @@ export function data(model: Model): DataResponse {
     return valued?.state !== 'preOpening' && accountWorth(model, target, info.row.id) === null
   }).map(info => info.row.id)
   return {
-    sources: sources.map(publicSource), updatedAt: isoWithOffset(at, model.policy.timezone),
+    sources: liveSources(sources), updatedAt: isoWithOffset(at, model.policy.timezone),
     months: model.months.map(splitMonth),
     close: { month: next, latest, valued: model.accounts.length - missing.length, total: model.accounts.length, missing },
     accounts: model.accounts.map(info => ({

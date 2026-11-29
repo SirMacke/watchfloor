@@ -1,4 +1,4 @@
-import { buildPersona } from '@watchfloor/db'
+import { buildPersona, buildPrelude, PRELUDE_MONTHS } from '@watchfloor/db'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type {
   BankDetail, BrokerDetail, CompanyDetail, CryptoDetail, P2PDetail, PhysicalDetail,
@@ -28,11 +28,27 @@ beforeAll(async () => {
 afterAll(() => closeDatabase())
 
 describe('overview', () => {
-  it('serves the 60 demo month-ends with the previous fixture totals', async () => {
+  it('serves the earlier years from their backfilled closes', async () => {
+    const overview = await getOverview()
+    const prelude = buildPrelude()
+    expect(prelude).toHaveLength(PRELUDE_MONTHS)
+    expect([overview.history[0]!.year, overview.history[0]!.month]).toEqual([2013, 1])
+    overview.history.slice(0, PRELUDE_MONTHS).forEach((month, index) => {
+      const expected = prelude[index]!
+      expect(`${month.year}-${String(month.month).padStart(2, '0')}`).toBe(expected.key)
+      for (const key of KEYS) expect(Number(month.assets[key])).toBe(expected.v[key])
+      expect(Number(month.debt)).toBe(expected.loan)
+      expect(Number(month.net)).toBe(expected.net)
+      expect(Number(month.net)).toBeGreaterThan(0)
+      expect(month.state).toBe('backfill')
+    })
+  })
+
+  it('serves the 60 persona month-ends with the previous fixture totals', async () => {
     const overview = await getOverview()
     const persona = buildPersona()
-    expect(overview.history).toHaveLength(60)
-    overview.history.forEach((month, index) => {
+    expect(overview.history).toHaveLength(PRELUDE_MONTHS + 60)
+    overview.history.slice(PRELUDE_MONTHS).forEach((month, index) => {
       const expected = persona[index]!
       expect([month.year, month.month]).toEqual([expected.y, expected.m + 1])
       for (const key of KEYS) near(month.assets[key], expected.v[key])
@@ -125,7 +141,7 @@ describe('account details', () => {
     expect(detail.kind).toBe('broker')
     expect(detail.title).toBe('Demo Broker · ISK')
     expect(detail.value).toBe('1728600')
-    expect(detail.history).toHaveLength(60)
+    expect(detail.history).toHaveLength(PRELUDE_MONTHS + 60)
     near(sum(detail.holdings.map(h => h.value)), 1728600)
     expect(detail.holdings.find(h => h.name === 'Global Index Fund A')!.change).toBeCloseTo(0.482, 6)
     expect(detail.holdings.find(h => h.name === 'Demo Health Corp')!.currency).toBe('USD')
@@ -221,11 +237,11 @@ describe('cash flow', () => {
 describe('planning and projection', () => {
   it('opens at the last close with the stored assumptions', async () => {
     const [plan, overview] = await Promise.all([getPlanning(), getOverview()])
-    expect(plan!.opening).toMatchObject({ year: 2026, month: 10, state: 'closed', index: 58 })
+    expect(plan!.opening).toMatchObject({ year: 2026, month: 10, state: 'closed', index: PRELUDE_MONTHS + 58 })
     expect(plan!.opening.net).toBe(overview.history.at(-2)!.net)
     expect(plan!.target).toBe('9000000')
-    expect(plan!.partTime).toMatchObject({ index: 73, factor: 0.8 })
-    expect(plan!.events).toEqual([{ index: 65, cash: '-110000', physical: '95000' }])
+    expect(plan!.partTime).toMatchObject({ index: PRELUDE_MONTHS + 73, factor: 0.8 })
+    expect(plan!.events).toEqual([{ index: PRELUDE_MONTHS + 65, cash: '-110000', physical: '95000' }])
   })
 
   it('is deterministic and matches the fixture projection', async () => {
@@ -250,15 +266,15 @@ describe('data and meta', () => {
   it('lines up coverage with the months and marks the gaps', async () => {
     const [data, meta] = await Promise.all([getData(), getMeta()])
     expect(meta).toEqual({ demo: true, currency: 'SEK', timezone: 'Europe/Stockholm' })
-    expect(data.accounts).toHaveLength(16)
-    expect(data.months).toHaveLength(60)
+    expect(data.accounts).toHaveLength(23)
+    expect(data.months).toHaveLength(PRELUDE_MONTHS + 60)
     for (const account of data.accounts) {
       expect(account.coverage).toHaveLength(data.months.length)
       expect(account.coverage.at(-1)).toBe('open')
     }
-    const p2p = data.accounts.find(a => a.asset === 'p2p')!
-    expect(p2p.coverage.slice(2, 6)).toEqual(['backfill', 'unknown', 'unknown', 'backfill'])
-    expect(data.accounts.find(a => a.name.startsWith('Social trading'))!.coverage[55]).toBe('incomplete')
+    const p2p = data.accounts.find(a => a.id === 'acc_p2p')!
+    expect(p2p.coverage.slice(PRELUDE_MONTHS + 2, PRELUDE_MONTHS + 6)).toEqual(['backfill', 'unknown', 'unknown', 'backfill'])
+    expect(data.accounts.find(a => a.name.startsWith('Social trading'))!.coverage[PRELUDE_MONTHS + 55]).toBe('incomplete')
     expect(data.sources.find(s => s.name === 'Demo Bank')).toMatchObject({ state: 'action', action: 'Log in' })
     expect(data.accounts.map(a => a.id)).toContain('acc_isk')
   })

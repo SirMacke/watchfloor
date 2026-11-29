@@ -305,7 +305,9 @@ export function monthTotals(model: Model, month: string): MonthTotals {
  * that month, else the one whose live valuation is incomplete or carries an issue (e.g. stale FX).
  */
 export function gapAccount(model: Model, month: string, gap: CloseSummary['gaps'][number]): AccountInfo | undefined {
-  const inClass = model.accounts.filter(a => a.cls === gap.key)
+  // An account that was not open that month, or stood at a recorded zero, cannot be what is missing.
+  const idle = (a: AccountInfo) => ['preOpening', 'closed', 'zero'].includes(model.accountValuation(month, a.row.id)?.state ?? '')
+  const inClass = model.accounts.filter(a => a.cls === gap.key && !idle(a))
   return model.accounts.find(a => a.row.id === gap.accountId)
     ?? inClass.find(a => !hasEvidenceIn(model, a.row.id, month))
     ?? inClass.find(a => model.accountValuation(month, a.row.id)?.flags.incomplete)
@@ -321,6 +323,9 @@ export function gapAccount(model: Model, month: string, gap: CloseSummary['gaps'
 export function hasEvidenceIn(model: Model, accountId: string, month: string) {
   return model.rows.observation.some(o => o.accountId === accountId && o.effectiveDate.startsWith(month))
 }
+
+/** True when the account was closed on or before the end of the current month: it holds nothing and needs no fresh data. */
+export const isClosed = (model: Model, info: AccountInfo) => Boolean(info.row.closedOn && info.row.closedOn.slice(0, 7) <= model.currentMonth)
 
 /** Months closed by a revision, oldest first (the open month excluded). */
 export const closedMonths = (model: Model) => model.months.filter(month => model.closes.has(month))

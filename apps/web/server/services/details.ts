@@ -17,7 +17,7 @@ import { MON, MONTH } from '../../shared/utils/format'
 import { isoWithOffset, now } from './clock'
 import { companyEntityOf, primaryAccount, wealthMonth } from './dashboard'
 import {
-  accountWorth, amount, monthInputs, monthTotals, num, splitMonth, type AccountInfo, type ClassKey, type Model, type Row,
+  accountWorth, amount, isClosed, monthInputs, monthTotals, num, splitMonth, type AccountInfo, type ClassKey, type Model, type Row,
 } from './model'
 import { sourceInfos } from './sources'
 
@@ -34,7 +34,8 @@ const dayMon = (date: string) => `${date.slice(8, 10)} ${MON[Number(date.slice(5
 const shortYear = (month: string) => `${MON[Number(month.slice(5, 7)) - 1]} ’${month.slice(2, 4)}`
 
 export function accountDetail(model: Model, id: string): AccountDetail | null {
-  const of = (cls: ClassKey) => model.accounts.filter(a => a.cls === cls)
+  // Class pages show what is held now: accounts closed earlier are left out.
+  const of = (cls: ClassKey) => model.accounts.filter(a => a.cls === cls && !isClosed(model, a))
   const nonEmpty = <T extends AccountDetail>(infos: AccountInfo[], build: (infos: AccountInfo[]) => T) => infos.length ? build(infos) : null
   switch (id) {
     case 'bank': return nonEmpty(of('cash'), infos => bank(model, infos, id))
