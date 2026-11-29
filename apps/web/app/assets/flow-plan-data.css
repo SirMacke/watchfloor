@@ -38,6 +38,12 @@
 .income-bar.provisional { fill-opacity: .22; stroke: var(--positive); stroke-width: 1.2; stroke-dasharray: 3 2.5; }
 .spend-bar.provisional { fill-opacity: .22; stroke: #a0a0a0; stroke-width: 1.2; stroke-dasharray: 3 2.5; }
 .provisional-key { background: none; border: 1.2px dashed var(--muted); }
+/* Months whose spending is partial (D-0027): the column stays, outlined in the colour of incomplete coverage. */
+.spend-bar.partial { fill-opacity: .5; stroke: var(--stale); stroke-width: 1.2; stroke-dasharray: 3 2.5; }
+.spend-bar.partial.provisional { fill-opacity: .22; }
+.partial-key { background: none; border: 1.2px dashed var(--stale); }
+.flow-chart .tooltip-head { flex-wrap: wrap; row-gap: 1px; }
+.flow-chart .tooltip-head span { white-space: nowrap; }
 .provisional-tag {
   margin-left: 10px; padding: 2px 8px; border: 1px dashed var(--stale); border-radius: 999px;
   color: var(--stale); font-size: 12px; font-weight: 500; vertical-align: 1px; white-space: nowrap;
