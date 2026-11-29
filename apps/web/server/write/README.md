@@ -7,15 +7,15 @@ runs them through the real gate decision (`authorize`) on in-memory PGlite.
 
 | Route | Does |
 |---|---|
-| `GET /api/entry/context`, `GET /api/entry/movements?month=` | Choices for the forms; movements for tagging |
+| `GET /api/entry/context`, `GET /api/entry/movements?month=` | Choices for the forms, including the named import formats of the importer registry (`importFormats`); movements for tagging |
 | `POST /api/entities` | Person or company entity |
 | `PUT /api/entities/:id/ownership` | A holder's share of a company: `{ holderId, percent }`, 0 < percent ≤ 100 |
 | `POST /api/accounts`, `PATCH /api/accounts/:id` | Create/edit; a mode change is effective-dated (`modeFrom`); `companyId` links a company account to its company (or `null`) |
 | `POST /api/accounts/:id/close`, `/reopen`, `/pockets` | Lifecycle; currency pockets |
 | `POST /api/accounts/:id/values` | Manual value for a month: balance (mode total) or pockets + holdings (mode components) |
-| `POST /api/imports/inspect`, `/preview`, `POST /api/imports` | CSV header sniff; parse + compare; commit with the preview token |
-| `POST /api/imports/named/inspect`, `/named/preview`, `POST /api/imports/named` | Named formats (Avanza, SaveLend, Wise, PayPal, eToro xlsx): detect + source accounts; map + compare; commit (`imports-named.ts`) |
-| `GET /api/imports/archive`, `POST /api/imports/archive/reparse` | Recent imports with archive state; decrypt an archived import and preview it again |
+| `POST /api/imports/inspect`, `/preview`, `POST /api/imports` | CSV header sniff (returns the detected `encoding`; a file with no header columns or binary content is refused with 422 `unreadable`); parse + compare; commit with the preview token. Without `csv.encoding` the file is read as UTF-8, else Windows-1252 |
+| `POST /api/imports/named/inspect`, `/named/preview`, `POST /api/imports/named` | Named formats (`NAMED_FORMATS` in `@watchfloor/importers`): detect + source accounts; map + compare; commit (`imports-named.ts`) |
+| `GET /api/imports/archive`, `POST /api/imports/archive/reparse` | Recent imports with archive state and a display `label` from the registry; decrypt an archived import and preview it again |
 | `GET /api/jobs`, `POST /api/jobs/fx-backfill`, `/fx-refresh`, `/kraken` | Market-data jobs (`server/jobs/README.md`) |
 | `POST /api/closes`, `POST /api/closes/corrections` | Close a month; superseding revisions with a reason |
 | `POST /api/tags`, `PUT /api/movements/:id/tags`, `POST /api/milestones`, `DELETE /api/milestones/:id` | Tags and milestones |
@@ -76,4 +76,6 @@ Rules:
   (same summary shape as the demo seed). Revisions without that format (demo seed) are never corrected.
   Not yet mapped into close inputs: the asset register, company statements, guarantees.
 
-Browser check: `test/entry-flows.mjs` (see its header) drives every screen on an empty dev database.
+Browser check: `test/entry-flows.mjs` (see its header) drives every screen on an empty dev database, from the
+first-run guide to closing a month from Data. `test/ui-captures.mjs` captures the screens and interaction states
+a UI review looks at (demo seed or empty database, 1440 and 390 px) without saving anything.

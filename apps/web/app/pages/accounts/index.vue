@@ -28,7 +28,8 @@ const trendLabel = (row: AccountRow) => '12-month value · ' + accounts.value.hi
       </dl>
     </div>
     <section v-if="!accounts.groups.length" class="tile empty-tile" aria-label="Accounts">
-      <EmptyState :actions="[{ label: 'Add account', to: '/entry/accounts?new' }, { label: 'Import', to: '/entry/import' }]" />
+      <EmptyState title="No accounts yet" text="Add the first one: a bank account, a broker, a wallet or a loan. Then enter its value or import a file."
+        :actions="[{ label: 'Add account', to: '/entry/accounts?new' }]" />
     </section>
     <div v-else class="tile account-register">
       <div class="account-grid register-labels" aria-hidden="true">

@@ -15,7 +15,7 @@ import { audit, closePolicy, type WriteContext, type WriteHandler } from './cont
 import { notFound, WriteError } from './errors'
 import { archiveConfig, archivedFiles, loadArchive, sha256, storeArchive, type ArchivePayload } from './imports-archive'
 import { fileBytes, parseError } from './imports-files'
-import { applyLinks, namedArchivePayload, namedOptions, namedRequest, prepareNamed } from './imports-named'
+import { applyLinks, importLabel, namedArchivePayload, namedOptions, namedRequest, prepareNamed } from './imports-named'
 import * as v from './validate'
 
 /**
@@ -50,20 +50,42 @@ function splitLine(line: string, delimiter: string) {
 export const inspectHandler: WriteHandler<InspectResponse> = async (ctx) => {
   const body = v.object(ctx.body, ['fileName', 'content', 'encoding'])
   const bytes = fileBytes(body, IMPORT_LIMITS.bytes)
-  const encoding = v.optOneOf(body, 'encoding', ['utf-8', 'latin1', 'cp1252'] as const)
-  let text: string
-  try {
-    text = decodeImport(bytes, encoding ?? 'utf-8')
-  } catch (error) {
-    if (encoding || !(error instanceof ImportParseError)) return parseError(error)
-    text = decodeImport(bytes, 'cp1252')
+  const requested = v.optOneOf(body, 'encoding', ['utf-8', 'latin1', 'cp1252'] as const)
+  let decoded: ReturnType<typeof decodeCsv>
+  try { decoded = decodeCsv(bytes, requested) } catch (error) {
+    // Binary content (an unrecognised workbook, a PDF) is refused by the decoder for its NUL bytes.
+    if (error instanceof ImportParseError && /NUL/u.test(error.message)) throw new WriteError(422, 'unreadable', UNREADABLE, 'content')
+    return parseError(error)
   }
+  const { text, encoding } = decoded
   const lines = text.split(/\r\n|\n|\r/).filter(line => line.trim()).slice(0, 6)
   if (!lines.length) throw new WriteError(422, 'parse', 'The file is empty', 'content')
   const delimiter = ([',', ';', '\t', '|'] as const).map(d => ({ d, n: splitLine(lines[0]!, d).length }))
     .sort((a, b) => b.n - a.n)[0]!.d
   const [header, ...rows] = lines.map(line => splitLine(line, delimiter))
-  return { delimiter, columns: header!, sample: rows.slice(0, 5) }
+  // A statement has a header row with at least two columns. Binary files (an unrecognised workbook, a PDF) and
+  // plain notes stop here instead of reaching a mapping step with nothing to map.
+  if (BINARY.test(text.slice(0, 4096)) || header!.filter(Boolean).length < 2) {
+    throw new WriteError(422, 'unreadable', UNREADABLE, 'content')
+  }
+  return { delimiter, encoding, columns: header!, sample: rows.slice(0, 5) }
+}
+
+const BINARY = /[\u0000-\u0008\u000e-\u001f]/
+const UNREADABLE = 'Not a statement we can read. Use a CSV with a header row, a SIE4 file or an export in a recognised format.'
+
+/**
+ * CSV text and the encoding that produced it. With no encoding requested, UTF-8 is tried first and a file that is
+ * not valid UTF-8 is read as Windows-1252 (Swedish bank exports); inspect, preview and commit share this rule.
+ */
+export function decodeCsv(bytes: Uint8Array, requested?: 'utf-8' | 'latin1' | 'cp1252') {
+  if (requested) return { text: decodeImport(bytes, requested), encoding: requested }
+  try {
+    return { text: decodeImport(bytes, 'utf-8'), encoding: 'utf-8' as const }
+  } catch (error) {
+    if (!(error instanceof ImportParseError) || !/decode/u.test(error.message)) throw error
+    return { text: decodeImport(bytes, 'cp1252'), encoding: 'cp1252' as const }
+  }
 }
 
 // ─── Preview and commit ──────────────────────────────────────────────────────
@@ -108,7 +130,10 @@ async function prepareCsv(db: Database, bytes: Uint8Array, checksum: string, opt
   const { mapping } = options
   const columns = { date: mapping.date, description: mapping.description, counterparty: mapping.counterparty, currency: mapping.currency,
     balance: mapping.balance, ...(mapping.amount ? { amount: mapping.amount } : { debit: mapping.debit!, credit: mapping.credit! }) } as CsvColumns
-  const config: CsvConfig = { accountRef: account.id, columns, headerRow: 1, delimiter: 'auto', encoding: options.encoding ?? 'utf-8',
+  // No encoding in the request means "detect", exactly as the inspect step did for the sample rows.
+  let encoding: CsvConfig['encoding']
+  try { encoding = decodeCsv(bytes, options.encoding).encoding } catch (error) { return parseError(error) }
+  const config: CsvConfig = { accountRef: account.id, columns, headerRow: 1, delimiter: 'auto', encoding,
     dateFormat: options.dateFormat, numberFormat: options.numberFormat ?? 'auto', signConvention: options.signConvention,
     rowOrder: options.rowOrder, defaultCurrency: options.defaultCurrency ?? pockets[0]?.currency ?? closePolicy().baseCurrency }
   let parsed: ReturnType<typeof parseCsv>
@@ -394,7 +419,7 @@ export const namedCommitHandler: WriteHandler<NamedImportResult> = async (ctx) =
 
 /** GET /api/imports/archive — committed imports, newest first, with their archive state. */
 export const archiveListHandler: WriteHandler<ArchiveListResponse> = async (ctx) => ({
-  imports: (await listImportFiles(ctx.db, 50)).map(f => ({ id: f.id, parser: f.parser, parserVersion: f.parserVersion,
+  imports: (await listImportFiles(ctx.db, 50)).map(f => ({ id: f.id, parser: f.parser, label: importLabel(f.parser), parserVersion: f.parserVersion,
     createdAt: new Date(f.createdAt).toISOString(), archived: !!f.archivedPath, keyVersion: f.keyVersion })),
 })
 

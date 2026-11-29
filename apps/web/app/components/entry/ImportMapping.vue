@@ -28,7 +28,7 @@ const mapped = computed(() => props.inspected.sources.filter(s => mapping.value[
       <h2>{{ inspected.label }}</h2>
       <span class="micro mono">{{ fmt(inspected.rows) }} rows · {{ inspected.files.length }} {{ inspected.files.length === 1 ? 'file' : 'files' }}</span>
     </div>
-    <table class="entry-table" aria-label="Source accounts">
+    <table class="entry-table source-map" aria-label="Source accounts">
       <thead>
         <tr><th scope="col">In the file</th><th scope="col">Currency</th><th class="num" scope="col">Rows</th><th scope="col">Range</th><th scope="col">Watchfloor account</th></tr>
       </thead>
@@ -36,7 +36,7 @@ const mapped = computed(() => props.inspected.sources.filter(s => mapping.value[
         <tr v-for="s in inspected.sources" :key="s.key">
           <td>{{ s.label }}<span v-if="s.accountType && s.accountType !== 'unknown'" class="micro"> · {{ s.accountType }}</span></td>
           <td class="muted mono">{{ s.currencies.join(' ') }}</td>
-          <td class="num">{{ fmt(s.rows) }}</td>
+          <td class="num">{{ fmt(s.rows) }}<span class="phone-only"> rows</span></td>
           <td class="muted mono">{{ range(s.from, s.to) }}</td>
           <td>
             <div class="field-control">
@@ -52,10 +52,10 @@ const mapped = computed(() => props.inspected.sources.filter(s => mapping.value[
       </tbody>
     </table>
     <div class="fields">
-      <EntryField v-if="inspected.ownNames" label="Names" for="i-names">
+      <EntryField v-if="inspected.ownNames" label="Your names" for="i-names">
         <input id="i-names" v-model="ownNames" maxlength="600" autocomplete="off" placeholder="—"><span class="micro">Transfers to these names are your own</span>
       </EntryField>
-      <EntryField label="Transfers" for="i-link">
+      <EntryField label="Own transfers" for="i-link">
         <input id="i-link" v-model="linkTransfers" type="checkbox"><span class="micro">Link both legs of a transfer between own accounts</span>
       </EntryField>
       <EntryField label="Month ends" for="i-rebuild">

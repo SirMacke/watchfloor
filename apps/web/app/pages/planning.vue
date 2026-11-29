@@ -14,7 +14,8 @@ if (!data.value && error.value?.statusCode !== 404) {
   <main v-else class="frame detail workspace">
     <header class="detail-head"><h1>Planning</h1></header>
     <section class="tile empty-tile" aria-label="Planning">
-      <EmptyState title="No close" :actions="[{ label: 'Close', to: '/entry/close' }, { label: 'Import', to: '/entry/import' }]" />
+      <EmptyState title="No closed month yet" text="Planning starts from a closed month. Enter values for your accounts, then close the month."
+        :actions="[{ label: 'Close month', to: '/entry/close', plain: true }, { label: 'Enter value', to: '/entry/value' }]" />
     </section>
   </main>
 </template>

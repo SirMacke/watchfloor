@@ -30,12 +30,12 @@ async function onSaved(id: string) {
         <span class="micro mono">{{ context.accounts.length }} accounts</span>
         <div class="actions">
           <EntryNote :tone="saved ? 'ok' : null" :text="saved ? 'Saved' : null" />
-          <button type="button" class="primary" @click="dialog?.open(null)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" /></svg>New</button>
+          <button type="button" class="primary" @click="dialog?.open(null)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" /></svg>New account</button>
         </div>
       </div>
       <table v-if="context.accounts.length" class="entry-table">
         <thead>
-          <tr><th scope="col">Account</th><th scope="col">Holder</th><th scope="col">Institution</th><th scope="col">Mode</th><th scope="col">Currency</th><th scope="col">Opened</th></tr>
+          <tr><th scope="col">Account</th><th scope="col">Owner</th><th scope="col">Bank or provider</th><th scope="col">Value entry</th><th scope="col">Currency</th><th scope="col">Opened</th></tr>
         </thead>
         <tbody>
           <tr v-for="account in context.accounts" :key="account.id" class="clickable" :class="{ closed: account.closedOn }" tabindex="0"
@@ -43,13 +43,14 @@ async function onSaved(id: string) {
             <td><i class="swatch-dot" :style="{ '--swatch': `var(--${SWATCH[account.reportingClass]})` }" aria-hidden="true" />{{ account.name }}</td>
             <td class="muted">{{ holder(account.holderId) }}</td>
             <td class="muted">{{ account.institution }}</td>
-            <td class="muted">{{ account.mode === 'total' ? 'Total' : 'Parts' }}</td>
+            <td class="muted">{{ account.mode === 'total' ? 'One total' : 'Per holding' }}</td>
             <td class="muted mono">{{ account.pockets.map(p => p.currency).join(' ') || '—' }}</td>
             <td class="muted mono">{{ account.closedOn ? 'Closed ' + account.closedOn : account.openedOn }}</td>
           </tr>
         </tbody>
       </table>
-      <EmptyState v-else :actions="[]" />
+      <EmptyState v-else title="No accounts yet" text="An account is anything with a value: a bank account, a broker, a wallet, a company or a loan."
+        :actions="[{ label: 'Add account', to: '/entry/accounts?new' }]" />
     </section>
     <AccountDialog ref="dialog" :context="context" @saved="onSaved" />
   </main>

@@ -29,7 +29,7 @@ fresh months; a re-export with no financial change creates nothing new.
 ## Quirks
 
 - Files declared `#FORMAT PC8` are read as CP437; a file that is really UTF-8 is detected and read as such.
-- A prior year counts as covered when it reconciles; the current year needs a **Covered** date because the
+- A prior year counts as covered when it reconciles; the current year needs a **Books complete to** date because the
   books may still change.
 - Files without vouchers (`#VER`) use the monthly account balances (`#PSALDO`) if present, otherwise only a
   year-end figure.

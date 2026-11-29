@@ -179,9 +179,17 @@ try {
     check('reset restores the projection', restored, true)
 
     await tab.goto(base + '/data', { waitUntil: 'networkidle' })
-    await tab.getByRole('button', { name: 'Log in · Demo Bank' }).click()
-    await tab.getByRole('button', { name: 'Simulate login' }).click()
-    check('resolving a source updates its action', await tab.getByRole('button', { name: 'Review · Demo Bank' }).count(), 1)
+    // Data shows real state only: a source opens its detail with links to the entry screens, nothing is simulated.
+    await tab.getByRole('button', { name: 'Update · Demo Bank' }).click()
+    check('a source lists its accounts with a way to enter a value', await tab.locator('dialog[open]').getByRole('link', { name: /^Enter value for / }).count() > 0, true)
+    check('a source offers the import screen', await tab.locator('dialog[open]').getByRole('link', { name: 'Import file' }).getAttribute('href'), '/entry/import')
+    check('no simulated actions remain', await tab.getByText(/Simulate|demo statement/i).count(), 0)
+    await tab.locator('dialog[open] .dismiss').click()
+    // The demo is closed through October: there is no month to close, and no reconcile checkboxes to tick.
+    check('month close shows the server state', await tab.locator('.close-panel').innerText().then(text => /Oct 2026 is closed/.test(text)), true)
+    check('no local reconcile checkboxes', await tab.locator('.close-panel input[type=checkbox]').count(), 0)
+    await tab.getByRole('button', { name: 'Add' }).click()
+    check('the + menu adds an account, a value or a file', (await tab.locator('#quick-menu a').allInnerTexts()).join(','), 'Account,Value,Import')
     check('interactions raise no console or CSP errors', problems.join(' | '), '')
     await browser.close()
   }

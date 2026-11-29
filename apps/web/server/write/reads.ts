@@ -2,6 +2,7 @@ import Decimal from 'decimal.js'
 import { allCloseRevisions, entryContext, isEngineRevision, movementsInMonth } from '@watchfloor/db'
 import type { EntryAccount, EntryClose, EntryContext, FlowType, MovementsResponse, ReportingClass, ValuationMode } from '../../shared/types/write'
 import { closePolicy, localDate, localMonth, type WriteHandler } from './context'
+import { importFormats } from './imports-named'
 import * as v from './validate'
 
 /** GET /api/entry/context — choices for the entry screens (ids, names, pockets, tags, closes). */
@@ -28,7 +29,7 @@ export const contextHandler: WriteHandler<EntryContext> = async (ctx) => {
     instruments: data.instruments.map(i => ({ id: i.id, name: i.name, symbol: i.symbol, kind: i.kind, quoteUnit: i.quoteUnit })),
     tags: data.tags.map(t => ({ id: t.id, name: t.name })),
     milestones: data.milestones.map(m => ({ id: m.id, date: m.date, label: m.label, tagId: m.tagId })),
-    closes, baseCurrency: closePolicy().baseCurrency!, currentMonth: localMonth(now),
+    closes, importFormats: importFormats(), baseCurrency: closePolicy().baseCurrency!, currentMonth: localMonth(now),
   }
 }
 

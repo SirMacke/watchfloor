@@ -129,8 +129,20 @@ describe('account details', () => {
     near(sum(detail.holdings.map(h => h.value)), 1728600)
     expect(detail.holdings.find(h => h.name === 'Global Index Fund A')!.change).toBeCloseTo(0.482, 6)
     expect(detail.holdings.find(h => h.name === 'Demo Health Corp')!.currency).toBe('USD')
-    near(detail.tax.estimate, 13636.26)
-    expect(detail.tax.quarters.map(q => q.opening)).toEqual(['1426200', '1413400', '1621100', '1698300'])
+    expect(detail.tax!.label).toBe('ISK tax')
+    near(detail.tax!.estimate, 13636.26)
+    expect(detail.tax!.quarters.map(q => q.opening)).toEqual(['1426200', '1413400', '1621100', '1698300'])
+    expect(detail.accountId).toBe('acc_isk')
+  })
+
+  it('broker: the tax estimate exists only where a schablon rule applies, under the right name', async () => {
+    const kf = await getAccountDetail('acc_kf') as BrokerDetail
+    expect(kf.tax).toMatchObject({ label: 'KF tax', allowance: '0' })
+    expect(Number(kf.tax!.estimate)).toBeGreaterThan(0)
+    // A plain brokerage account has no schablon tax: no block at all, rather than a tile of zeros.
+    const plain = await getAccountDetail('acc_social') as BrokerDetail
+    expect(plain.kind).toBe('broker')
+    expect(plain.tax).toBeNull()
   })
 
   it('crypto: coins and locations add up to the class', async () => {
@@ -248,6 +260,16 @@ describe('data and meta', () => {
     expect(p2p.coverage.slice(2, 6)).toEqual(['backfill', 'unknown', 'unknown', 'backfill'])
     expect(data.accounts.find(a => a.name.startsWith('Social trading'))!.coverage[55]).toBe('incomplete')
     expect(data.sources.find(s => s.name === 'Demo Bank')).toMatchObject({ state: 'action', action: 'Log in' })
+    expect(data.accounts.map(a => a.id)).toContain('acc_isk')
+  })
+
+  it('names the month to close next and the accounts that still lack a value for it', async () => {
+    const { close, accounts, months } = await getData()
+    // The demo is closed through October 2026 and observed in November: nothing is waiting, the open month is not offered.
+    expect(close).toMatchObject({ month: null, latest: '2026-10', total: accounts.length })
+    expect(months.at(-1)).toEqual({ year: 2026, month: 11 })
+    expect(close.valued + close.missing.length).toBe(close.total)
+    for (const id of close.missing) expect(accounts.some(a => a.id === id)).toBe(true)
   })
 
   it('rebuilds the same read model from the same rows', async () => {

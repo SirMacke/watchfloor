@@ -29,18 +29,25 @@
 .field > :is(span, label) { color: var(--muted); font-size: 14px; }
 .field-control { display: flex; gap: 8px; align-items: center; justify-content: end; min-width: 0; flex-wrap: wrap; }
 .field-control > :is(input, select) { flex: 0 1 250px; min-width: 0; }
+.field-control > input.grow { flex: 1 1 140px; }
+.field-control > .field-hint { flex: 1 0 100%; text-align: right; color: var(--quiet); font-size: 12px; line-height: 1.35; }
+/* With help under the control, the label lines up with the control, not with the middle of both. */
+.field:has(.field-hint) { align-items: start; }
+.field:has(.field-hint) > :is(span, label) { padding-top: 5px; }
 .field.invalid > :is(span, label) { color: var(--action); }
 .field.invalid :is(input, select) { border-color: var(--action); }
 
 /* Controls: the same quiet wells as Planning. */
 .entry :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
-  font: 14px var(--sans); color: var(--ink); background: #171717; border: 1px solid #363636; border-radius: 6px;
+  font: 14px var(--sans); color: var(--ink); background-color: #171717; border: 1px solid #363636; border-radius: 6px;
   padding: 4px 9px; min-height: 30px; color-scheme: dark;
 }
 .entry :is(input, select, textarea):is(:hover, :focus-visible) { border-color: var(--muted); }
 .entry :is(input, select, textarea):focus-visible { outline-offset: 1px; }
 .entry :is(input, textarea)::placeholder { color: var(--quiet); opacity: 1; }
-.entry select {
+/* Drop-downs carry a chevron. The :not()s lift this rule to the weight of the shared control rule above, whose
+   padding would otherwise win and let long option text run under the chevron. */
+.entry select:not([multiple]):not([size]) {
   appearance: none;
   padding-right: 26px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23b5b5b5' stroke-linecap='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
@@ -111,6 +118,12 @@
 :is(.secondary, .ghost):not(:disabled):hover { border-color: var(--muted); color: var(--ink); }
 .danger { color: var(--action); }
 :is(.primary, .secondary, .ghost) svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+:is(.primary, .secondary)[aria-busy="true"]::before {
+  content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent;
+  animation: busy-turn .7s linear infinite;
+}
+@keyframes busy-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { :is(.primary, .secondary)[aria-busy="true"]::before { animation: none; } }
 .actions { display: flex; gap: 8px; align-items: center; justify-content: end; flex-wrap: wrap; }
 .actions .note { margin-right: auto; }
 
@@ -153,8 +166,9 @@
 .entry-register .entry-table td:first-child { font-weight: 600; }
 .entry-register .empty-state { min-height: 300px; margin: 0 var(--pad) var(--pad); }
 
-.rows { display: grid; gap: 6px; }
+.rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .row-input { display: grid; grid-template-columns: 88px minmax(0, 1fr) 28px; gap: 8px; align-items: center; }
+.row-input > :is(input, select) { min-width: 0; width: 100%; }
 .row-input.holding { grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1fr) 76px 28px; }
 :is(.row-input, .entry-table) .remove { border: 0; background: transparent; color: var(--quiet); font-size: 18px; line-height: 1; padding: 2px 6px; }
 :is(.row-input, .entry-table) .remove:hover { color: var(--action); }
@@ -168,11 +182,31 @@
 .steps li[aria-current="step"] { color: var(--ink); }
 .steps li.done { color: var(--positive); }
 
-.drop { display: grid; place-items: center; gap: 8px; min-height: 170px; border: 1px dashed var(--axis); border-radius: var(--radius);
+.drop { display: grid; place-items: center; align-content: center; gap: 10px; min-height: 170px; border: 1px dashed var(--axis); border-radius: var(--radius);
   color: var(--muted); font-size: 14px; text-align: center; cursor: pointer; }
 .drop:hover, .drop.over, .drop:focus-within { border-color: var(--muted); color: var(--ink); }
 .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .drop b { color: var(--ink); font-weight: 600; }
+.drop[aria-busy="true"] { border-style: solid; color: var(--ink); cursor: progress; }
+.drop-formats { max-width: 86ch; padding-inline: 16px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+/* Tables inside a panel scroll in their own box, never the page. */
+.table-scroll { overflow-x: auto; min-width: 0; }
+.steps-line { flex-wrap: wrap; }
+.steps-line .micro { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-only { display: none; }
+
+/* Rarely changed settings fold away. */
+.more { border-bottom: 1px solid var(--edge); }
+.more > summary { display: flex; align-items: center; gap: 8px; min-height: 42px; color: var(--muted); font-size: 14px; cursor: pointer; list-style: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::before { content: ""; width: 6px; height: 6px; border-top: 1px solid var(--muted); border-right: 1px solid var(--muted); transform: rotate(45deg); }
+.more[open] > summary::before { transform: rotate(135deg); }
+.more > summary:hover { color: var(--ink); }
+.more .field:last-child { border-bottom: 0; }
+.entry-copy { color: var(--muted); font-size: 13px; line-height: 1.45; max-width: 60ch; }
+.check { display: flex; align-items: start; gap: 9px; font-size: 13px; color: var(--muted); line-height: 1.35; }
+.check input { margin-top: 2px !important; flex: none; }
+.check b { display: block; color: var(--ink); font-weight: 400; font-size: 14px; }
 
 .figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .figures > div { border-left: 1px solid var(--edge); padding-left: 16px; }
@@ -208,8 +242,24 @@ button.chip:hover { border-color: var(--muted); }
   .entry-nav { margin-inline: -10px; gap: 0; }
   .field { grid-template-columns: minmax(70px, 96px) minmax(0, 1fr); gap: 8px; }
   .field-control > :is(input, select) { flex: 1 1 110px; }
-  .row-input.holding { grid-template-columns: 70px 1fr 1fr 28px; }
-  .row-input.holding select { display: none; }
+  /* A holding takes two lines: symbol and quantity, then price and its currency. */
+  .row-input.holding { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 6px 8px; padding-block: 5px; }
+  .row-input.holding .remove { grid-area: 1 / 3 / 3; align-self: center; }
+  .row-input.holding + .row-input.holding { border-top: 1px solid var(--edge); padding-top: 11px; }
+  .field-control > .field-hint { text-align: left; }
+  .phone-only { display: inline; }
+  /* Source accounts: one block per source instead of a five-column table. */
+  .source-map, .source-map tbody { display: block; }
+  .source-map thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .source-map tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 3px 10px; align-items: baseline; padding-block: 11px; border-top: 1px solid var(--edge); }
+  .source-map td { display: block; padding: 0; border: 0; }
+  .source-map td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .source-map td.num { text-align: left; }
+  .source-map td.num + td { padding-left: 0; }
+  .source-map td:nth-child(n+2):nth-child(-n+4) { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .source-map td:last-child { grid-column: 1 / -1; padding-top: 5px; }
+  .source-map .field-control { justify-content: start; }
+  .source-map .field-control > select { flex: 1 1 100%; width: 100%; }
   .entry-register .entry-table :is(th, td):nth-child(n+2):not(:last-child) { display: none; }
   .entry-register .entry-table td:last-child { white-space: nowrap; }
   .entry-surface .entry-table :is(th, td) { padding: 9px 10px; }

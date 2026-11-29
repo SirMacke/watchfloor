@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { LIQUIDITY_TIERS, REPORTING_CLASSES, type CreatedResponse, type EntryAccount, type EntryContext, type ReportingClass } from '#shared/types/write'
+import {
+  LIQUIDITY_TIERS, REPORTING_CLASSES, type CreatedResponse, type EntryAccount, type EntryContext, type LiquidityTier, type ReportingClass,
+} from '#shared/types/write'
 
 /** Create or edit an account. Holder, institution and (for a company account) the company can be added inline. */
 const props = defineProps<{ context: EntryContext }>()
@@ -14,8 +16,21 @@ const DEFAULTS: Record<ReportingClass, { tier: string, fresh: number, type: stri
   physical: { tier: 'months', fresh: 366, type: 'physical_register' }, crypto: { tier: 'days', fresh: 7, type: 'crypto_wallet' },
   liability: { tier: 'n/a', fresh: 45, type: 'loan' },
 }
-const TYPES = ['current', 'savings', 'multi_currency', 'isk', 'endowment_insurance', 'brokerage', 'pension', 'company_equity', 'p2p_loan_book',
-  'physical_register', 'crypto_exchange', 'crypto_wallet', 'student_loan', 'mortgage', 'loan']
+/** Account types per category, in plain words; the stored value is the id. */
+const TYPES: Record<ReportingClass, string[]> = {
+  cash: ['current', 'savings', 'multi_currency'], broker: ['isk', 'endowment_insurance', 'brokerage', 'pension'], company: ['company_equity'],
+  p2p: ['p2p_loan_book'], physical: ['physical_register'], crypto: ['crypto_wallet', 'crypto_exchange'], liability: ['loan', 'mortgage', 'student_loan'],
+}
+const TYPE_LABEL: Record<string, string> = {
+  current: 'Current account', savings: 'Savings account', multi_currency: 'Multi-currency account', isk: 'ISK (investment savings account)',
+  endowment_insurance: 'KF (endowment insurance)', brokerage: 'Brokerage account', pension: 'Pension', company_equity: 'Company shares',
+  p2p_loan_book: 'P2P loans', physical_register: 'Physical assets', crypto_wallet: 'Crypto wallet', crypto_exchange: 'Crypto exchange',
+  loan: 'Loan', mortgage: 'Mortgage', student_loan: 'Student loan',
+}
+const typeLabel = (type: string) => TYPE_LABEL[type] ?? type.replaceAll('_', ' ')
+const TIER_LABEL: Record<LiquidityTier, string> = {
+  'immediate': 'Right away', 'days': 'Within days', 'months': 'Within months', 'illiquid': 'Hard to sell', 'n/a': 'Not applicable',
+}
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const editing = ref<EntryAccount | null>(null)
@@ -28,6 +43,11 @@ const form = reactive({
   openedOn: '', maturityDate: '', closedOn: '',
   // Company accounts: the company whose shares the account holds ('' none, 'new' a new one) and the holder's share of it.
   companyId: '', newCompany: '', share: '100' as string | number,
+})
+// A type stored by an import or an older version stays selectable next to the category's own types.
+const typeOptions = computed(() => {
+  const list = TYPES[form.reportingClass]
+  return !form.type || list.includes(form.type) ? list : [form.type, ...list]
 })
 const companies = computed(() => props.context.entities.filter(e => e.kind === 'company' && e.id !== form.holderId))
 const knownShare = (holderId: string, companyId: string) =>
@@ -49,6 +69,8 @@ function open(account: EntryAccount | null = null) {
     { newHolder: '', newHolderKind: 'person', newCompany: '' })
   form.share = knownShare(form.holderId, form.companyId)
   dialog.value?.showModal()
+  // Start in the first field, not on the dismiss button.
+  nextTick(() => dialog.value?.querySelector<HTMLInputElement>('#acc-name')?.focus())
 }
 defineExpose({ open })
 
@@ -76,14 +98,14 @@ async function save() {
   invalid.value = undefined
   let holderId = form.holderId
   if (holderId === 'new') {
-    if (!form.newHolder.trim()) return fail('Holder name', 'holderId')
+    if (!form.newHolder.trim()) return fail('Enter the owner\'s name', 'holderId')
     const created = await send<CreatedResponse>('POST', '/api/entities', { name: form.newHolder, kind: form.newHolderKind })
     if (!created.ok) return fail(created.error.message, 'holderId')
     holderId = created.data.id
   }
   let companyId = form.reportingClass === 'company' && form.companyId ? form.companyId : null
   if (companyId === 'new') {
-    if (!form.newCompany.trim()) return fail('Company name', 'companyId')
+    if (!form.newCompany.trim()) return fail('Enter the company\'s name', 'companyId')
     const created = await send<CreatedResponse>('POST', '/api/entities', { name: form.newCompany, kind: 'company' })
     if (!created.ok) return fail(created.error.message, 'companyId')
     companyId = created.data.id
@@ -133,79 +155,92 @@ const bad = (field: string) => invalid.value === field
   <dialog ref="dialog" aria-labelledby="account-dialog-title">
     <form method="dialog" class="dialog-head">
       <h2 id="account-dialog-title">{{ editing ? editing.name : 'New account' }}</h2>
-      <button class="dismiss" aria-label="Close">×</button>
+      <button class="dismiss" aria-label="Close dialog">×</button>
     </form>
     <form @submit.prevent="save">
       <div class="fields">
-        <EntryField label="Name" for="acc-name" :invalid="bad('name')"><input id="acc-name" v-model="form.name" required maxlength="120" autocomplete="off"></EntryField>
-        <EntryField label="Class" for="acc-class" :invalid="bad('reportingClass')">
+        <EntryField label="Name" for="acc-name" :invalid="bad('name')">
+          <input id="acc-name" v-model="form.name" required maxlength="120" autocomplete="off" placeholder="e.g. Savings account">
+        </EntryField>
+        <EntryField label="Category" for="acc-class" :invalid="bad('reportingClass')" hint="Where the account is grouped on Overview and Accounts">
           <select id="acc-class" v-model="form.reportingClass">
             <option v-for="cls in REPORTING_CLASSES" :key="cls" :value="cls">{{ CLASS_LABEL[cls] }}</option>
           </select>
         </EntryField>
-        <EntryField label="Holder" for="acc-holder" :invalid="bad('holderId')">
+        <EntryField v-if="typeOptions.length > 1" label="Account type" for="acc-type" :invalid="bad('type')"
+          :hint="form.reportingClass === 'broker' ? 'ISK and KF also get a yearly tax estimate' : undefined">
+          <select id="acc-type" v-model="form.type">
+            <option v-for="t in typeOptions" :key="t" :value="t">{{ typeLabel(t) }}</option>
+          </select>
+        </EntryField>
+        <EntryField label="Owner" for="acc-holder" :invalid="bad('holderId')">
           <select id="acc-holder" v-model="form.holderId">
             <option v-for="e in context.entities" :key="e.id" :value="e.id">{{ e.name }}</option>
-            <option value="new">New…</option>
+            <option value="new">New owner…</option>
           </select>
           <template v-if="form.holderId === 'new'">
-            <input v-model="form.newHolder" placeholder="Name" aria-label="Holder name" maxlength="120">
-            <div class="choice" role="group" aria-label="Holder kind">
+            <input v-model="form.newHolder" placeholder="Name" aria-label="Owner name" maxlength="120">
+            <div class="choice" role="group" aria-label="Owner is a">
               <button type="button" :aria-pressed="form.newHolderKind === 'person'" @click="form.newHolderKind = 'person'">Person</button>
               <button type="button" :aria-pressed="form.newHolderKind === 'company'" @click="form.newHolderKind = 'company'">Company</button>
             </div>
           </template>
         </EntryField>
         <template v-if="form.reportingClass === 'company'">
-          <EntryField label="Company" for="acc-company" :invalid="bad('companyId')">
+          <EntryField label="Company" for="acc-company" :invalid="bad('companyId')" hint="The company whose shares this account holds">
             <select id="acc-company" v-model="form.companyId">
-              <option value="">—</option>
+              <option value="">None</option>
               <option v-for="e in companies" :key="e.id" :value="e.id">{{ e.name }}</option>
-              <option value="new">New…</option>
+              <option value="new">New company…</option>
             </select>
             <input v-if="form.companyId === 'new'" v-model="form.newCompany" placeholder="Name" aria-label="Company name" maxlength="120">
           </EntryField>
-          <EntryField v-if="form.companyId" label="Share" for="acc-share" :invalid="bad('percent')">
+          <EntryField v-if="form.companyId" label="Owned share" for="acc-share" :invalid="bad('percent')" hint="The owner's share of the company">
             <input id="acc-share" v-model="form.share" type="number" min="0.0001" max="100" step="any" required class="amount short"><span class="micro">%</span>
           </EntryField>
         </template>
-        <EntryField label="Institution" for="acc-inst" :invalid="bad('institutionId')">
-          <input id="acc-inst" v-model="form.institution" list="acc-institutions" required maxlength="120" autocomplete="off">
+        <EntryField label="Bank or provider" for="acc-inst" :invalid="bad('institutionId')">
+          <input id="acc-inst" v-model="form.institution" list="acc-institutions" required maxlength="120" autocomplete="off" placeholder="e.g. Example Bank">
           <datalist id="acc-institutions"><option v-for="i in context.institutions" :key="i.id" :value="i.name" /></datalist>
         </EntryField>
-        <EntryField label="Type" for="acc-type" :invalid="bad('type')">
-          <input id="acc-type" v-model="form.type" list="acc-types" required maxlength="60" autocomplete="off">
-          <datalist id="acc-types"><option v-for="t in TYPES" :key="t" :value="t" /></datalist>
-        </EntryField>
-        <EntryField label="Currency" for="acc-cur" :invalid="bad('currencies')">
+        <EntryField label="Currency" for="acc-cur" :invalid="bad('currencies')" hint="Several currencies: separate with commas, main one first">
           <input id="acc-cur" v-model="form.currencies" placeholder="SEK, EUR" autocomplete="off">
         </EntryField>
-        <EntryField label="Mode" :invalid="bad('mode')">
-          <div class="choice" role="group" aria-label="Valuation mode">
-            <button type="button" :aria-pressed="form.mode === 'total'" @click="form.mode = 'total'">Total</button>
-            <button type="button" :aria-pressed="form.mode === 'components'" @click="form.mode = 'components'">Parts</button>
+        <EntryField label="Value entry" :invalid="bad('mode')"
+          :hint="form.mode === 'total' ? 'You enter one total for the account' : 'You enter each currency balance and each holding'">
+          <div class="choice" role="group" aria-label="How the value is entered">
+            <button type="button" :aria-pressed="form.mode === 'total'" @click="form.mode = 'total'">One total</button>
+            <button type="button" :aria-pressed="form.mode === 'components'" @click="form.mode = 'components'">Per holding</button>
           </div>
         </EntryField>
-        <EntryField label="Liquidity" for="acc-tier" :invalid="bad('liquidityTier')">
-          <select id="acc-tier" v-model="form.liquidityTier"><option v-for="t in LIQUIDITY_TIERS" :key="t" :value="t">{{ t }}</option></select>
+        <EntryField label="Opened" for="acc-open" :invalid="bad('openedOn')" hint="The account counts as zero before this date">
+          <input id="acc-open" v-model="form.openedOn" type="date" required>
         </EntryField>
-        <EntryField label="Fresh" for="acc-fresh" :invalid="bad('freshnessDays')">
-          <input id="acc-fresh" v-model.number="form.freshnessDays" type="number" min="0" max="3660" class="amount short"><span class="micro">days</span>
-        </EntryField>
-        <EntryField label="Opened" for="acc-open" :invalid="bad('openedOn')"><input id="acc-open" v-model="form.openedOn" type="date" required></EntryField>
-        <EntryField v-if="form.reportingClass === 'liability' || form.maturityDate" label="Matures" for="acc-mat" :invalid="bad('maturityDate')">
+        <EntryField v-if="form.reportingClass === 'liability' || form.maturityDate" label="Matures" for="acc-mat" :invalid="bad('maturityDate')"
+          hint="When the loan or term ends, if it has an end date">
           <input id="acc-mat" v-model="form.maturityDate" type="date">
         </EntryField>
-        <EntryField v-if="editing" label="Closed" for="acc-closed" :invalid="bad('closedOn')">
+        <details class="more" :open="bad('liquidityTier') || bad('freshnessDays')">
+          <summary>More settings</summary>
+          <EntryField label="Time to cash" for="acc-tier" :invalid="bad('liquidityTier')" hint="How fast it can be turned into money">
+            <select id="acc-tier" v-model="form.liquidityTier"><option v-for="t in LIQUIDITY_TIERS" :key="t" :value="t">{{ TIER_LABEL[t] }}</option></select>
+          </EntryField>
+          <EntryField label="Stale after" for="acc-fresh" :invalid="bad('freshnessDays')" hint="Flagged as stale when the latest value is older">
+            <input id="acc-fresh" v-model.number="form.freshnessDays" type="number" min="0" max="3660" class="amount short"><span class="micro">days</span>
+          </EntryField>
+        </details>
+        <EntryField v-if="editing" :label="editing.closedOn ? 'Closed on' : 'Close account'" for="acc-closed" :invalid="bad('closedOn')"
+          :hint="editing.closedOn ? undefined : 'History is kept. Leave the date empty to close it today.'">
           <input id="acc-closed" v-model="form.closedOn" type="date" :disabled="!!editing.closedOn">
           <button type="button" class="ghost" :class="{ danger: !editing.closedOn }" :disabled="busy" @click="closeAccount">
-            {{ editing.closedOn ? 'Reopen' : 'Close' }}
+            {{ editing.closedOn ? 'Reopen account' : 'Close account' }}
           </button>
         </EntryField>
       </div>
       <div class="actions">
         <EntryNote :tone="note?.tone" :text="note?.text" />
-        <button type="submit" class="primary" :disabled="busy">Save</button>
+        <button type="button" class="ghost" @click="dialog?.close()">Cancel</button>
+        <button type="submit" class="primary" :disabled="busy" :aria-busy="busy">{{ busy ? 'Saving…' : 'Save' }}</button>
       </div>
     </form>
   </dialog>

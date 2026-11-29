@@ -1,10 +1,10 @@
 <script setup lang="ts">
-/** One-word links to the entry screens; on the Data page and in every entry screen's heading. */
+/** Links to the entry screens; on the Data page and in every entry screen's heading. */
 const LINKS = [
   { to: '/entry/accounts', label: 'Accounts' },
   { to: '/entry/value', label: 'Value' },
   { to: '/entry/import', label: 'Import' },
-  { to: '/entry/close', label: 'Close' },
+  { to: '/entry/close', label: 'Month close' },
   { to: '/entry/tags', label: 'Tags' },
 ]
 const route = useRoute()

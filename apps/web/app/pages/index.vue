@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AssetClass, OverviewResponse } from '#shared/types/dashboard'
+import type { EntryContext } from '#shared/types/write'
 
 useHead({ title: 'Overview' })
 const { data } = await useFetch<OverviewResponse>('/api/overview')
@@ -71,9 +72,10 @@ const figures = computed(() => {
 // A new instance: no month holds a value yet. Invite the first step instead of drawing zeros.
 const empty = computed(() => overview.value.history.every(month =>
   !Number(month.debt) && overview.value.classes.every(asset => !Number(month.assets[asset.key]))))
-const firstSteps = computed(() => overview.value.sources.length
-  ? [{ label: 'Add value', to: '/entry/value' }, { label: 'Import', to: '/entry/import' }]
-  : [{ label: 'Add account', to: '/entry/accounts?new' }, { label: 'Import', to: '/entry/import' }])
+// The guide needs to know how far the owner has come; only an empty instance asks.
+const { data: entry } = empty.value
+  ? await useFetch<EntryContext>('/api/entry/context', { key: 'entry-context' })
+  : { data: ref<EntryContext | null>(null) }
 const netText = computed(() => fmt(overview.value.kpis.net))
 </script>
 
@@ -85,7 +87,7 @@ const netText = computed(() => fmt(overview.value.kpis.net))
           <h1 id="wealth-title" class="label">Net worth</h1>
           <p class="number hero-number"><span>0</span><span class="unit">SEK</span></p>
         </div>
-        <EmptyState :actions="firstSteps" />
+        <EmptyState><FirstRun :accounts="entry?.accounts.length ?? 0" /></EmptyState>
       </section>
     </div>
     <StatusLine :sources="overview.sources" :updated-at="overview.updatedAt" />

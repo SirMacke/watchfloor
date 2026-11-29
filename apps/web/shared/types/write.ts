@@ -4,6 +4,8 @@
  * dates `YYYY-MM-DD`, timestamps ISO 8601.
  */
 
+import type { ImportFormatInfo } from './imports'
+
 /** A decimal number as a string, e.g. "1234.50". */
 export type DecimalString = string
 export type ReportingClass = 'cash' | 'broker' | 'company' | 'p2p' | 'physical' | 'crypto' | 'liability'
@@ -73,6 +75,8 @@ export interface EntryContext {
   milestones: EntryMilestone[]
   /** Latest revision per closed month, newest first. */
   closes: EntryClose[]
+  /** Named import formats this build recognises. */
+  importFormats: ImportFormatInfo[]
   baseCurrency: string
   /** The current calendar month in the instance timezone. */
   currentMonth: string
@@ -178,6 +182,8 @@ export interface ImportFileInput {
 }
 export interface InspectResponse {
   delimiter: string
+  /** The encoding the sample was read with: the one requested, else detected (UTF-8, then Windows-1252). */
+  encoding: 'utf-8' | 'latin1' | 'cp1252'
   columns: string[]
   sample: string[][]
 }

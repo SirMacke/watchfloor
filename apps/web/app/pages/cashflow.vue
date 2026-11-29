@@ -44,7 +44,8 @@ const stats = computed(() => [
       <span v-if="flow.history.length" class="period mono">{{ flow.period[0] }} – {{ flow.period[1] }}</span>
     </header>
     <section v-if="!flow.history.length" class="tile empty-tile" aria-label="Cash flow">
-      <EmptyState title="No movements" :actions="[{ label: 'Import', to: '/entry/import' }]" />
+      <EmptyState title="No transactions yet" text="Cash flow is built from bank transactions. Import a statement to see income, spending and what was saved."
+        :actions="[{ label: 'Import file', to: '/entry/import' }]" />
     </section>
     <section v-if="flow.history.length" class="tile flow-report" aria-labelledby="rate-title">
       <div class="flow-heading">

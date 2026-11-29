@@ -572,6 +572,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   white-space: nowrap;
 }
 .pill:hover { border-color: var(--muted); }
+.pill-plain { padding-left: 17px; }
 .pill-main { border-color: var(--ink); background: var(--ink); color: #0b0b0b; font-weight: 650; }
 .pill-main:hover { border-color: #fff; background: #fff; }
 
@@ -589,6 +590,30 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   border-radius: calc(var(--radius) + 22px);
 }
 .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.empty-title { color: var(--ink); font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+.empty-text { max-width: 46ch; color: var(--muted); font-size: 14px; line-height: 1.45; text-align: center; text-wrap: balance; }
+.empty-text + .empty-actions { margin-top: 4px; }
+.empty-guide .empty-text { max-width: 72ch; }
+
+/* First run: three steps in order; the one to do now carries the action. */
+.empty-guide { width: min(1040px, 100%); gap: 9px; padding: 22px 26px 24px; border: 1px solid var(--edge); border-radius: var(--radius); }
+.first-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin: 12px 0 0; padding: 0; list-style: none; }
+.first-steps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding-inline: 20px; border-left: 1px solid var(--edge); }
+.first-steps li:first-child { padding-left: 0; border-left: 0; }
+.first-steps li:last-child { padding-right: 0; }
+.first-number {
+  display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--axis); border-radius: 50%;
+  color: var(--muted); font-size: 13px; line-height: 1;
+}
+.first-steps .now .first-number { border-color: var(--ink); background: var(--ink); color: #0b0b0b; font-weight: 700; }
+.first-steps .done .first-number { border-color: var(--ok); color: var(--ok); }
+.first-body { display: grid; gap: 5px; justify-items: start; }
+.first-body h2 { font-size: 15px; line-height: 26px; }
+.first-body p { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.first-steps .later h2 { color: var(--muted); font-weight: 550; }
+.first-steps .done :is(h2, p) { color: var(--quiet); }
+.first-body .empty-actions { justify-content: start; margin-top: 8px; gap: 8px; }
+.first-body .pill { padding: 7px 15px 7px 11px; font-size: 13px; }
 .empty-tile { display: flex; padding: var(--pad); min-height: clamp(300px, 56vh, 560px); }
 .overview-empty .board { grid-template-rows: minmax(0, 1fr); }
 .overview-empty .hero-number { color: var(--quiet); }
@@ -596,3 +621,31 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 @media (max-width: 960px) {
   .overview-empty .empty-state { min-height: clamp(280px, 60vw, 420px); }
 }
+@media (max-width: 760px) {
+  .empty-guide { padding: 18px 16px; justify-items: start; }
+  .empty-guide .empty-text { text-align: left; }
+  .first-steps { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .first-steps li { padding: 13px 0; border-left: 0; border-top: 1px solid var(--edge); }
+  .first-steps li:first-child { border-top: 0; padding-top: 4px; }
+  .first-steps li:last-child { padding-bottom: 0; }
+  .overview-empty .empty-state { padding-block: 14px; }
+}
+
+/* Navigation progress: a thin ink line under the top edge. */
+.nuxt-loading-indicator { opacity: .9; }
+
+/*
+ * Sideways scrollers (statements, coverage): a fade on the edge that hides more, and a shadow beside the
+ * sticky first column once the table has moved. `useScrollCue` sets the attributes.
+ */
+.scroll-cue { --cue-left: #000; --cue-right: #000;
+  mask-image: linear-gradient(to right, var(--cue-left), #000 30px, #000 calc(100% - 30px), var(--cue-right)); }
+.scroll-cue[data-more-right] { --cue-right: transparent; }
+.scroll-cue[data-more-left]:not(.sticky-first) { --cue-left: transparent; }
+.scroll-cue.sticky-first thead th:first-child { position: sticky; left: 0; z-index: 1; }
+.scroll-cue.sticky-first[data-more-left] :is(thead, tbody) th:first-child::after {
+  content: ""; position: absolute; inset: 0 auto 0 100%; width: 18px; background: linear-gradient(to right, #000c, transparent); pointer-events: none;
+}
+.empty-line { padding: 12px 0 4px; color: var(--muted); font-size: 13px; }
+.empty-line a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 4px; }
+.empty-line a:hover { text-decoration-color: currentColor; }
