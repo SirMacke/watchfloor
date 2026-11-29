@@ -23,7 +23,8 @@ import * as v from './validate'
  * The server keeps no state between steps: preview and commit both re-parse the uploaded bytes, and the commit
  * must carry the preview's token, which binds the approval to the same file and options.
  * Every commit archives the raw file(s) encrypted (`imports-archive.ts`); `archiveId` in place of the file
- * re-parses an archived import. Named formats (Avanza, SaveLend, Wise, PayPal, eToro) live in `imports-named.ts`.
+ * re-parses an archived import. Named formats (Avanza, Montrose, SaveLend, Kameo, FundingPartner, Wise, PayPal,
+ * Revolut, eToro) live in `imports-named.ts`.
  */
 const SOURCE_SCOPE = { csv: 'csv', sie4: 'sie4' } as const
 const PARSER_ID = { csv: 'generic-csv', sie4: 'sie4' } as const

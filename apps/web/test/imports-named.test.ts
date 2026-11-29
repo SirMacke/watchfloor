@@ -108,6 +108,44 @@ describe('named imports', () => {
     expect(totals.map(o => [o.scope, o.effectiveDate, Number(o.amount)]).sort()).toEqual([['account_total', '2024-12-31', 0], ['account_total', '2025-02-28', 430.55]])
   }, 60_000)
 
+  it('Montrose, Kameo, FundingPartner and Revolut import idempotently with their transfers linked', async () => {
+    const isk = await account('Montrose ISK', { reportingClass: 'broker', mode: 'components', type: 'isk' })
+    const depa = await account('Montrose depå', { reportingClass: 'broker', mode: 'components', type: 'brokerage' })
+    const m = await importTwice([upload('montrose-transactions.csv')], key => key === 'montrose:9000001' ? isk : depa)
+    expect(m.inspected).toMatchObject({ format: 'montrose-transactions', institution: 'Montrose' })
+    expect(m.inspected.sources.map(s => [s.key, s.label])).toEqual([['montrose:9000001', 'Account 9000001'], ['montrose:9000002', 'Account 9000002']])
+    expect(m.result.linked).toBe(2)
+    const moves = (await client.db.select().from(schema.movement)).filter(x => x.accountId === isk)
+    expect(moves.filter(x => x.flowType === 'investment_reallocation').length).toBeGreaterThan(3)
+
+    const p2p = { reportingClass: 'p2p', type: 'p2p_loan_book', liquidityTier: 'months', openedOn: '2025-01-01' }
+    const kameoSek = await account('Kameo SEK', p2p)
+    const kameoNok = await account('Kameo NOK', { ...p2p, currencies: ['NOK'] })
+    const k = await importTwice([upload('kameo-transactions.csv')], key => key === 'kameo:SEK' ? kameoSek : kameoNok)
+    expect(k.inspected.sources.map(s => s.key)).toEqual(['kameo:NOK', 'kameo:SEK'])
+    expect(k.result.linked).toBe(2)
+    const kameoTotals = (await client.db.select().from(schema.observation)).filter(o => o.accountId === kameoSek && o.sourceKind === 'import')
+    expect(kameoTotals.every(o => o.scope === 'account_total')).toBe(true)
+    expect(kameoTotals.map(o => [o.effectiveDate, Number(o.amount)]).sort().at(-1)).toEqual(['2025-02-25', 7045])
+
+    const fpSek = await account('FundingPartner SEK', p2p)
+    const fpEur = await account('FundingPartner EUR', { ...p2p, currencies: ['EUR'] })
+    const f = await importTwice([upload('fundingpartner-SEK.xlsx'), upload('fundingpartner-EUR.xlsx')], key => key === 'fundingpartner:SEK' ? fpSek : fpEur)
+    expect(f.inspected.format).toBe('fundingpartner-transactions')
+    expect(f.result.linked).toBe(2)
+    const fpTotals = (await client.db.select().from(schema.observation)).filter(o => o.accountId === fpSek)
+    expect(fpTotals.map(o => [o.scope, o.effectiveDate, Number(o.amount)]).sort().at(-1)).toEqual(['account_total', '2025-03-31', 15190])
+
+    const revolut = await account('Revolut', { mode: 'components', type: 'multi_currency', currencies: ['SEK', 'EUR'] })
+    const vault = await account('Revolut vault')
+    const r = await importTwice([upload('revolut-SEK.csv'), upload('revolut-EUR.csv')], key => key === 'revolut:sparande|SEK' ? vault : revolut)
+    expect(r.inspected.ownNames).toEqual(['Test Person'])
+    expect(r.inspected.sources.map(s => s.key)).toEqual(['revolut:aktuellt|EUR', 'revolut:aktuellt|SEK', 'revolut:sparande|SEK'])
+    expect(r.preview.links).toMatchObject([{ account: 'Revolut', amount: '-100', other: { account: 'Revolut vault', stored: false } }])
+    const pockets = (await client.db.select().from(schema.observation)).filter(o => o.accountId === revolut)
+    expect(pockets.every(o => o.scope === 'pocket')).toBe(true)
+  }, 60_000)
+
   it('links a transfer to the other leg imported earlier', async () => {
     const a = await account('Portfolio A', { reportingClass: 'p2p' })
     const b = await account('Portfolio B', { reportingClass: 'p2p' })

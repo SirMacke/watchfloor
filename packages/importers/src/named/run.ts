@@ -8,9 +8,19 @@ import { PAYPAL_PARSER_ID, PAYPAL_PARSER_VERSION, parsePaypalActivity, paypalPar
 import { SAVELEND_PARSER_ID, SAVELEND_PARSER_VERSION, parseSavelendTransactions, savelendAccountRef, savelendParser } from './savelend.js'
 import { WISE_PARSER_ID, WISE_PARSER_VERSION, parseWiseStatements, wiseParser } from './wise.js'
 import { etoroInputFromSheets, looksLikeXlsx, readWorkbookSheets } from './xlsx.js'
+import { MONTROSE_PARSER_ID, MONTROSE_PARSER_VERSION, montroseParser, parseMontroseTransactions } from './montrose.js'
+import type { MontroseAccountSummary } from './montrose.js'
+import { KAMEO_PARSER_ID, KAMEO_PARSER_VERSION, kameoParser, parseKameoTransactions } from './kameo.js'
+import {
+  FUNDINGPARTNER_PARSER_ID, FUNDINGPARTNER_PARSER_VERSION, fundingpartnerParser, parseFundingpartnerTransactions,
+} from './fundingpartner.js'
+import { REVOLUT_PARSER_ID, REVOLUT_PARSER_VERSION, parseRevolutStatements, revolutParser } from './revolut.js'
 
 /** Named file formats the import wizard can run end to end. */
-export const NAMED_FORMATS = [AVANZA_PARSER_ID, SAVELEND_PARSER_ID, WISE_PARSER_ID, PAYPAL_PARSER_ID, ETORO_PARSER_ID] as const
+export const NAMED_FORMATS = [
+  AVANZA_PARSER_ID, SAVELEND_PARSER_ID, WISE_PARSER_ID, PAYPAL_PARSER_ID, ETORO_PARSER_ID,
+  MONTROSE_PARSER_ID, KAMEO_PARSER_ID, FUNDINGPARTNER_PARSER_ID, REVOLUT_PARSER_ID,
+] as const
 export type NamedFormat = typeof NAMED_FORMATS[number]
 
 /** `ownNames`: the format recognises own-account transfers by the owner's name (`NamedRunOptions.ownNames`). */
@@ -20,6 +30,10 @@ export const NAMED_FORMAT_INFO: Record<NamedFormat, { label: string; institution
   [WISE_PARSER_ID]: { label: 'Wise statement', institution: 'Wise', version: WISE_PARSER_VERSION, multiFile: true, ownNames: true },
   [PAYPAL_PARSER_ID]: { label: 'PayPal activity', institution: 'PayPal', version: PAYPAL_PARSER_VERSION, multiFile: true, ownNames: true },
   [ETORO_PARSER_ID]: { label: 'eToro account statement', institution: 'eToro', version: ETORO_PARSER_VERSION, multiFile: true },
+  [MONTROSE_PARSER_ID]: { label: 'Montrose transactions', institution: 'Montrose', version: MONTROSE_PARSER_VERSION, multiFile: true },
+  [KAMEO_PARSER_ID]: { label: 'Kameo transactions', institution: 'Kameo', version: KAMEO_PARSER_VERSION, multiFile: true },
+  [FUNDINGPARTNER_PARSER_ID]: { label: 'FundingPartner past transactions', institution: 'FundingPartner', version: FUNDINGPARTNER_PARSER_VERSION, multiFile: true },
+  [REVOLUT_PARSER_ID]: { label: 'Revolut statement', institution: 'Revolut', version: REVOLUT_PARSER_VERSION, multiFile: true, ownNames: true },
 }
 
 export interface NamedFile {
@@ -50,7 +64,10 @@ function splitHeader(line: string, delimiter: string): string[] {
   return cells
 }
 
-const DETECTORS = [avanzaParser, savelendParser, wiseParser, paypalParser, etoroActivityParser]
+const DETECTORS = [
+  avanzaParser, savelendParser, wiseParser, paypalParser, etoroActivityParser, montroseParser, kameoParser, fundingpartnerParser,
+  revolutParser,
+]
 
 /** The named format whose header heuristic matches, by family (`etoro-statement/account-activity` → `etoro-statement`). */
 function familyOf(header: readonly unknown[]): NamedFormat | null {
@@ -62,9 +79,12 @@ function familyOf(header: readonly unknown[]): NamedFormat | null {
 export async function detectNamedFile(file: NamedFile): Promise<DetectedFile> {
   if (looksLikeXlsx(file.bytes)) {
     const sheets = await readWorkbookSheets(file.bytes)
+    // The header is the first row, or (FundingPartner) one of the first rows under a title.
     for (const sheet of sheets) {
-      const format = familyOf(sheet.rows[0] ?? [])
-      if (format) return { format, container: 'xlsx', header: (sheet.rows[0] ?? []).map((c) => String(c ?? '')) }
+      for (const row of sheet.rows.slice(0, 10)) {
+        const format = familyOf(row)
+        if (format) return { format, container: 'xlsx', header: row.map((c) => String(c ?? '')) }
+      }
     }
     return { format: null, container: 'xlsx', header: [] }
   }
@@ -112,7 +132,7 @@ export interface NamedSource {
 }
 
 export interface NamedRunOptions {
-  /** Owner names as Wise and PayPal print them (own-account transfers). */
+  /** Owner names as Wise, PayPal and Revolut print them (own-account transfers). */
   ownNames?: readonly string[]
 }
 
@@ -125,7 +145,7 @@ export interface NamedRun {
 }
 
 /** Sources split by currency for formats whose balances are per currency inside one account. */
-const PER_CURRENCY = new Set<NamedFormat>([WISE_PARSER_ID, PAYPAL_PARSER_ID])
+const PER_CURRENCY = new Set<NamedFormat>([WISE_PARSER_ID, PAYPAL_PARSER_ID, REVOLUT_PARSER_ID])
 
 export function sourceKeyOf(format: NamedFormat, candidate: NamedCandidate): string {
   const currency = candidate.kind === 'movement' ? candidate.currency : candidate.unit
@@ -145,6 +165,7 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
   if (!files.length) throw new ImportParseError('No file')
   let result: NamedParseResult
   let avanzaAccounts: AvanzaAccountSummary[] = []
+  let montroseAccounts: MontroseAccountSummary[] = []
   const labels = new Map<string, string>()
   switch (format) {
     case AVANZA_PARSER_ID: {
@@ -179,6 +200,34 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
       result = parsed.length === 1 ? parsed[0]! : merge(parsed, format, ETORO_PARSER_VERSION)
       break
     }
+    case MONTROSE_PARSER_ID: {
+      const parsed = files.map((f) => parseMontroseTransactions(f.bytes))
+      montroseAccounts = parsed.flatMap((p) => p.accounts)
+      result = files.length === 1 ? parsed[0]! : merge(parsed, format, MONTROSE_PARSER_VERSION, 'montrose')
+      for (const a of montroseAccounts) labels.set(a.accountRef, `Account ${a.number}`)
+      break
+    }
+    case KAMEO_PARSER_ID:
+      result = parseKameoTransactions(files.map((f) => f.bytes))
+      break
+    case FUNDINGPARTNER_PARSER_ID: {
+      const sheets = []
+      for (const f of files) {
+        if (!looksLikeXlsx(f.bytes)) throw new ImportParseError('The FundingPartner export is an .xlsx workbook')
+        const workbook = await readWorkbookSheets(f.bytes)
+        const sheet = workbook.find((s) => s.rows.slice(0, 10).some((r) => fundingpartnerParser.detect(r)))
+        if (!sheet) throw new ImportParseError(`${f.fileName}: no FundingPartner transactions sheet`)
+        sheets.push(sheet.rows)
+      }
+      result = parseFundingpartnerTransactions(sheets)
+      break
+    }
+    case REVOLUT_PARSER_ID: {
+      const parsed = parseRevolutStatements(files.map((f) => f.bytes), { ownNames: options.ownNames ?? [] })
+      for (const b of parsed.balances) if (b.product) labels.set(b.accountRef, `${NAMED_FORMAT_INFO[format].institution} ${b.product}`)
+      result = parsed
+      break
+    }
     default:
       throw new ImportParseError('Unknown format')
   }
@@ -193,11 +242,12 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
       const perCurrency = PER_CURRENCY.has(format)
       source = {
         key, ref: c.accountRef, ...(perCurrency && currency ? { currency } : {}),
-        label: perCurrency ? `${info.institution} ${currency}` : labels.get(c.accountRef) ?? `${info.institution} ${c.accountRef.replace(/^[^:]*:/u, '')}`,
+        label: perCurrency ? `${labels.get(c.accountRef) ?? info.institution} ${currency}`
+          : labels.get(c.accountRef) ?? `${info.institution} ${c.accountRef.replace(/^[^:]*:/u, '')}`,
         rows: 0, currencies: [], from: null, to: null,
       }
-      const avanza = avanzaAccounts.find((a) => a.accountRef === c.accountRef)
-      if (avanza) source.accountType = avanza.type
+      const broker = avanzaAccounts.find((a) => a.accountRef === c.accountRef) ?? montroseAccounts.find((a) => a.accountRef === c.accountRef)
+      if (broker) source.accountType = broker.type
       sources.set(key, source)
     }
     source.rows += 1

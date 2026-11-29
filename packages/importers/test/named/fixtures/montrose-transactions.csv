@@ -1,0 +1,14 @@
+﻿Datum,Typ,Konto,Värdepapper / Beskr.,Ticker,ISIN,Antal,Kurs,Kursvaluta,Totalt,Totalvaluta,Courtage,Courtagevaluta
+2025-03-25,Uttag,9000002,Uttag till bankkonto,,,,,,-300.00,SEK,,
+2025-03-20,Sälj,9000001,Exempel Industri AB,EXIND,SE0000000101,-4,120.00,SEK,479.00,SEK,1.00,SEK
+2025-03-15,Utdelning,9000001,Exempel Industri AB,EXIND,SE0000000101,10,2.50,SEK,25.00,SEK,,
+2025-03-05,Överföring,9000001,Överföring till 9000002,,,,,,-200.00,SEK,,
+2025-03-05,Överföring,9000002,Överföring från 9000001,,,,,,200.00,SEK,,
+2025-03-01,Köp,9000002,Fiktiv Global Fond,FIKGLB,SE0000000202,2.5,200.00,SEK,-500.00,SEK,,
+2025-02-15,Köp,9000001,Exempel Tech Inc,EXTEC,US0000000303,3,10.00,USD,-320.50,SEK,1.50,SEK
+2025-02-10,Köp,9000001,Exempel Industri AB,EXIND,SE0000000101,10,100.00,SEK,-1000.00,SEK,1.00,SEK
+2025-02-05,Köp,9000001,Exempel Industri AB,EXIND,SE0000000101,5,100.00,SEK,-501.00,SEK,1.00,SEK
+2025-02-01,Insättning,9000002,INS VIA BG,,,,,,1000.00,SEK,,
+2025-02-01,Insättning,9000001,Trustly,,,,,,2000.00,SEK,,
+2025-01-20,Insättning,9000001,Swish,,,,,,1500.00,SEK,,
+2025-01-10,Okänd typ,9000001,Något,,,,,,0.00,SEK,,

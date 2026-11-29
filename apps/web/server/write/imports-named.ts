@@ -1,5 +1,5 @@
 /**
- * Named-format imports (Avanza, SaveLend, Wise, PayPal, eToro): detect → map each source account onto a
+ * Named-format imports (Avanza, Montrose, SaveLend, Kameo, FundingPartner, Wise, PayPal, Revolut, eToro): detect → map each source account onto a
  * Watchfloor account → preview → approve → idempotent commit. Same stateless contract as the CSV and SIE4
  * imports: preview and commit both re-run the parser, and the commit must carry the preview's token.
  *
@@ -8,7 +8,7 @@
  * - **Transfers:** legs the parser paired inside the files, and legs that match an unlinked movement already
  *   stored in another account (opposite amount, same currency, within four days), get one `transfer_group`
  *   once approved; both legs become `transfer` flows.
- * - **Own names:** Wise and PayPal recognise a transfer to or from the owner by name. The names are the request's
+ * - **Own names:** Wise, PayPal and Revolut recognise a transfer to or from the owner by name. The names are the request's
  *   `ownNames` (part of the approved options, so archived with them) or, without it, the person entities' names.
  * - **Reconstruction (plan §6 rule 2):** for an account with movements and a same-scope anchor balance,
  *   month-end values are walked from the anchor and stored as `reconstructed`. A month that already has a
@@ -42,7 +42,9 @@ const TRANSIT_DAYS = 4
 const scopeOf = (format: string, ref: string) => `named:${format}:${ref}`
 const reconstructedScope = (format: string) => `reconstructed:${format}`
 /** Formats that move securities or loan principal through the cash rows: an unknown row type is a reallocation. */
-const HOLDING_FORMATS = new Set<string>(['avanza-transactions', 'savelend-transactions', 'etoro-statement'])
+const HOLDING_FORMATS = new Set<string>([
+  'avanza-transactions', 'montrose-transactions', 'savelend-transactions', 'kameo-transactions', 'fundingpartner-transactions', 'etoro-statement',
+])
 /** eToro's movements change realised equity, and its own summary anchors are total equity: never walked. */
 const NO_RECONSTRUCTION = new Set<string>(['etoro-statement'])
 const PRECEDENCE = ['manual_override', 'statement', 'api', 'psd2', 'import', 'derived'] as const
@@ -72,7 +74,7 @@ export function dbFlowType(format: string, m: Pick<NamedMovementCandidate, 'flow
   }
 }
 
-/** The owner's names for own-account transfers (Wise, PayPal): the request's list, else the person entities' names. */
+/** The owner's names for own-account transfers (Wise, PayPal, Revolut): the request's list, else the person entities' names. */
 const ownNamesFor = async (db: Database, given: string[] | undefined) => given ?? await personNames(db)
 
 /** An optional list of own names: trimmed, without repeats (case-insensitive), in the order given. */

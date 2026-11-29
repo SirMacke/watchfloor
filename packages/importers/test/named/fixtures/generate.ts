@@ -127,3 +127,106 @@ writeFileSync(join(dir, 'etoro-account-statement.xlsx'), await writeWorkbook([
   { name: 'Closed Positions', rows: etoro.closedPositions },
   { name: 'Account Activity', rows: etoro.accountActivity },
 ]))
+
+// Montrose: UTF-8 with BOM, `,`, dot decimals, newest first, accounts 9000001 and 9000002 in one file.
+write('montrose-transactions.csv', BOM + [
+  'Datum,Typ,Konto,Värdepapper / Beskr.,Ticker,ISIN,Antal,Kurs,Kursvaluta,Totalt,Totalvaluta,Courtage,Courtagevaluta',
+  '2025-03-25,Uttag,9000002,Uttag till bankkonto,,,,,,-300.00,SEK,,',
+  '2025-03-20,Sälj,9000001,Exempel Industri AB,EXIND,SE0000000101,-4,120.00,SEK,479.00,SEK,1.00,SEK',
+  '2025-03-15,Utdelning,9000001,Exempel Industri AB,EXIND,SE0000000101,10,2.50,SEK,25.00,SEK,,',
+  '2025-03-05,Överföring,9000001,Överföring till 9000002,,,,,,-200.00,SEK,,',
+  '2025-03-05,Överföring,9000002,Överföring från 9000001,,,,,,200.00,SEK,,',
+  '2025-03-01,Köp,9000002,Fiktiv Global Fond,FIKGLB,SE0000000202,2.5,200.00,SEK,-500.00,SEK,,',
+  '2025-02-15,Köp,9000001,Exempel Tech Inc,EXTEC,US0000000303,3,10.00,USD,-320.50,SEK,1.50,SEK',
+  '2025-02-10,Köp,9000001,Exempel Industri AB,EXIND,SE0000000101,10,100.00,SEK,-1000.00,SEK,1.00,SEK',
+  '2025-02-05,Köp,9000001,Exempel Industri AB,EXIND,SE0000000101,5,100.00,SEK,-501.00,SEK,1.00,SEK',
+  '2025-02-01,Insättning,9000002,INS VIA BG,,,,,,1000.00,SEK,,',
+  '2025-02-01,Insättning,9000001,Trustly,,,,,,2000.00,SEK,,',
+  '2025-01-20,Insättning,9000001,Swish,,,,,,1500.00,SEK,,',
+  '2025-01-10,Okänd typ,9000001,Något,,,,,,0.00,SEK,,',
+].join('\r\n') + '\r\n')
+
+// Kameo: UTF-8 file in which some fields carry Latin-1 bytes (and one double-encoded label), quoted, newest first.
+// SEK: deposit 10 000, two bids (one funded, one cancelled), interest and principal, a withdrawal, an exchange to NOK.
+{
+  const A = 'Tillgängligt för köp eller uttag'
+  const R = 'Reserverade belopp'
+  const C = 'Betalningsskyldigheter'
+  type K = [currency: string, account: string, ledger: string, type: string, amount: string, saldo: string, date: string, ref: string, text: string, latin1?: boolean]
+  const rows: K[] = [
+    ['NOK', '9990002', A, 'VÃ¤xling', '980,00', '980,00', '2025-02-25', 'FX-0001', 'Växling från SEK'],
+    ['SEK', '9990001', A, 'Växling', '-1000,00', '3545,00', '2025-02-25', 'FX-0001', 'Växling till NOK', true],
+    ['SEK', '9990001', R, 'Uttag', '-2000,00', '0,00', '2025-02-20', 'PAY-0001', 'Uttag till bankkonto'],
+    ['SEK', '9990001', R, 'Uttag', '2000,00', '2000,00', '2025-02-20', 'Uttag', 'Uttag'],
+    ['SEK', '9990001', A, 'Uttag', '-2000,00', '4545,00', '2025-02-20', 'Uttag', 'Uttag', true],
+    ['SEK', '9990001', A, 'Dröjsmålsränta', '5,00', '6545,00', '2025-02-15', 'L-1001', 'Dröjsmålsränta lån L-1001'],
+    ['SEK', '9990001', A, 'Amortering', '500,00', '6540,00', '2025-02-15', 'L-1001', 'Amortering lån L-1001'],
+    ['SEK', '9990001', A, 'Ränta', '40,00', '6040,00', '2025-02-15', 'L-1001', 'Ränta lån L-1001'],
+    ['SEK', '9990001', A, 'Köp', '1000,00', '6000,00', '2025-01-20', 'L-1002', 'Lån L-1002 makulerat', true],
+    ['SEK', '9990001', R, 'Köp', '-1000,00', '0,00', '2025-01-20', 'L-1002', 'Lån L-1002 makulerat'],
+    ['SEK', '9990001', C, 'Köp', '4000,00', '0,00', '2025-01-15', 'L-1001', 'Lån L-1001 utbetalt'],
+    ['SEK', '9990001', R, 'Köp', '-4000,00', '1000,00', '2025-01-15', 'L-1001', 'Lån L-1001 utbetalt'],
+    ['SEK', '9990001', R, 'Köp', '1000,00', '5000,00', '2025-01-12', 'L-1002', 'Bud på lån L-1002'],
+    ['SEK', '9990001', A, 'Köp', '-1000,00', '5000,00', '2025-01-12', 'L-1002', 'Bud på lån L-1002', true],
+    ['SEK', '9990001', C, 'Köp', '-4000,00', '-4000,00', '2025-01-10', 'L-1001', 'Bud på lån L-1001'],
+    ['SEK', '9990001', R, 'Köp', '4000,00', '4000,00', '2025-01-10', 'L-1001', 'Bud på lån L-1001'],
+    ['SEK', '9990001', A, 'Köp', '-4000,00', '6000,00', '2025-01-10', 'L-1001', 'Bud på lån L-1001'],
+    ['SEK', '9990001', A, 'Insättning', '10000,00', '10000,00', '2025-01-05', 'Insättning', 'Insättning', true],
+    ['SEK', '9990001', R, 'Insättning', '-10000,00', '0,00', '2025-01-05', 'Insättning', 'Insättning'],
+    ['SEK', '9990001', R, 'Insättning', '10000,00', '10000,00', '2025-01-05', 'BG-0001', 'Insättning via bankgiro'],
+  ]
+  const q = (v: string) => `"${v}"`
+  const parts: Buffer[] = [Buffer.from('Valuta,Kontonummer,Kontotyp,Typ,Belopp,Saldo,Datum,Referens,Beskrivning\r\n', 'utf8')]
+  for (const [currency, account, ledger, type, amount, saldo, date, ref, text, latin1] of rows) {
+    const line = [currency, account, ledger, type, amount, saldo, date, ref, text].map(q).join(',') + '\r\n'
+    parts.push(Buffer.from(line, latin1 ? 'latin1' : 'utf8'))
+  }
+  writeFileSync(join(dir, 'kameo-transactions.csv'), Buffer.concat(parts))
+}
+
+// FundingPartner "Past Transactions": one workbook per currency. The SEK sheet has a title row and Date cells,
+// the EUR sheet has text dates and one Swedish text amount.
+{
+  const header = ['Transaktionsdatum', 'Låntagare', 'Lånenummer', 'Beskrivning', 'Valuta', 'Investerat belopp', 'Avdrag', 'Bruttoränta', 'Dröjsmålsränta', 'Plattformsarvode', 'Nettoränta', 'Utbetalningdatum', 'Utbetalningsbelopp', 'Annan valuta']
+  const d = (iso: string) => new Date(`${iso}T00:00:00Z`)
+  writeFileSync(join(dir, 'fundingpartner-SEK.xlsx'), await writeWorkbook([{ name: 'Past Transactions', rows: [
+    ['Past Transactions'],
+    header,
+    [d('2025-01-03'), null, null, 'Inbetalning', 'SEK', 20000, null, null, null, null, null, null, null, null],
+    [d('2025-01-10'), 'Exempel Bygg AB', 'FP-1001', 'Utbetalning till låntagare', 'SEK', -15000, null, null, null, null, null, null, null, null],
+    [d('2025-01-20'), null, null, 'Till annan valuta', 'SEK', -2000, null, null, null, null, null, null, null, 'EUR'],
+    [d('2025-02-10'), 'Exempel Bygg AB', 'FP-1001', 'Inbetalning från låntagare', 'SEK', 1100, 1000, 125, 0, 25, 100, null, null, null],
+    [d('2025-03-10'), 'Exempel Bygg AB', 'FP-1001', 'Inbetalning från låntagare', 'SEK', 1090, 1000, 90, null, null, 90, null, null, null],
+    [d('2025-03-31'), null, null, 'Automatisk utbetalning', 'SEK', -3000, null, null, null, null, null, d('2025-03-31'), 3000, null],
+    [d('2025-03-31'), null, null, 'Okänd händelse', 'SEK', 0, null, null, null, null, null, null, null, null],
+  ] }]))
+  writeFileSync(join(dir, 'fundingpartner-EUR.xlsx'), await writeWorkbook([{ name: 'Past Transactions', rows: [
+    header,
+    ['2025-01-20', null, null, 'Från annan valuta', 'EUR', 175, null, null, null, null, null, null, null, 'SEK'],
+    ['2025-01-25', 'Fiktiv Fastighet AB', 'FP-2001', 'Utbetalning till låntagare', 'EUR', '-150,00', null, null, null, null, null, null, null, null],
+    ['2025-02-25', 'Fiktiv Fastighet AB', 'FP-2001', 'Inbetalning från låntagare', 'EUR', 51.5, 50, 1.5, null, null, 1.5, null, null, null],
+  ] }]))
+}
+
+// Revolut (Swedish locale): one CSV per currency, oldest first. Not completed rows (AVVISAD, ÅTERFÖRD) are skipped.
+{
+  const header = 'Typ,Produkt,Startdatum,Slutfört datum,Beskrivning,Belopp,Avgift,Valuta,State,Saldo'
+  write('revolut-SEK.csv', [header,
+    'Påfyllning,Aktuellt,2025-01-02 10:00:00,2025-01-02 10:00:05,Påfyllning via kort,1000.00,0.00,SEK,KLAR,1000.00',
+    'Kortbetalning,Aktuellt,2025-01-05 12:00:00,2025-01-06 08:00:00,Exempel Kafé,-45.50,0.00,SEK,KLAR,954.50',
+    'Kortbetalning,Aktuellt,2025-01-06 13:00:00,,Exempel Butik,-99.00,0.00,SEK,AVVISAD,',
+    'Växling,Aktuellt,2025-01-10 09:00:00,2025-01-10 09:00:00,Växlat till EUR,-200.00,1.00,SEK,KLAR,753.50',
+    'Överföringen,Aktuellt,2025-01-15 09:00:00,2025-01-15 09:00:00,Till SEK-valv,-100.00,0.00,SEK,KLAR,653.50',
+    'Överföringen,Sparande,2025-01-15 09:00:00,2025-01-15 09:00:00,Från Aktuellt,100.00,0.00,SEK,KLAR,100.00',
+    'Överföringen,Aktuellt,2025-01-20 18:00:00,2025-01-20 18:00:00,Till Exempel Vän,-50.00,0.00,SEK,KLAR,603.50',
+    'Överföringen,Aktuellt,2025-01-25 07:00:00,2025-01-25 07:00:00,Från Test Person,500.00,0.00,SEK,KLAR,1103.50',
+    'Kortåterbetalning,Aktuellt,2025-01-27 10:00:00,2025-01-28 10:00:00,Exempel Kafé,45.50,0.00,SEK,KLAR,1149.00',
+    'Kortbetalning,Aktuellt,2025-01-28 11:00:00,2025-01-28 11:30:00,Exempel Butik,-20.00,0.00,SEK,ÅTERFÖRD,1129.00',
+    'Okänd händelse,Aktuellt,2025-01-30 09:00:00,2025-01-30 09:00:00,Något,0.00,0.00,SEK,KLAR,1149.00',
+    'Överföringen,Aktuellt,2025-02-01 09:00:00,2025-02-01 09:00:00,Till Flexibelt konto,-300.00,0.00,SEK,KLAR,849.00',
+  ].join('\n') + '\n')
+  write('revolut-EUR.csv', [header,
+    'Växling,Aktuellt,2025-01-10 09:00:00,2025-01-10 09:00:00,Växlat från SEK,17.40,0.00,EUR,KLAR,17.40',
+    'Kortbetalning,Aktuellt,2025-01-12 15:00:00,2025-01-12 15:00:02,Exempel Café Paris,-5.00,0.00,EUR,KLAR,12.40',
+  ].join('\n') + '\n')
+}

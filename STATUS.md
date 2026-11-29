@@ -74,8 +74,13 @@ Instance details: the owner's homelab repo and `watchfloor-private/deploy/`.
 - Owner login session done (2026-11-29): exports collected for every personal
   bank, broker, P2P and exchange source (private backfill log). Exchange exports
   with a preparation delay are downloaded in a follow-up session.
-- Next: import the collected exports (several formats need new or extended
-  importers: per-currency P2P CSV/XLSX, statement PDFs, month-end value series);
+- Named importers added for Montrose (broker transactions, multi-account,
+  positions), Kameo (P2P, sub-ledgers, Latin-1 tolerant), FundingPartner (P2P
+  xlsx per currency) and Revolut (statement per currency); P2P files give daily
+  account totals (cash + loans at cost) when the history is complete. Branch
+  `feat/importers-p2p-broker-revolut`, draft PR (2026-11-29).
+- Next: import the collected exports (remaining formats need new or extended
+  importers: statement PDFs, month-end value series);
   import crypto history (needs a generic wallet/position import path); owner
   review; first month closes.
 

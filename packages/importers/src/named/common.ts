@@ -307,6 +307,77 @@ export class UnknownTypes {
   }
 }
 
+let cp1252Table: string[] | undefined
+
+/**
+ * UTF-8 that tolerates stray single-byte (Windows-1252/Latin-1) characters: every valid UTF-8 sequence is
+ * decoded as UTF-8 and every other byte as Windows-1252. For exports that mix both in one file.
+ */
+export function decodeLenientUtf8(input: Uint8Array | string, warnings?: ImportWarning[]): string {
+  if (typeof input === 'string') return decodeImport(input, 'utf-8')
+  try {
+    return decodeImport(input, 'utf-8')
+  } catch (error) {
+    if (!(error instanceof ImportParseError) || !/decode/u.test(error.message)) throw error
+  }
+  cp1252Table ??= Array.from({ length: 256 }, (_, b) => decodeImport(new Uint8Array([b === 0 ? 0x20 : b]), 'cp1252'))
+  const out: string[] = []
+  let start = 0
+  let fallbacks = 0
+  const flush = (end: number) => { if (end > start) out.push(new TextDecoder('utf-8').decode(input.subarray(start, end))) }
+  for (let i = 0; i < input.length;) {
+    const b = input[i]!
+    if (b < 0x80) { i += 1; continue }
+    const length = b >= 0xc2 && b <= 0xdf ? 2 : b >= 0xe0 && b <= 0xef ? 3 : b >= 0xf0 && b <= 0xf4 ? 4 : 0
+    let valid = length > 0 && i + length <= input.length
+    for (let k = 1; valid && k < length; k += 1) valid = (input[i + k]! & 0xc0) === 0x80
+    if (valid && length >= 3) {
+      const second = input[i + 1]!
+      if ((b === 0xe0 && second < 0xa0) || (b === 0xed && second > 0x9f) || (b === 0xf0 && second < 0x90) || (b === 0xf4 && second > 0x8f)) valid = false
+    }
+    if (valid) { i += length; continue }
+    flush(i)
+    out.push(cp1252Table[b]!)
+    fallbacks += 1
+    i += 1
+    start = i
+  }
+  flush(input.length)
+  warnings?.push({ code: 'encoding-mixed', message: `${fallbacks} byte(s) were not UTF-8 and were read as Windows-1252` })
+  const text = out.join('')
+  if (text.includes('\0')) throw new ImportParseError('File contains NUL characters')
+  return text.replace(/^﻿/u, '')
+}
+
+/** Repairs UTF-8 text that was decoded as Latin-1 once (`TillgÃ¤ngligt` → `Tillgängligt`); other text is returned unchanged. */
+export function fixMojibake(value: string): string {
+  if (!/[ÃÂ][\u0080-¿]/u.test(value) || /[^\u0000-ÿ]/u.test(value)) return value
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(value, (ch) => ch.charCodeAt(0)))
+  } catch {
+    return value
+  }
+}
+
+/** Lower-case ASCII skeleton of a label: diacritics removed, punctuation and spaces dropped. */
+export function foldLabel(value: string): string {
+  return fixMojibake(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, '')
+}
+
+/**
+ * True when a label is the canonical one, spelled with or without its diacritics, with Latin-1 or UTF-8 bytes,
+ * or with each non-ASCII letter lost (replacement character or dropped).
+ */
+export function labelIs(value: string, canonical: string): boolean {
+  const folded = foldLabel(value)
+  return folded === foldLabel(canonical) || folded === foldLabel(canonical.replace(/[^\u0000-\u007f]/gu, ''))
+}
+
+/** The first canonical label that `value` matches (see `labelIs`). */
+export function matchLabel<T extends string>(value: string, canonicals: readonly T[]): T | undefined {
+  return canonicals.find((c) => labelIs(value, c))
+}
+
 export function buildMovement(
   parserId: string, fingerprinter: Fingerprinter, m: Omit<NamedMovementCandidate, 'fingerprint' | 'kind' | 'flowTypeHint'>,
 ): NamedMovementCandidate {
