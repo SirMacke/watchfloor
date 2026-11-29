@@ -71,7 +71,7 @@ async function importFiles(files, mapping, name, { reconstruction } = {}) {
   if (reconstruction) await expectText(reconstruction, `${name} reconstruction`)
   await shot(`${name}-preview`)
   await page.getByRole('button', { name: 'Approve' }).click()
-  await expectText('original archived encrypted', `${name} committed`)
+  await expectText('the original file is kept encrypted', `${name} committed`)
   await shot(`${name}-done`, false)
 }
 
@@ -94,8 +94,8 @@ await shot('reimport-preview')
 await go('/entry/import')
 await page.getByRole('table', { name: 'Archived imports' }).waitFor({ timeout: 10000 })
 await shot('archive', false)
-await page.getByRole('button', { name: 'Re-parse' }).last().click()
-await expectText('Re-parsed from the encrypted archive', 'archive re-parse')
+await page.getByRole('button', { name: 'Read again' }).last().click()
+await expectText('Read again from the saved original', 'archive re-parse')
 await shot('reparse-preview')
 
 await page.setViewportSize({ width: 390, height: 844 })

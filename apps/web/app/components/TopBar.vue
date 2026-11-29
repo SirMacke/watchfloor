@@ -15,7 +15,7 @@ const { data: meta } = useFetch<MetaResponse>('/api/meta', { key: 'meta' })
 // The entry screens belong to Data.
 const current = (to: string) => route.path === to ? 'page'
   : to !== '/' && route.path.startsWith(to + '/') ? 'true'
-    : to === '/data' && route.path.startsWith('/entry/') ? 'true' : undefined
+    : to === '/data' && (route.path.startsWith('/entry/') || route.path.startsWith('/help/')) ? 'true' : undefined
 
 /** What "+" adds: an account, a value, a file. Month close and tags add nothing and live under Data. */
 const ADD = [
@@ -50,6 +50,8 @@ function onMenuKey(event: KeyboardEvent) {
 const onOutside = (event: PointerEvent) => { if (!adder.value?.contains(event.target as Node)) closeMenu() }
 watch(() => route.fullPath, () => closeMenu())
 
+const { moving, restore, toggle } = useBackdrop()
+
 const dial = ref('')
 const zone = ref('')
 const stamp = ref<string>()
@@ -67,6 +69,7 @@ onMounted(() => {
     stamp.value = now.toISOString()
   }
   tick()
+  restore()
   timer = setInterval(tick, 1000)
   document.addEventListener('pointerdown', onOutside)
 })
@@ -111,6 +114,13 @@ onBeforeUnmount(() => {
             </li>
           </ul>
         </div>
+        <button type="button" class="backdrop-toggle" :aria-pressed="moving" aria-label="Background motion"
+          :title="moving ? 'The background moves slowly. Click to keep it still.' : 'The background is still. Click to let it move slowly.'" @click="toggle">
+          <svg viewBox="0 0 14 14" aria-hidden="true">
+            <rect x="6" y="6" width="2.4" height="2.4" rx=".6" /><rect x="10.6" y="6" width="2.4" height="2.4" rx=".6" />
+            <g class="trail" opacity=".45"><rect x="1.4" y="6" width="2.4" height="2.4" rx=".6" /><rect x="6" y="1.4" width="2.4" height="2.4" rx=".6" /><rect x="6" y="10.6" width="2.4" height="2.4" rx=".6" /></g>
+          </svg>
+        </button>
         <time class="clock mono" :datetime="stamp"><b>{{ dial }}</b><small>{{ zone }}</small></time>
       </div>
     </div>

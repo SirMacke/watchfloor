@@ -32,6 +32,7 @@ instance logs one `[access] ...` line at start that names the missing setting.
 | `WATCHFLOOR_BASE_CURRENCY` | `SEK` | Reporting currency (ISO 4217). Set it before closing months: closes record it |
 | `WATCHFLOOR_TIMEZONE` | `Europe/Stockholm` | Month-ends are the last day of the month, 23:59:59 in this IANA timezone |
 | `WATCHFLOOR_DEMO` | `1` outside production, else `0` | `1` seeds the synthetic demo dataset into an empty database and pins "now" to the demo's date |
+| `WATCHFLOOR_DEMO_CLOSES` | `1` | `0` seeds the demo without its month closes: how an instance looks before its first close (for screenshots and tests) |
 | `WATCHFLOOR_NOW` | demo: `2026-11-27T14:32:00+01:00`; else the clock | ISO 8601 instant used as "now" (tests, screenshots) |
 | `TZ` | `Europe/Stockholm` (Compose) | Container clock and log timestamps only |
 

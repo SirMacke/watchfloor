@@ -2,12 +2,12 @@
 import type { NamedImportPreview, NamedImportResult, NamedInspectResponse, ReparseResponse } from '#shared/types/imports'
 import type { CsvMapping, EntryContext, ImportParser, ImportPreview, ImportResult, InspectResponse } from '#shared/types/write'
 
-useHead({ title: 'Import · Entry' })
+useHead({ title: 'Import file · Data' })
 const { data, refresh } = await useFetch<EntryContext>('/api/entry/context', { key: 'entry-context' })
 if (!data.value) throw createError({ statusCode: 503, statusMessage: 'Entry data unavailable', fatal: true })
 const context = computed(() => data.value!)
 
-const STEPS = ['File', 'Map', 'Preview', 'Done'] as const
+const STEPS = ['Choose file', 'Match accounts', 'Preview', 'Done'] as const
 const step = ref(0)
 const busy = ref(false)
 /** What the busy button is doing, so its label can say so. */
@@ -23,6 +23,9 @@ const result = ref<ImportResult | null>(null)
 
 // Named formats (the importer registry, listed in `context.importFormats`): files are sniffed first; a match skips the column mapper.
 const formatNames = computed(() => [...new Set(context.value.importFormats.map(format => format.institution))].join(', '))
+/** How to get the file out of each provider: the guides of docs/importers, for the formats this build reads. */
+const guides = computed(() => [...new Set(context.value.importFormats.map(format => format.institution))]
+  .flatMap((name) => { const found = guideFor(name); return found ? [{ name, to: '/help/import/' + found.slug }] : [] }))
 const mode = ref<'generic' | 'named'>('generic')
 const files = ref<{ fileName: string; content: string }[]>([])
 const inspectedNamed = ref<NamedInspectResponse | null>(null)
@@ -251,7 +254,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
 
 <template>
   <main class="frame detail workspace entry">
-    <EntryHead title="Import" />
+    <EntryHead title="Import file" help="Download a file of transactions or balances from your bank, broker or bookkeeping and drop it here. You see what it contains before anything is saved." />
     <section class="tile entry-panel" aria-label="Import">
       <div class="entry-line steps-line">
         <ol class="steps">
@@ -265,9 +268,16 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
           <input type="file" multiple accept=".csv,.txt,.se,.si,.sie,.xlsx" :disabled="busy" @change="pick(($event.target as HTMLInputElement).files)">
           <span v-if="busy" role="status"><b>Reading {{ fileName || 'the archived file' }}…</b></span>
           <span v-else><b>Drop a file here</b> or choose one</span>
-          <span class="drop-formats">Recognised automatically: {{ formatNames }}. Any other CSV: you map the columns. Company books: SIE4.</span>
+          <span class="drop-formats">Recognised automatically: {{ formatNames }}. Any other CSV: you say which column is which. Company books: SIE4.</span>
         </label>
         <EntryNote tone="error" :text="error" />
+        <p class="guide-links">
+          <span>How to get the file from</span>
+          <NuxtLink v-for="item in guides" :key="item.name" :to="item.to">{{ item.name }}</NuxtLink>
+          <NuxtLink to="/help/import/generic-csv">another bank (CSV)</NuxtLink>
+          <NuxtLink to="/help/import/sie4">bookkeeping (SIE4)</NuxtLink>
+          <NuxtLink to="/help/import">All guides</NuxtLink>
+        </p>
         <ImportArchive :busy="busy" @reparse="reparse" />
       </template>
 
@@ -289,7 +299,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
           <div><dt>Range</dt><dd class="mono" style="font-size: 17px">{{ namedPreview.dateRange ? namedPreview.dateRange.from + ' – ' + namedPreview.dateRange.to : '—' }}</dd></div>
         </dl>
         <p v-if="namedPreview.alreadyImported" class="note stale"><i class="lamp stale" />Imported before</p>
-        <p v-if="archived" class="note">Re-parsed from the encrypted archive</p>
+        <p v-if="archived" class="note">Read again from the saved original</p>
         <ImportNamedPreview v-model:anchors="anchors" :preview="namedPreview" :busy="busy" @recalculate="runNamedPreview" />
         <table v-if="namedPreview.totals.length" class="entry-table" aria-label="Totals">
           <thead><tr><th scope="col">Currency</th><th class="num" scope="col">In</th><th class="num" scope="col">Out</th><th class="num" scope="col">Net</th></tr></thead>
@@ -309,13 +319,13 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
       <div v-else-if="step === 3 && mode === 'named' && namedResult" class="rows">
         <dl class="figures">
           <div><dt>Added</dt><dd>{{ fmt(namedResult.inserted.movements + namedResult.inserted.observations) }}</dd></div>
-          <div><dt>Rebuilt</dt><dd>{{ fmt(namedResult.reconstructed) }}</dd></div>
+          <div><dt>Month ends worked out</dt><dd>{{ fmt(namedResult.reconstructed) }}</dd></div>
           <div><dt>Linked</dt><dd>{{ fmt(namedResult.linked) }}</dd></div>
           <div><dt>Duplicates</dt><dd>{{ fmt(namedResult.duplicates) }}</dd></div>
         </dl>
         <div class="actions">
-          <EntryNote tone="ok" :text="namedResult.inserted.movements + namedResult.inserted.observations + namedResult.reconstructed + namedResult.linked ? 'Imported · original archived encrypted' : 'No change'" />
-          <NuxtLink to="/entry/close" class="ghost">Go to month close</NuxtLink>
+          <EntryNote tone="ok" :text="namedResult.inserted.movements + namedResult.inserted.observations + namedResult.reconstructed + namedResult.linked ? 'Imported · the original file is kept encrypted' : 'No change'" />
+          <NuxtLink to="/entry/close" class="ghost">Close month</NuxtLink>
           <button type="button" class="primary" @click="restart">Next file</button>
         </div>
       </div>
@@ -461,7 +471,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
         </dl>
         <div class="actions">
           <EntryNote tone="ok" :text="inserted ? 'Imported' : 'No change'" />
-          <NuxtLink to="/entry/close" class="ghost">Go to month close</NuxtLink>
+          <NuxtLink to="/entry/close" class="ghost">Close month</NuxtLink>
           <button type="button" class="primary" @click="restart">Next file</button>
         </div>
       </div>

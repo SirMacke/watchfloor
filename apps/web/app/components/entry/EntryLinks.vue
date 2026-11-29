@@ -1,10 +1,10 @@
 <script setup lang="ts">
-/** Links to the entry screens; on the Data page and in every entry screen's heading. */
+/** Links to the entry screens, named by what one does there; on the Data page and in every entry screen's heading. */
 const LINKS = [
   { to: '/entry/accounts', label: 'Accounts' },
-  { to: '/entry/value', label: 'Value' },
-  { to: '/entry/import', label: 'Import' },
-  { to: '/entry/close', label: 'Month close' },
+  { to: '/entry/value', label: 'Enter value' },
+  { to: '/entry/import', label: 'Import file' },
+  { to: '/entry/close', label: 'Close month' },
   { to: '/entry/tags', label: 'Tags' },
 ]
 const route = useRoute()

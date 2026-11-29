@@ -9,12 +9,14 @@ const MARKS = { 'default': 'var(--action)', 'recovered': 'var(--positive)', 'wri
 const months = computed(() => props.detail.interest.map(month => ({
   year: month.year, month: month.month, state: month.state, values: month.values.map(Number),
 })))
+/** The EUR column shows only when something is held in EUR. */
+const eur = computed(() => props.detail.balances.some(row => Number(row.eur) !== 0))
 const longest = computed(() => Math.max(1, ...props.detail.maturity.map(band => Number(band.value))))
 </script>
 
 <template>
   <main class="frame detail book">
-    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" />
+    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :account-id="detail.accountId" />
     <section class="tile summary" aria-label="Loan book valuation">
       <div class="summary-value">
         <h2 class="label">Book value</h2>
@@ -34,13 +36,13 @@ const longest = computed(() => Math.max(1, ...props.detail.maturity.map(band => 
     </section>
     <div class="book-grid">
       <section aria-labelledby="balances-heading">
-        <div class="section-head"><h2 id="balances-heading">Balances</h2><span class="meta">{{ detail.fx.pair }} {{ Number(detail.fx.rate).toFixed(3) }}</span></div>
+        <div class="section-head"><h2 id="balances-heading">Balances</h2><span v-if="eur" class="meta">{{ detail.fx.pair }} {{ Number(detail.fx.rate).toFixed(3) }}</span></div>
         <div class="statement-scroll">
           <table class="statement-table balances">
-            <thead><tr><th scope="col">Balance</th><th scope="col">SEK</th><th scope="col">EUR</th><th scope="col">Total · SEK</th></tr></thead>
+            <thead><tr><th scope="col">Balance</th><template v-if="eur"><th scope="col">SEK</th><th scope="col">EUR</th></template><th scope="col">{{ eur ? 'Total · SEK' : 'SEK' }}</th></tr></thead>
             <tbody>
               <tr v-for="row in detail.balances" :key="row.label" :class="{ 'total-row': row.isTotal }">
-                <th scope="row">{{ row.label }}</th><td>{{ fmt(row.sek) }}</td><td>{{ fmt(row.eur) }}</td><td>{{ fmt(row.total) }}</td>
+                <th scope="row">{{ row.label }}</th><template v-if="eur"><td>{{ fmt(row.sek) }}</td><td>{{ fmt(row.eur) }}</td></template><td>{{ fmt(row.total) }}</td>
               </tr>
             </tbody>
           </table>

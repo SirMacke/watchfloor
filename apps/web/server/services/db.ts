@@ -6,7 +6,9 @@
  */
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { countAccounts, createClient, createTestClient, ping, seedDemo, serverConfigured, type Client } from '@watchfloor/db'
+import {
+  buildDemoDataset, countAccounts, createClient, createTestClient, ping, seedDemo, serverConfigured, withoutCloses, type Client,
+} from '@watchfloor/db'
 
 export interface DatabaseOptions {
   /** In-memory PGlite. */
@@ -19,6 +21,8 @@ export interface DatabaseOptions {
   migrationsFolder?: string
   /** Seed the synthetic demo dataset when the database has no accounts. Default: `demoMode()`. */
   demo?: boolean
+  /** `false` seeds the demo without its month closes (default: `WATCHFLOOR_DEMO_CLOSES` is not `0`). */
+  demoCloses?: boolean
 }
 
 interface State { client?: Client; ready?: Promise<Client>; version: number }
@@ -78,7 +82,9 @@ export function initDatabase(options: DatabaseOptions = {}): Promise<Client> {
     try {
       if (migrateOnStart(client.driver)) await client.migrate()
       if (options.demo ?? demoMode()) {
-        if (await countAccounts(client.db) === 0) await seedDemo(client.db)
+        // WATCHFLOOR_DEMO_CLOSES=0 seeds the demo as it looks before its first month close.
+        const unclosed = options.demoCloses === false || process.env.WATCHFLOOR_DEMO_CLOSES === '0'
+        if (await countAccounts(client.db) === 0) await seedDemo(client.db, unclosed ? withoutCloses(buildDemoDataset()) : undefined)
       }
     } catch (error) {
       await client.close().catch(() => {})

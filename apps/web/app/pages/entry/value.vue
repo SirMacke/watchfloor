@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { EntryContext, ValueResult } from '#shared/types/write'
 
-useHead({ title: 'Value · Entry' })
+useHead({ title: 'Enter value · Data' })
 const { data } = await useFetch<EntryContext>('/api/entry/context', { key: 'entry-context' })
 if (!data.value) throw createError({ statusCode: 503, statusMessage: 'Entry data unavailable', fatal: true })
 const context = computed(() => data.value!)
@@ -65,12 +65,12 @@ async function save() {
 
 <template>
   <main class="frame detail workspace entry">
-    <EntryHead title="Value" />
+    <EntryHead title="Enter value" help="Type what an account was worth at the end of a month. Use it for anything you have no file for, or to correct a figure." />
     <section v-if="!account" class="tile empty-tile" aria-label="Manual value">
       <EmptyState title="No accounts yet" text="Add an account first. Then enter its month-end value here."
         :actions="[{ label: 'Add account', to: '/entry/accounts?new' }]" />
     </section>
-    <section v-else class="tile entry-panel entry-split" aria-label="Manual value">
+    <section v-else class="tile entry-panel entry-split entry-narrow" aria-label="Value">
       <div class="fields">
         <EntryField label="Account" for="v-account">
           <select id="v-account" v-model="accountId">

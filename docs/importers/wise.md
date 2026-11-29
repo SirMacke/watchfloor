@@ -12,7 +12,7 @@ across currencies.
 
 - Card payments, direct debits, transfers, money added, conversions (both legs linked), interest, fees
   (each fee is its own row), cashback.
-- End-of-day balances per currency from the running balance, so no anchor is needed.
+- End-of-day balances per currency from the running balance, so no known balance has to be entered.
 
 ## Own names
 

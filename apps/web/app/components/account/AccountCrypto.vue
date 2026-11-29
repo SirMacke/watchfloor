@@ -4,17 +4,19 @@ import type { CryptoDetail } from '#shared/types/dashboard'
 /** Crypto portfolio: value by coin over time, holdings with custody breakdown, locations and movements. */
 const props = defineProps<{ detail: CryptoDetail }>()
 
-const RANGES = [{ value: 12, label: '1Y' }, { value: 36, label: '3Y' }, { value: 60, label: '5Y' }]
 const ICONS = {
   exchange: 'M3 8h16m-5-5 5 5-5 5M21 16H5m5-5-5 5 5 5',
   btc: 'M6 6h8a3.2 3.2 0 0 1 0 6H8m1-6v13m-3 0h9a3.5 3.5 0 0 0 0-7M10 3v3m4-3v3m-4 13v3m4-3v3',
   evm: 'm12 2 7 10-7 4-7-4 7-10Zm-7 13 7 7 7-7',
 }
 const STATUS = { ok: 'OK', stale: 'Stale', action: 'Action', manual: 'Manual' }
-const range = ref(36)
-const months = computed(() => props.detail.history.slice(-range.value).map(month => ({
+// Months before anything was held are not history.
+const held = computed(() => props.detail.history.slice(Math.max(0, props.detail.history.findIndex(month => month.values.some(value => Number(value) !== 0)))))
+const { ranges, range, months: shown } = useHistoryRange(() => held.value)
+const months = computed(() => shown.value.map(month => ({
   year: month.year, month: month.month, state: month.state, values: month.values.map(Number),
 })))
+const guides = computed(() => niceScale(Math.max(1, ...months.value.map(month => month.values.reduce((sum, value) => sum + value, 0))), 3).marks)
 const expanded = ref(new Set<string>())
 function toggle(symbol: string) {
   const next = new Set(expanded.value)
@@ -25,7 +27,7 @@ function toggle(symbol: string) {
 
 <template>
   <main class="frame detail book">
-    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" />
+    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :account-id="detail.accountId" />
     <section class="tile summary" aria-label="Portfolio valuation">
       <div class="summary-value">
         <h2 class="label">Market value</h2>
@@ -37,9 +39,9 @@ function toggle(symbol: string) {
       <div class="summary-chart">
         <div class="section-head">
           <h2>History</h2>
-          <SegmentBar v-model="range" class="ranges" :options="RANGES" label="History range" />
+          <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
         </div>
-        <MonthlyColumns :months="months" :series="detail.series" :tick="500000" :status="month => month.state === 'open' ? 'Open' : ''"
+        <MonthlyColumns :months="months" :series="detail.series" :guides="guides" :status="month => month.state === 'open' ? 'Open' : ''"
           label="Monthly value by coin in SEK. Use the arrow keys to explore each month." />
         <div class="series-key">
           <span v-for="key in detail.series" :key="key.label"><i class="swatch" :style="{ '--swatch': key.color }" />{{ key.label }}</span>
@@ -47,6 +49,7 @@ function toggle(symbol: string) {
         </div>
       </div>
     </section>
+    <div class="account-columns">
     <section class="ledger" aria-labelledby="holdings-heading">
       <div class="section-head"><h2 id="holdings-heading">Holdings</h2><span class="meta">SEK</span></div>
       <p class="phone-note">Price, average cost and unrealised result show on a wider screen.</p>
@@ -79,9 +82,9 @@ function toggle(symbol: string) {
         </table>
       </div>
     </section>
-    <div class="book-grid">
+    <div>
       <section aria-labelledby="locations-heading">
-        <div class="section-head"><h2 id="locations-heading">Locations</h2><span class="meta">SEK</span></div>
+        <div class="section-head"><h2 id="locations-heading">Held at</h2><span class="meta">SEK</span></div>
         <ul class="entries">
           <li v-for="place in detail.locations" :key="place.name">
             <svg class="ident" viewBox="0 0 24 24" aria-hidden="true">
@@ -96,8 +99,9 @@ function toggle(symbol: string) {
         </ul>
       </section>
       <section aria-labelledby="movements-heading">
-        <div class="section-head"><h2 id="movements-heading">Movements</h2><span class="meta">{{ detail.movementsPeriod }}</span></div>
-        <ul class="entries">
+        <div class="section-head"><h2 id="movements-heading">Transfers in and out</h2><span class="meta">{{ detail.movementsPeriod }}</span></div>
+        <p v-if="!detail.movements.length" class="account-empty-line">None recorded.</p>
+        <ul v-else class="entries">
           <li v-for="(movement, index) in detail.movements" :key="index">
             <span class="day">{{ movement.date }}</span>
             <div class="entry-label"><b>{{ movement.type }}</b><small>{{ movement.route }}</small></div>
@@ -105,6 +109,7 @@ function toggle(symbol: string) {
           </li>
         </ul>
       </section>
+    </div>
     </div>
   </main>
 </template>

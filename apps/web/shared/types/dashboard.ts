@@ -147,10 +147,12 @@ export interface DetailStatus {
 interface DetailBase {
   id: string
   title: string
-  /** Parent group on the Accounts list. */
+  /** The account's class: its group on the Accounts list and its class page (`/accounts/<anchor>`). */
   group: { label: string; anchor: string }
   status: DetailStatus
   value: Amount
+  /** Set on the page of one account: its id, for links to the entry screens (`/entry/value?account=…`). */
+  accountId?: string
 }
 
 export interface SeriesMonth extends Period {
@@ -188,7 +190,6 @@ export interface BrokerDetail extends DetailBase {
     schablonRate: number
     taxRate: number
   } | null
-  /** Account id for the entry screens (`/entry/value?account=…`). */
   accountId: string
   flows: { date: string; type: string; detail: string; amount: Amount }[]
 }
@@ -260,9 +261,14 @@ export interface PhysicalDetail extends DetailBase {
 
 export interface BankDetail extends DetailBase {
   kind: 'bank'
+  /** A loan: `value` and the history are what is owed, as positive figures. */
+  liability?: true
   interestYtd: Amount
   heldAt: string
+  /** Currencies held now. A currency the account can hold but holds nothing of is left out. */
   pockets: { currency: string; native: Amount; fx: Amount; sek: Amount; color: string }[]
+  /** One series per currency that held something in any month of `history`. */
+  series: SeriesKey[]
   history: SeriesMonth[]
   movementsPeriod: string
   movements: { date: string; name: string; type: string; currency: string; native: Amount; sek: Amount; transfer?: boolean }[]
@@ -292,7 +298,43 @@ export interface CompanyDetail extends DetailBase {
   statements: Record<'balance' | 'profit', StatementRow[]>
 }
 
-export type AccountDetail = BrokerDetail | CryptoDetail | P2PDetail | PhysicalDetail | BankDetail | CompanyDetail
+export interface ClassAccount {
+  id: string
+  /** Name without the institution, unless two accounts of the class share it. */
+  name: string
+  institution: string
+  href: string
+  value: Amount
+  /** Share of the class total; 0 when the class holds nothing. */
+  share: number
+  /** Value twelve months ago; null when it had none then. */
+  yearAgo: Amount | null
+  freshness: Freshness
+  age: string
+  /** Month the account was closed (`YYYY-MM`). */
+  closed?: string
+  /** Colour of the account's series in the history chart; none when it never held anything. */
+  color?: string
+}
+
+/** A class page: the sum of its accounts, their history side by side and the list of them. */
+export interface ClassDetail extends DetailBase {
+  kind: 'class'
+  asset: AssetClass | 'loan'
+  /** Class value twelve months ago; null when the history is shorter. */
+  yearAgo: Amount | null
+  /** One series per account, largest first (bottom of the stack); the smallest are summed as "Other accounts". */
+  series: SeriesKey[]
+  /** From the first month the class held anything. */
+  history: SeriesMonth[]
+  accounts: ClassAccount[]
+  /** Cash: what is held per currency, when there is more than one. */
+  currencies?: BankDetail['pockets']
+  /** Crypto: what is held per coin. */
+  coins?: { symbol: string; name: string; units: Amount; value: Amount; share: number; color: string }[]
+}
+
+export type AccountDetail = BrokerDetail | CryptoDetail | P2PDetail | PhysicalDetail | BankDetail | CompanyDetail | ClassDetail
 
 /* ── Cash flow ────────────────────────────────────────────────────────── */
 
@@ -307,8 +349,13 @@ export interface FlowMonth extends Period {
 }
 
 export interface CashflowResponse {
-  /** Closed months, oldest first. The last twelve are the averaging window. */
+  /**
+   * Finished months, oldest first: closed ones and, after the last close (or before the first), months that are
+   * not closed yet (`state: 'open'`, provisional). The last twelve are the averaging window.
+   */
   history: FlowMonth[]
+  /** Months of the averaging window that are not closed yet: the averages can still change. */
+  open: number
   period: [string, string]
   averages: { income: Amount; spending: Amount; saved: Amount; rate: number }
   categories: { label: string; monthly: Amount }[]
@@ -321,8 +368,15 @@ export interface CashflowResponse {
 export type PlanningInputs = Record<AssetClass | 'income' | 'spending' | 'inflation' | 'salary', number>
 export interface PlanningResponse {
   classes: AssetClassInfo[]
-  /** The closed month the projection starts from. `index` counts months from the first close. */
+  /**
+   * The month the projection starts from: the latest close when every finished month is closed, else the month
+   * in progress as it stands now (`state: 'open'`, provisional). `index` counts months from the start of history.
+   */
   opening: WealthMonth & { index: number }
+  /** True when no plan is stored and the built-in assumptions are used. */
+  builtIn: boolean
+  /** Months of the cash-flow window (income and spending defaults) that are not closed yet. */
+  flowOpen: number
   defaults: Omit<PlanningInputs, 'income' | 'spending'> & { income: Amount; spending: Amount }
   /** Share of income that is salary and so scales with working hours. */
   salaryShare: number
@@ -343,7 +397,12 @@ export interface PlanningResponse {
 
 /* ── Data ─────────────────────────────────────────────────────────────── */
 
-export type CoverageState = 'closed' | 'backfill' | 'unknown' | 'incomplete' | 'open'
+/**
+ * How an account stands in a month: `closed` or `backfill` (closed from old records), `open` (it has a value and the
+ * month is not closed yet), `unknown` (no value), `incomplete` (a price or rate is missing), `idle` (the account
+ * was not open that month: before it was opened or after it was closed).
+ */
+export type CoverageState = 'closed' | 'backfill' | 'unknown' | 'incomplete' | 'open' | 'idle'
 export interface DataResponse {
   sources: Source[]
   /** Calendar months with tracked history, oldest first. The last one is the open month. */
@@ -356,6 +415,8 @@ export interface DataResponse {
     source: string
     asset: AssetClass | 'loan'
     value: Amount
+    /** Month the account was closed (`YYYY-MM`), if it was. */
+    closed?: string
     /** One state per entry of `months`. */
     coverage: CoverageState[]
   }[]
@@ -364,6 +425,8 @@ export interface DataResponse {
     month: string | null
     /** The latest closed month, if any. */
     latest: string | null
+    /** Finished months that are not closed yet (shown provisionally everywhere). */
+    waiting: number
     /** Accounts with a value for `month` (for the open month when `month` is null), out of the `total` open that month. */
     valued: number
     total: number

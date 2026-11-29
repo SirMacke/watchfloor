@@ -34,6 +34,19 @@
 .income-bar { fill: var(--positive); }
 .spend-bar { fill: #929292; }
 .flow-chart { height: clamp(200px, 25vh, 280px); }
+/* Months that are not closed yet: provisional figures, drawn as dashed outlines and said in words. */
+.income-bar.provisional { fill-opacity: .22; stroke: var(--positive); stroke-width: 1.2; stroke-dasharray: 3 2.5; }
+.spend-bar.provisional { fill-opacity: .22; stroke: #a0a0a0; stroke-width: 1.2; stroke-dasharray: 3 2.5; }
+.provisional-key { background: none; border: 1.2px dashed var(--muted); }
+.provisional-tag {
+  margin-left: 10px; padding: 2px 8px; border: 1px dashed var(--stale); border-radius: 999px;
+  color: var(--stale); font-size: 12px; font-weight: 500; vertical-align: 1px; white-space: nowrap;
+}
+.provisional-note { max-width: 86ch; margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.provisional-note b { color: var(--ink); font-weight: 600; }
+.provisional-note .quiet-link { margin-left: 4px; color: var(--ink); white-space: nowrap; }
+.forecast .provisional-note { margin: 0 0 14px; }
+.assumptions-note { margin-top: 6px; line-height: 1.4; }
 .tag-sum { display: flex; align-items: center; gap: 7px; }
 .tag-sum b { color: var(--ink); }
 .flow-bottom { display: grid; grid-template-columns: 1.55fr 1fr; gap: var(--gap); }
@@ -208,4 +221,52 @@ dialog::backdrop { background: #000a; }
   .matrix thead th:first-child { position: sticky; left: 0; background: var(--raised); }
   .dialog-value { gap: 9px; }
   .dialog-actions { flex-wrap: wrap; }
+}
+
+/* Data: the month that waits, the four tasks, then sources and months. */
+.data-page { gap: clamp(16px, 1.6vw, 24px); }
+.month-tile { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(22px, 3vw, 52px); padding: var(--pad); align-items: start; }
+.month-main h2 { margin: 6px 0 10px; font-size: clamp(24px, 2.5vw, 38px); font-weight: 620; line-height: 1.12; letter-spacing: -.045em; }
+.month-copy { max-width: 64ch; margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.month-copy .quiet-link { margin-left: 4px; color: var(--ink); white-space: nowrap; }
+.month-main .close-actions { justify-content: start; margin: 16px 0 0; }
+.close-button.quiet { border-color: var(--axis); background: var(--raised); color: var(--ink); font-weight: 550; }
+.close-button.quiet:not(:disabled):hover { border-color: var(--muted); background: var(--raised); }
+.month-side .close-summary { margin: 0 0 11px; }
+.lacking { list-style: none; margin: 14px 0 0; padding: 0; font-size: 14px; }
+.lacking li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--edge); }
+.lacking li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lacking .quiet-link { padding: 0; color: var(--ink); white-space: nowrap; }
+.lacking .lacking-more { color: var(--muted); font-size: 13px; }
+.lacking-none { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--muted); font-size: 14px; }
+.task-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+.task-card {
+  display: grid; grid-template-rows: auto auto 1fr auto; gap: 6px; padding: 16px 18px 17px;
+  border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel);
+}
+.task-number { color: var(--quiet); font-size: 12px; }
+.task-card h2 { font-size: 18px; letter-spacing: -.025em; }
+.task-card p { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.task-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; }
+.task-actions .pill { padding-block: 7px; font-size: 13px; }
+.section-help { max-width: 70ch; margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.data-page .close-panel { padding-top: var(--pad); }
+.data-page .coverage-heading { margin: 0; }
+.data-page .matrix-scroll { margin-top: 12px; }
+.coverage-link { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; }
+.coverage-link:hover .coverage-mark { border-color: var(--ink); border-style: solid; }
+.source-table td.mono { white-space: nowrap; }
+@media (max-width: 1100px) {
+  .task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .month-tile { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .task-grid { grid-template-columns: minmax(0, 1fr); }
+  .data-page .detail-head { flex-wrap: wrap; }
+  .data-page .detail-head .entry-nav { order: 3; flex-basis: 100%; }
+  .task-card { grid-template-rows: auto; padding: 13px 14px 14px; }
+  .task-number { display: none; }
+  .month-main h2 { font-size: 23px; }
 }

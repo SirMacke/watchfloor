@@ -12,7 +12,8 @@ const props = defineProps<{
   /** Show values in opening-close prices. */
   real: boolean
   target: number
-  caseLabel: string
+  /** Name of the alternative case; without one only the baseline is drawn. */
+  caseLabel?: string
   label: string
 }>()
 
@@ -56,7 +57,7 @@ const chart = computed(() => {
     left, right, dx, centers, guides, columns,
     band: points(coords('high').concat(coords('low').reverse())),
     edges: [points(coords('high')), points(coords('low'))],
-    lines: ([['base', 'baseline-path'], ['part', 'case-path']] as const).map(([kind, cls]) => {
+    lines: ([['base', 'baseline-path'], ['part', 'case-path']] as const).filter(([kind]) => kind === 'base' || props.caseLabel).map(([kind, cls]) => {
       const path = coords(kind)
       return { cls, points: points(path), end: path.at(-1) }
     }),
@@ -76,7 +77,7 @@ const tip = computed(() => {
   const at = (kind: ProjectionCase) => money(worth(props.paths[kind].rows[index] ?? base))
   return {
     title: monthName(base), status: props.real ? 'Real' : 'Nominal', value: money(worth(base)),
-    rows: [[props.caseLabel, at('part')], ['Downside', at('low')], ['Upside', at('high')]] as (readonly [string, string])[],
+    rows: [...(props.caseLabel ? [[props.caseLabel, at('part')] as const] : []), ['Downside', at('low')] as const, ['Upside', at('high')] as const],
   }
 })
 </script>

@@ -13,7 +13,7 @@ currencies.
 - Card payments, ATM withdrawals, top-ups, refunds and cashback, exchanges (both legs), transfers, interest,
   fees (non-zero fees as their own rows), dividends.
 - Transfers to and from vaults and savings products paired as own-account transfers.
-- End-of-day balances per product and currency, so no anchor is needed.
+- End-of-day balances per product and currency, so no known balance has to be entered.
 - Only completed rows are imported; rows in any other state are counted per state and skipped.
 
 ## Own names

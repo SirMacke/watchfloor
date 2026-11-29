@@ -49,7 +49,7 @@
 .entry-price { justify-items: end; font: 14px var(--mono); }
 .fresh { display: inline-flex; align-items: center; gap: 6px; }
 .fresh .lamp { width: 6px; height: 6px; }
-.day { font: 12px var(--mono); color: var(--quiet); width: 48px; }
+.day { font: 12px var(--mono); color: var(--quiet); min-width: 48px; white-space: nowrap; }
 .ladder > div { grid-template-columns: 88px minmax(0, 1fr); min-height: 43px; }
 .maturity-amount { display: grid; grid-template-columns: minmax(20px, 1fr) 66px; gap: 10px; align-items: center; }
 .ladder dt, .status-list dt { color: var(--muted); font-size: 14px; }

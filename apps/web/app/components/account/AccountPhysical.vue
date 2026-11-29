@@ -21,7 +21,7 @@ const guides = computed(() => {
 
 <template>
   <main class="frame detail account-detail physical-detail">
-    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" />
+    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :account-id="detail.accountId" />
     <div class="detail-grid">
       <section class="tile chart-tile account-history" aria-labelledby="value-title">
         <div class="chart-tile-head">

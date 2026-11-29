@@ -44,24 +44,66 @@ body {
   font: 15px/1.35 var(--sans);
 }
 .dot-field {
+  /* Room for a cloud to drift before its box edge could show. */
+  --drift: 300px;
   position: fixed;
   z-index: -1;
   inset: 0;
+  overflow: hidden;
   pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Crect x='5' y='5' width='2.1' height='2.1' rx='.55' fill='%23fff'/%3E%3C/svg%3E");
   opacity: var(--dot-alpha);
-  /* The grid stays fixed. floor.js changes only these three mask offsets. */
-  mask-image:
-    radial-gradient(ellipse closest-side, var(--dot-falloff)),
-    radial-gradient(ellipse closest-side, var(--dot-falloff)),
-    radial-gradient(ellipse closest-side, var(--dot-falloff));
-  mask-size: 45% 66%, 54% 53%, 41% 45%;
-  mask-position:
-    calc(0% - 48px + var(--dot-x1, 0px)) calc(44% + var(--dot-y1, 0px)),
-    calc(100% + 117px + var(--dot-x2, 0px)) calc(0% - 86px + var(--dot-y2, 0px)),
-    calc(65% + var(--dot-x3, 0px)) calc(100% + 58px + var(--dot-y3, 0px));
-  mask-repeat: no-repeat;
-  mask-composite: add;
+  container-type: size;
+}
+/*
+ * A cloud is a box with one soft radial mask. Inside it lies the dot grid, which fills the screen. When the
+ * cloud slides one way the grid slides the same distance the other way: the dots stay put, the light moves.
+ * Positions and sizes are the three ellipses of design/rev5: left of centre, upper right, lower middle.
+ */
+.dot-cloud {
+  position: absolute;
+  inset: calc(-1 * var(--drift));
+  mask: radial-gradient(ellipse closest-side, var(--dot-falloff)) no-repeat;
+  mask-size: var(--w) var(--h);
+  mask-position: calc(var(--drift) + var(--x)) calc(var(--drift) + var(--y));
+  --rx: var(--ox);
+  --ry: var(--oy);
+}
+.dot-cloud i {
+  position: absolute;
+  inset: var(--drift);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Crect x='5' y='5' width='2.1' height='2.1' rx='.55' fill='%23fff'/%3E%3C/svg%3E");
+  --rx: calc(-1 * var(--ox));
+  --ry: calc(-1 * var(--oy));
+}
+.cloud-a { --w: 45cqw; --h: 66cqh; --x: -48px; --y: 14.96cqh; --ox: 110px; --oy: 70px; --turn: 113s; --breath: 47s; --phase: 0s; }
+.cloud-b { --w: 54cqw; --h: 53cqh; --x: calc(46cqw + 117px); --y: -86px; --ox: -130px; --oy: 60px; --turn: 149s; --breath: 61s; --phase: -20s; }
+.cloud-c { --w: 41cqw; --h: 45cqh; --x: 38.35cqw; --y: calc(55cqh + 58px); --ox: 90px; --oy: -80px; --turn: 131s; --breath: 53s; --phase: -35s; }
+/*
+ * Very slow drift and fade. Only transform and opacity change, in steps of about a pixel two or three times
+ * a second: the compositor moves ready-made layers and nothing is repainted. No script is involved.
+ */
+.dot-field:not(.still) .dot-cloud {
+  animation: dot-orbit var(--turn) steps(36) infinite, dot-breathe var(--breath) steps(48) var(--phase) infinite;
+  will-change: transform, opacity;
+}
+.dot-field:not(.still) .dot-cloud i { animation: dot-orbit var(--turn) steps(36) infinite; will-change: transform; }
+/* One slow lap around an ellipse that starts and ends at the resting position. */
+@keyframes dot-orbit {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  12.5% { transform: translate3d(calc(var(--rx) * .293), calc(var(--ry) * .707), 0); }
+  25% { transform: translate3d(var(--rx), var(--ry), 0); }
+  37.5% { transform: translate3d(calc(var(--rx) * 1.707), calc(var(--ry) * .707), 0); }
+  50% { transform: translate3d(calc(var(--rx) * 2), 0, 0); }
+  62.5% { transform: translate3d(calc(var(--rx) * 1.707), calc(var(--ry) * -.707), 0); }
+  75% { transform: translate3d(var(--rx), calc(var(--ry) * -1), 0); }
+  87.5% { transform: translate3d(calc(var(--rx) * .293), calc(var(--ry) * -.707), 0); }
+}
+@keyframes dot-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .42; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot-field .dot-cloud, .dot-field .dot-cloud i { animation: none !important; will-change: auto; }
 }
 a { color: inherit; text-decoration: none; }
 button, select { font: inherit; color: inherit; cursor: pointer; }
@@ -474,7 +516,10 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 }
 @media (max-width: 520px) {
   :root { --gap: 10px; --pad: 13px; --radius: 10px; --margin: 12px; --top-space: 9px; }
-  .dot-field { mask-size: 80% 53%, 85% 50%, 76% 43%; }
+  .dot-field { --drift: 150px; }
+  .cloud-a { --w: 80cqw; --h: 53cqh; --y: 20.68cqh; --ox: 55px; --oy: 50px; }
+  .cloud-b { --w: 85cqw; --h: 50cqh; --x: calc(15cqw + 117px); --ox: -60px; --oy: 45px; }
+  .cloud-c { --w: 76cqw; --h: 43cqh; --x: 15.6cqw; --y: calc(57cqh + 58px); --ox: 50px; --oy: -55px; }
   .nav { gap: 5px; }
   .nav a { font-size: 13px; }
   .header-meta { gap: 7px; }
@@ -699,3 +744,24 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .empty-line { padding: 12px 0 4px; color: var(--muted); font-size: 13px; }
 .empty-line a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 4px; }
 .empty-line a:hover { text-decoration-color: currentColor; }
+
+/* Background motion on or off, kept per browser. */
+.backdrop-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: none;
+  color: var(--quiet);
+}
+.backdrop-toggle:hover { color: var(--ink); border-color: var(--axis); }
+.backdrop-toggle[aria-pressed="true"] { color: var(--muted); }
+.backdrop-toggle svg { width: 14px; height: 14px; fill: currentColor; }
+.backdrop-toggle[aria-pressed="false"] .trail { display: none; }
+/* Nothing to switch when the system already asks for no motion. */
+@media (prefers-reduced-motion: reduce) {
+  .backdrop-toggle { display: none; }
+}

@@ -1,7 +1,7 @@
 import { buildPersona, buildPrelude, PRELUDE_MONTHS } from '@watchfloor/db'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type {
-  BankDetail, BrokerDetail, CompanyDetail, CryptoDetail, P2PDetail, PhysicalDetail,
+  BankDetail, BrokerDetail, ClassDetail, CompanyDetail, CryptoDetail, P2PDetail, PhysicalDetail,
 } from '../shared/types/dashboard'
 import { simulate } from '../server/services/simulate'
 import { closeDatabase, initDatabase } from '../server/services/db'
@@ -116,16 +116,55 @@ describe('accounts', () => {
     }
   })
 
-  it('every linked account has a detail whose value matches the list', async () => {
+  it('every account links to its own page, whose value matches the list', async () => {
+    const accounts = await getAccounts()
+    const rows = accounts.groups.flatMap(group => group.accounts.map(row => ({ row, loan: group.asset === 'loan' })))
+    expect(rows).toHaveLength(23)
+    for (const { row, loan } of rows) {
+      expect(row.href).toMatch(/^\/accounts\/acc_[a-z0-9_]+$/)
+      const id = row.href!.split('/')[2]!
+      const detail = (await getAccountDetail(id))!
+      expect(detail.id, id).toBe(id)
+      expect(detail.kind, id).not.toBe('class')
+      expect(detail.accountId, id).toBe(id)
+      // A loan page shows what is owed as a positive figure; an account without a value this month reads 0.
+      expect(Number(detail.value), id).toBe((loan ? -1 : 1) * Number(row.history.at(-1) ?? 0))
+    }
+  })
+
+  it('every class has a page that is the sum of its accounts', async () => {
     const [overview, accounts] = await Promise.all([getOverview(), getAccounts()])
     const latest = overview.history.at(-1)!
-    const ids = new Set(accounts.groups.flatMap(group => group.accounts).flatMap(row => row.href ? [row.href.split('/')[2]!.split('#')[0]!] : []))
-    for (const id of ['bank', 'broker', 'company', 'crypto', 'p2p', 'physical']) expect(ids).toContain(id)
-    for (const id of ids) expect((await getAccountDetail(id))?.id).toBe(id)
-    for (const key of ['cash', 'crypto', 'p2p', 'physical'] as const) {
-      const id = key === 'cash' ? 'bank' : key
-      expect((await getAccountDetail(id))!.value).toBe(latest.assets[key])
+    for (const group of accounts.groups) {
+      const detail = await getAccountDetail(group.id) as ClassDetail
+      expect(detail.kind, group.id).toBe('class')
+      expect(detail.title).toBe(group.label)
+      expect(Number(detail.value)).toBe(Math.abs(Number(group.total)))
+      // Every account of the class is listed, each with a link to its own page.
+      expect(detail.accounts).toHaveLength(group.accounts.length)
+      for (const account of detail.accounts) expect(account.href).toBe('/accounts/' + account.id)
+      expect(sum(detail.accounts.map(account => account.value))).toBe(Number(detail.value))
+      // The history has one series per account that ever held something, and its last month adds up to the class.
+      expect(detail.history.at(-1)!.values).toHaveLength(detail.series.length)
+      expect(sum(detail.history.at(-1)!.values)).toBe(Number(detail.value))
+      if (group.asset !== 'loan') expect(detail.value).toBe(latest.assets[group.asset])
     }
+    // The old short links still answer: `bank` is the cash class, `broker` and `company` the primary accounts.
+    expect((await getAccountDetail('bank'))!.kind).toBe('class')
+    expect((await getAccountDetail('broker'))!.accountId).toBe('acc_isk')
+    expect((await getAccountDetail('company'))!.accountId).toBe('acc_konsult')
+  })
+
+  it('a class history keeps the accounts that were closed along the way', async () => {
+    const detail = await getAccountDetail('cash') as ClassDetail
+    expect([detail.history[0]!.year, detail.history[0]!.month]).toEqual([2013, 1])
+    const old = detail.series.findIndex(series => series.label === 'Old Bank · Savings')
+    expect(old).toBeGreaterThanOrEqual(0)
+    expect(Number(detail.history[0]!.values[old])).toBeGreaterThan(0)
+    expect(Number(detail.history.at(-1)!.values[old])).toBe(0)
+    expect(detail.accounts.find(account => account.id === 'acc_old_savings')).toMatchObject({ closed: '2019-06', value: '0' })
+    // Two accounts are called "Savings": they are told apart by their institution.
+    expect(detail.accounts.filter(account => account.name.endsWith('Savings')).map(account => account.name).sort()).toEqual(['Demo Bank · Savings', 'Old Bank · Savings'])
   })
 
   it('unknown account ids return null, including prototype keys', async () => {
@@ -161,18 +200,26 @@ describe('account details', () => {
     expect(plain.tax).toBeNull()
   })
 
-  it('crypto: coins and locations add up to the class', async () => {
-    const detail = await getAccountDetail('crypto') as CryptoDetail
-    expect(detail.kind).toBe('crypto')
+  it('crypto: coins add up to the class, and each wallet has its own page', async () => {
+    const detail = await getAccountDetail('crypto') as ClassDetail
+    expect(detail.kind).toBe('class')
     expect(detail.value).toBe('1033300')
-    expect(detail.holdings.map(h => [h.symbol, h.value])).toEqual([['BTC', '743976'], ['ETH', '289324']])
-    near(sum(detail.locations.map(l => l.value)), 1033300)
+    expect(detail.coins!.map(h => [h.symbol, h.value])).toEqual([['BTC', '743976'], ['ETH', '289324']])
     near(sum(detail.history.at(-1)!.values), 1033300)
+    const exchange = await getAccountDetail('acc_exchange') as CryptoDetail
+    expect(exchange.kind).toBe('crypto')
+    expect(exchange.title).toBe('Demo Exchange · Spot & staking')
+    near(sum(exchange.holdings.map(h => h.value)), Number(exchange.value))
+    expect(exchange.locations).toHaveLength(1)
+    near(sum(exchange.history.at(-1)!.values), Number(exchange.value))
+    const wallet = await getAccountDetail('acc_btc_wallet') as CryptoDetail
+    expect(wallet.holdings.map(h => h.symbol)).toEqual(['BTC'])
   })
 
   it('p2p: loan book statement ties to the valued book', async () => {
-    const detail = await getAccountDetail('p2p') as P2PDetail
+    const detail = await getAccountDetail('acc_p2p') as P2PDetail
     expect(detail.kind).toBe('p2p')
+    expect(detail.title).toBe('Demo P2P · Loan book')
     expect(detail.value).toBe('91300')
     near(detail.balances.find(b => b.isTotal)!.total, 91300)
     expect(detail.states.map(s => s.value)).toEqual(['78069', '5900', '3700'])
@@ -181,24 +228,57 @@ describe('account details', () => {
     expect(detail.interest).toHaveLength(12)
   })
 
-  it('physical: the register values the class at its last review', async () => {
-    const detail = await getAccountDetail('physical') as PhysicalDetail
-    expect(detail.kind).toBe('physical')
-    expect(detail.value).toBe('81500')
-    expect(sum(detail.register.map(r => r.value))).toBe(81500)
-    expect(detail.register.find(r => r.name === 'RTX 3080 rig')).toMatchObject({ qty: 1, share: 0.5, value: '24530', evidence: true })
-    expect(detail.comps.median).toBe('3400')
-    expect(detail.events.find(e => e.type === 'Sold')).toMatchObject({ amount: '41000', gain: '3000', carrying: '38000' })
+  it('physical: the registers of the accounts value the class at its last review', async () => {
+    expect((await getAccountDetail('physical'))!.value).toBe('81500')
+    const details = await Promise.all(['acc_rigs', 'acc_camera', 'acc_resale'].map(id => getAccountDetail(id))) as PhysicalDetail[]
+    for (const detail of details) expect(detail.kind).toBe('physical')
+    expect(sum(details.flatMap(detail => detail.register.map(r => r.value)))).toBe(81500)
+    const rigs = details[0]!
+    expect(rigs.title).toBe('Mining rigs (3)')
+    expect(sum(rigs.register.map(r => r.value))).toBe(Number(rigs.value))
+    expect(rigs.register.find(r => r.name === 'RTX 3080 rig')).toMatchObject({ qty: 1, share: 0.5, value: '24530', evidence: true })
+    expect(rigs.comps.median).toBe('3400')
+    expect(details.flatMap(detail => detail.events).find(e => e.type === 'Sold')).toMatchObject({ amount: '41000', gain: '3000', carrying: '38000' })
   })
 
-  it('bank: currency pockets add up to cash', async () => {
-    const detail = await getAccountDetail('bank') as BankDetail
-    expect(detail.kind).toBe('bank')
+  it('cash: the currencies held add up to the class, and a currency never held is not shown', async () => {
+    const detail = await getAccountDetail('cash') as ClassDetail
+    expect(detail.kind).toBe('class')
     expect(detail.value).toBe('485100')
-    expect(detail.pockets.map(p => p.currency)).toEqual(['SEK', 'EUR', 'USD'])
-    expect(sum(detail.pockets.map(p => p.sek))).toBe(485100)
-    expect(detail.pockets.find(p => p.currency === 'EUR')!.native).toBe('8400.5')
-    expect(detail.status.tone).toBe('action')
+    // The demo's multi-currency account also has a GBP balance that never held anything.
+    expect(detail.currencies!.map(p => p.currency)).toEqual(['SEK', 'EUR', 'USD'])
+    expect(sum(detail.currencies!.map(p => p.sek))).toBe(485100)
+    expect(detail.currencies!.find(p => p.currency === 'EUR')!.native).toBe('8400.5')
+    expect(detail.status).toMatchObject({ tone: 'action', label: 'Login needed · Demo Bank' })
+  })
+
+  it('bank: one account shows its own currencies, history and transactions', async () => {
+    const buffer = await getAccountDetail('acc_fx_buffer') as BankDetail
+    expect(buffer.kind).toBe('bank')
+    expect(buffer.title).toBe('Demo Bank · EUR buffer')
+    expect(buffer.group).toEqual({ label: 'Cash & savings', anchor: 'cash' })
+    expect(buffer.series.map(s => s.label)).toEqual(['SEK', 'EUR', 'USD'])
+    expect(buffer.pockets.map(p => p.currency)).toEqual(['SEK', 'EUR', 'USD'])
+    expect(sum(buffer.pockets.map(p => p.sek))).toBe(Number(buffer.value))
+    // History starts when the account first held something, not when the instance's history starts.
+    expect([buffer.history[0]!.year, buffer.history[0]!.month]).toEqual([2020, 4])
+    for (const month of buffer.history) expect(month.values).toHaveLength(3)
+    const spending = await getAccountDetail('acc_spending') as BankDetail
+    expect(spending.series.map(s => s.label)).toEqual(['SEK'])
+    expect(spending.movements).toHaveLength(25)
+    expect(spending.movementsPeriod).toMatch(/^Latest 25 of \d+$/)
+    expect(spending.movements.map(m => m.date)).toEqual([...spending.movements.map(m => m.date)].sort().reverse())
+    expect(spending.status.tone).toBe('action')
+  })
+
+  it('a loan has a page that shows what is owed', async () => {
+    const loan = await getAccountDetail('acc_student_loan') as BankDetail
+    expect(loan).toMatchObject({ kind: 'bank', liability: true, value: '156600', group: { label: 'Liabilities', anchor: 'liabilities' } })
+    expect(Number(loan.history.at(-1)!.values[0])).toBe(156600)
+    const closed = await getAccountDetail('acc_old_savings') as BankDetail
+    expect(closed.status).toEqual({ tone: null, label: 'Closed · Jun 2019' })
+    expect(closed.value).toBe('0')
+    expect(closed.pockets).toEqual([])
   })
 
   it('company: equity bridge from the monthly statements (natural signs)', async () => {
@@ -223,6 +303,10 @@ describe('cash flow', () => {
   it('reports the fixture savings rate and never shows a missing feed as low spending', async () => {
     const flow = await getCashflow()
     expect(flow.history).toHaveLength(24)
+    // Every finished month of the demo is closed: nothing is provisional.
+    expect(flow.open).toBe(0)
+    expect(flow.history.every(month => month.state !== 'open')).toBe(true)
+    expect(flow.basis[0]).toEqual({ label: 'Window', value: '12 closed months' })
     expect(flow.period).toEqual(['Nov 2025', 'Oct 2026'])
     expect(flow.averages.rate).toBeCloseTo(0.5094616639477978, 9)
     near(flow.averages.income, 51083.33, 0.01)
@@ -238,6 +322,7 @@ describe('planning and projection', () => {
   it('opens at the last close with the stored assumptions', async () => {
     const [plan, overview] = await Promise.all([getPlanning(), getOverview()])
     expect(plan!.opening).toMatchObject({ year: 2026, month: 10, state: 'closed', index: PRELUDE_MONTHS + 58 })
+    expect(plan).toMatchObject({ builtIn: false, flowOpen: 0 })
     expect(plan!.opening.net).toBe(overview.history.at(-2)!.net)
     expect(plan!.target).toBe('9000000')
     expect(plan!.partTime).toMatchObject({ index: PRELUDE_MONTHS + 73, factor: 0.8 })
@@ -270,8 +355,17 @@ describe('data and meta', () => {
     expect(data.months).toHaveLength(PRELUDE_MONTHS + 60)
     for (const account of data.accounts) {
       expect(account.coverage).toHaveLength(data.months.length)
-      expect(account.coverage.at(-1)).toBe('open')
+      // A closed account is not part of the open month: there is nothing to fill in for it.
+      expect(account.coverage.at(-1)).toBe(account.closed ? 'idle' : 'open')
     }
+    expect(data.accounts.filter(a => a.closed).map(a => [a.id, a.closed]).sort()).toEqual([
+      ['acc_old_funds', '2018-12'], ['acc_old_p2p', '2021-06'], ['acc_old_savings', '2019-06'], ['acc_youth', '2017-03'],
+    ])
+    // Closed in March 2017: the months after that, and the months before an account opened, are not gaps.
+    const youth = data.accounts.find(a => a.id === 'acc_youth')!
+    expect(youth.coverage.slice(-12).every(state => state === 'idle')).toBe(true)
+    expect(youth.coverage[0]).toBe('backfill')
+    expect(data.accounts.find(a => a.id === 'acc_old_p2p')!.coverage[0]).toBe('idle')
     const p2p = data.accounts.find(a => a.id === 'acc_p2p')!
     expect(p2p.coverage.slice(PRELUDE_MONTHS + 2, PRELUDE_MONTHS + 6)).toEqual(['backfill', 'unknown', 'unknown', 'backfill'])
     expect(data.accounts.find(a => a.name.startsWith('Social trading'))!.coverage[PRELUDE_MONTHS + 55]).toBe('incomplete')
@@ -283,7 +377,7 @@ describe('data and meta', () => {
     const { close, accounts, months } = await getData()
     // The demo is closed through October 2026 and observed in November: nothing is waiting, the open month is not offered.
     // The four closed accounts are not waited for.
-    expect(close).toMatchObject({ month: null, latest: '2026-10', total: accounts.length - 4, valued: accounts.length - 4, missing: [] })
+    expect(close).toMatchObject({ month: null, latest: '2026-10', waiting: 0, total: accounts.length - 4, valued: accounts.length - 4, missing: [] })
     expect(months.at(-1)).toEqual({ year: 2026, month: 11 })
     expect(close.valued + close.missing.length).toBe(close.total)
     for (const id of close.missing) expect(accounts.some(a => a.id === id)).toBe(true)

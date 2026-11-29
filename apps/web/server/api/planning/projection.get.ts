@@ -22,6 +22,6 @@ export default defineEventHandler(async (event) => {
     inputs[key] = value
   }
   const paths = await getProjection(inputs)
-  if (!paths) throw createError({ statusCode: 404, statusMessage: 'No plan or closed month yet' })
+  if (!paths) throw createError({ statusCode: 404, statusMessage: 'No accounts yet' })
   return paths
 })

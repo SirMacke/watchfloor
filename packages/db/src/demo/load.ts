@@ -53,6 +53,17 @@ export async function seedDemo(db: Database, dataset: DemoDataset = buildDemoDat
   return counts
 }
 
+/**
+ * The demo dataset as an instance looks before its first month close: the same accounts, values and
+ * transactions, no closes. For tests and screenshots of the "nothing closed yet" pages.
+ */
+export function withoutCloses(dataset: DemoDataset): DemoDataset {
+  return {
+    ...dataset, closeRevision: [], auditEvent: dataset.auditEvent.filter(event => event.eventType !== 'close.published'),
+    plan: dataset.plan.map(plan => ({ ...plan, closeRevisionId: null })),
+  }
+}
+
 /** Drops every Watchfloor table and the migration journal. Close history cannot be deleted row by row, by design. */
 export async function resetDatabase(db: Database) {
   await db.execute(sql`drop schema if exists drizzle cascade`)

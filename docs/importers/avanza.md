@@ -22,8 +22,8 @@ rows, savings from cash-only rows); ISK and AF look the same in the file, so che
 
 ## Quirks
 
-- **No balances in the file.** Cash needs one anchor balance (from an account statement or year-end report),
-  entered in the wizard or as a manual value.
+- **No balances in the file.** Cash needs one known balance (from an account statement or year-end report),
+  entered in the import preview or as a value by hand.
 - Fund switches, splits and security transfers depend on Avanza's labels and may import as "other" with
   their quantity; check holdings after the first import.
 - The fee and holdings report and the settlement-note download are not read.

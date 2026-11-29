@@ -11,9 +11,9 @@ between UI and server.
 | `/api/meta` | `MetaResponse` | top bar (demo badge, timezone) |
 | `/api/overview` | `OverviewResponse` | `/` |
 | `/api/accounts` | `AccountsResponse` | `/accounts` |
-| `/api/accounts/:id` | `AccountDetail` (union by `kind`) | `/accounts/:id` |
+| `/api/accounts/:id` | `AccountDetail` (union by `kind`): a class (`cash`, `brokerage`, `companies`, `p2p`, `physical`, `crypto`, `liabilities`) or one account (`acc_…`) | `/accounts/:id` |
 | `/api/cashflow` | `CashflowResponse` | `/cashflow` |
-| `/api/planning` | `PlanningResponse` (404 until a plan and a closed month exist) | `/planning` |
+| `/api/planning` | `PlanningResponse` (404 only while there are no accounts) | `/planning` |
 | `/api/planning/projection` | `Record<ProjectionCase, ProjectionPath>` (cases `base`, `part`, `low`, `high`) (`services/simulate.ts`); query overrides any `PlanningInputs` key, 400 on invalid input | `/planning` |
 | `/api/data` | `DataResponse` | `/data` |
 
@@ -50,8 +50,8 @@ server/api/*.get.ts ─▶ services/index.ts ─▶ services/{dashboard,details,
 | `db.ts` | Client lifecycle: open, migrate, seed the demo when empty; `/_ready` asks it whether the DB answers |
 | `model.ts` | Loads all rows (`loadSnapshot`), maps them with `loadValuationData` and `valuationPolicy` (`write/close.ts`; the same mapping and policy the close routes use), memoises `valueMonth` per month; month totals, account values, gap resolution |
 | `dashboard.ts` | Overview, Accounts, Cash flow, Planning, Data, Meta |
-| `details.ts` | `AccountDetail` per kind (holdings, pockets, loan book, register via `valueAsset`, statements, P2P income via `buildWaterfall`) |
-| `flows.ts` | `cashFlow` per closed month, averages over the last 12, `tagCostSeries` tags, milestones |
+| `details.ts` | `AccountDetail` per kind: class pages (the sum, each account's history, the accounts) and one account in the layout of its class (holdings, currencies, loan book, register via `valueAsset`, statements, P2P income via `buildWaterfall`) |
+| `flows.ts` | `cashFlow` per finished month (closed, or not closed yet and so provisional), averages over the last 12, `tagCostSeries` tags, milestones |
 | `forecast.ts` | Overview forecast and scenario range on the engine's `project` |
 | `simulate.ts` | Planning projection (pure; also imported by `app/utils/projection.ts` so inputs respond instantly) |
 | `assumptions.ts`, `sources.ts`, `clock.ts` | Versioned plan rows, source health per institution, "now" |
@@ -61,8 +61,14 @@ Where each number comes from:
 - **Closed months** show the latest close revision's published results
   (`results.classes`, `liabilities`, `state`, `gaps`; both the demo seed and the
   engine closes store that summary). `revised` = revision number > 1.
-- **The open month** and every **per-account figure** come from `valueMonth`
-  over the live rows. Each month gets only the rows that can still win selection
+- **Months that are not closed** (the open month, finished months waiting to be
+  closed, and every month while nothing is closed) and every **per-account
+  figure** come from `valueMonth` over the live rows. The history starts at the
+  first close or the first value, whichever is earlier. Pages mark such months
+  as provisional: cash flow includes them (`FlowMonth.state: 'open'`,
+  `CashflowResponse.open`), and Planning starts from the month in progress
+  until every finished month is closed (`PlanningResponse.opening.state`),
+  with built-in assumptions when no plan is stored (`defaultAssumptions`). Each month gets only the rows that can still win selection
   (latest per account component, the newest complete snapshot sets, latest price
   and FX per series, transfer groups that straddle the cutoff): the same result,
   about 50× faster, because the engine resolves dates through `Intl` on every

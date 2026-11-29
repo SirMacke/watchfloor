@@ -30,7 +30,7 @@ const mapped = computed(() => props.inspected.sources.filter(s => mapping.value[
     </div>
     <table class="entry-table source-map" aria-label="Source accounts">
       <thead>
-        <tr><th scope="col">In the file</th><th scope="col">Currency</th><th class="num" scope="col">Rows</th><th scope="col">Range</th><th scope="col">Watchfloor account</th></tr>
+        <tr><th scope="col">In the file</th><th scope="col">Currency</th><th class="num" scope="col">Rows</th><th scope="col">Dates</th><th scope="col">Goes into your account</th></tr>
       </thead>
       <tbody>
         <tr v-for="s in inspected.sources" :key="s.key">
@@ -41,7 +41,7 @@ const mapped = computed(() => props.inspected.sources.filter(s => mapping.value[
           <td>
             <div class="field-control">
               <select :aria-label="'Account for ' + s.label" :value="mapping[s.key] ?? ''" @change="choose(s.key, ($event.target as HTMLSelectElement).value)">
-                <option value="">Skip</option>
+                <option value="">Leave out</option>
                 <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
                 <option value="+new">New account…</option>
               </select>
@@ -56,12 +56,12 @@ const mapped = computed(() => props.inspected.sources.filter(s => mapping.value[
         <input id="i-names" v-model="ownNames" maxlength="600" autocomplete="off" placeholder="—"><span class="micro">Transfers to these names are your own</span>
       </EntryField>
       <EntryField label="Own transfers" for="i-link">
-        <input id="i-link" v-model="linkTransfers" type="checkbox"><span class="micro">Link both legs of a transfer between own accounts</span>
+        <input id="i-link" v-model="linkTransfers" type="checkbox"><span class="micro">Pair the two sides of a transfer between your own accounts, so it is neither income nor spending</span>
       </EntryField>
       <EntryField label="Month ends" for="i-rebuild">
-        <input id="i-rebuild" v-model="reconstruct" type="checkbox"><span class="micro">Rebuild month-end balances from a known balance</span>
+        <input id="i-rebuild" v-model="reconstruct" type="checkbox"><span class="micro">Work out the balance at each month end from the transactions and one known balance</span>
       </EntryField>
     </div>
-    <p class="micro">{{ mapped }} of {{ inspected.sources.length }} mapped. Skipped sources are not imported.</p>
+    <p class="micro">{{ mapped }} of {{ inspected.sources.length }} matched. What you leave out is not imported.</p>
   </div>
 </template>

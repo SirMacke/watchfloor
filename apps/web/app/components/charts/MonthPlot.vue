@@ -10,7 +10,8 @@ export interface MonthMark {
   status?: string
   /** Formatted headline value for the tooltip. */
   value: string
-  rows?: (readonly [string, string])[]
+  /** Label, value and an optional swatch colour (see `TipRows`). */
+  rows?: (readonly [label: string, value: string, swatch?: string])[]
 }
 
 const props = withDefaults(defineProps<{
@@ -40,10 +41,14 @@ const layout = computed(() => {
 
 const labels = computed(() => {
   const { x } = layout.value
-  const oneYear = props.months.length <= 12
+  const first = props.months[0], last = props.months.at(-1)
+  // Up to a year of months is labelled by month; anything longer by year, where the year turns. That also
+  // holds when the months are thinned to quarter- or year-ends.
+  const oneYear = !first || !last || (last.year - first.year) * 12 + last.month - first.month < 12
   let previous = -Infinity
   return props.months.flatMap((month, index) => {
-    const show = oneYear ? width.value > 555 || index % 2 === 1 : month.month === 1
+    const show = oneYear ? width.value > 555 || index % 2 === 1
+      : index ? month.year !== props.months[index - 1]!.year : month.month === 1
     const at = x(index)
     if (!show || at - previous < (oneYear ? 23 : 34)) return []
     previous = at

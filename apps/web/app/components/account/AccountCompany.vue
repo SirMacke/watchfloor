@@ -20,7 +20,7 @@ const results = computed(() => props.detail.results.map(month => ({
 
 <template>
   <main class="frame detail">
-    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" />
+    <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :account-id="detail.accountId" />
     <div class="chart-pair">
       <section class="tile chart-tile" aria-labelledby="equity-title">
         <div class="chart-tile-head">

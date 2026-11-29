@@ -49,6 +49,23 @@ const SCENARIO_KEY: Record<string, string> = { Baseline: 'base', Downside: 'low'
 /** Scenario key from its series id (`scn_low`) or name. */
 const scenarioKey = (row: Row<'scenario'>) => row.seriesId.replace(/^scn_/, '') || SCENARIO_KEY[row.name] || row.name
 
+/**
+ * Assumptions for an instance without a stored plan, so Planning works from the first value on. They are plain
+ * round figures, shown as editable inputs on the page and never stored: 2% inflation, the surplus saved in
+ * proportion to today's cash, brokerage and crypto, and a target of 25 years of spending (the 4% rule).
+ */
+export function defaultAssumptions(spending: number, assets: Record<AssetClass, string | number>): Assumptions {
+  const liquid = (['cash', 'broker', 'crypto'] as const).map(key => [key, Math.max(0, Number(assets[key]))] as const)
+  const total = liquid.reduce((sum, [, value]) => sum + value, 0)
+  return {
+    income: 0, spend: spending,
+    alloc: total > 0 ? Object.fromEntries(liquid.filter(([, value]) => value > 0).map(([key, value]) => [key, value / total])) : { cash: 1 },
+    ret: { cash: 0.02, broker: 0.06, company: 0.02, p2p: 0.05, crypto: 0.02 },
+    retained: 0, dividend: 0, physDep: 1 - 0.9 ** (1 / 12), inflation: 0.02, target: spending * 12 * 25, events: [],
+    scenarios: { low: { ret: { broker: 0.03 }, spendUp: 0.1 }, high: { ret: { broker: 0.085 } } },
+  }
+}
+
 export function loadAssumptions(model: Model): Assumptions | null {
   const plan = latest(model.rows.plan)[0]
   if (!plan) return null

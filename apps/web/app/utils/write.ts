@@ -29,9 +29,9 @@ export function lastDay(month: string) {
   const [y, m] = month.split('-').map(Number) as [number, number]
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
 }
-export const monthLabel = (key: string) => {
+export const monthLabel = (key: string, long = false) => {
   const [y, m] = key.split('-').map(Number) as [number, number]
-  return monthName({ year: y, month: m })
+  return monthName({ year: y, month: m }, long)
 }
 export const previousMonth = (key: string) => {
   const [y, m] = key.split('-').map(Number) as [number, number]

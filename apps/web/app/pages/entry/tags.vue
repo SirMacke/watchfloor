@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CreatedResponse, EntryContext, EntryMovement, MovementsResponse } from '#shared/types/write'
 
-useHead({ title: 'Tags · Entry' })
+useHead({ title: 'Tags · Data' })
 const { data, refresh } = await useFetch<EntryContext>('/api/entry/context', { key: 'entry-context' })
 if (!data.value) throw createError({ statusCode: 503, statusMessage: 'Entry data unavailable', fatal: true })
 const context = computed(() => data.value!)
@@ -46,7 +46,7 @@ watch(month, () => reload())
 
 <template>
   <main class="frame detail workspace entry">
-    <EntryHead title="Tags" />
+    <EntryHead title="Tags" help="A tag groups purchases that belong together (a holiday, a renovation) so you can see what they cost in total. Milestones mark dates on the history chart." />
     <div class="entry-grid">
       <section class="tile entry-panel" aria-label="Tags and milestones">
         <div class="entry-line"><h2>Tags</h2><span class="micro mono">{{ context.tags.length }}</span></div>

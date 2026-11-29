@@ -11,7 +11,7 @@ export interface ColumnMonth {
   month: number
   state?: MonthState
   values: number[]
-  rows?: (readonly [string, string])[]
+  rows?: (readonly [label: string, value: string, swatch?: string])[]
 }
 
 const props = withDefaults(defineProps<{
@@ -41,7 +41,9 @@ const marks = computed(() => {
 const tips = computed<MonthMark[]>(() => props.months.map(month => ({
   year: month.year, month: month.month, status: props.status(month), value: money(total(month)),
   rows: [
-    ...(props.series.length > 1 ? props.series.map((key, index) => [key.label, money(month.values[index] ?? 0)] as const) : []),
+    // Read like the column: top segment first, each with its colour; series that hold nothing that month are left out.
+    ...(props.series.length > 1 ? props.series.map((key, index) => [key.label, money(month.values[index] ?? 0), key.color] as const)
+      .filter((_, index) => (month.values[index] ?? 0) !== 0).reverse() : []),
     ...(month.rows ?? []),
   ],
 })))

@@ -1,8 +1,9 @@
 /**
- * Account detail pages (`AccountDetail`, one layout per kind). Ids:
- * - `bank`, `crypto`, `p2p`, `physical`: the class roll-up (every account of the class);
- * - `broker`, `company`: the primary account of the class (see `primaryAccount`);
- * - an account id (`acc_…`): that account alone, in its class layout.
+ * Account pages (`AccountDetail`, one layout per kind). Ids:
+ * - a class (`cash`, `brokerage`, `companies`, `p2p`, `physical`, `crypto`, `liabilities`; `bank` is the old
+ *   name of `cash`): the class page, the sum of its accounts with each account's history and a link to it;
+ * - an account id (`acc_…`): that account alone, in the layout of its class;
+ * - `broker`, `company`: the primary account of the class (see `primaryAccount`), kept for old links.
  */
 import { isoInstant } from '@watchfloor/db'
 import {
@@ -10,8 +11,8 @@ import {
   type Asset, type AssetEvent, type OwnershipInterest,
 } from '@watchfloor/domain'
 import type {
-  AccountDetail, BankDetail, BridgeStep, BrokerDetail, CompanyDetail, CryptoDetail, DetailStatus, P2PDetail, Period, PhysicalDetail,
-  StatementRow,
+  AccountDetail, BankDetail, BridgeStep, BrokerDetail, ClassAccount, ClassDetail, CompanyDetail, CryptoDetail, DetailStatus, P2PDetail, Period,
+  PhysicalDetail, SeriesKey, StatementRow,
 } from '../../shared/types/dashboard'
 import { MON, MONTH } from '../../shared/utils/format'
 import { isoWithOffset, now } from './clock'
@@ -28,33 +29,27 @@ const GROUP: Record<ClassKey, { label: string; anchor: string }> = {
   physical: { label: 'Physical', anchor: 'physical' }, crypto: { label: 'Crypto', anchor: 'crypto' },
   loan: { label: 'Liabilities', anchor: 'liabilities' },
 }
-const ROLLUP_TITLE: Partial<Record<ClassKey, string>> = { physical: 'Equipment', crypto: 'Digital portfolio' }
+const CLASS_IDS: Record<string, ClassKey> = {
+  cash: 'cash', bank: 'cash', brokerage: 'broker', companies: 'company', p2p: 'p2p', physical: 'physical', crypto: 'crypto', liabilities: 'loan',
+}
+/** How many of an account's latest movements its page lists. */
+const MOVEMENT_LIMIT = 25
 const sum = (values: Iterable<number>) => [...values].reduce((total, value) => total + value, 0)
 const dayMon = (date: string) => `${date.slice(8, 10)} ${MON[Number(date.slice(5, 7)) - 1]}`
+const dayYear = (date: string) => `${dayMon(date)} ${date.slice(2, 4)}`
 const shortYear = (month: string) => `${MON[Number(month.slice(5, 7)) - 1]} ’${month.slice(2, 4)}`
 
 export function accountDetail(model: Model, id: string): AccountDetail | null {
-  // Class pages show what is held now: accounts closed earlier are left out.
-  const of = (cls: ClassKey) => model.accounts.filter(a => a.cls === cls && !isClosed(model, a))
-  const nonEmpty = <T extends AccountDetail>(infos: AccountInfo[], build: (infos: AccountInfo[]) => T) => infos.length ? build(infos) : null
-  switch (id) {
-    case 'bank': return nonEmpty(of('cash'), infos => bank(model, infos, id))
-    case 'crypto': return nonEmpty(of('crypto'), infos => crypto(model, infos, id))
-    case 'p2p': return nonEmpty(of('p2p'), infos => p2p(model, infos, id))
-    case 'physical': return nonEmpty(of('physical'), infos => physical(model, infos, id))
-    case 'broker': { const info = primaryAccount(model, 'broker'); return info ? broker(model, info, id) : null }
-    case 'company': { const info = primaryAccount(model, 'company'); return info ? company(model, info, id) : null }
-  }
-  const info = model.accounts.find(a => a.row.id === id)
+  if (Object.hasOwn(CLASS_IDS, id)) return classDetail(model, CLASS_IDS[id]!, id)
+  const info = id === 'broker' || id === 'company' ? primaryAccount(model, id) : model.accounts.find(a => a.row.id === id)
   if (!info) return null
   switch (info.cls) {
-    case 'cash': return bank(model, [info], id)
+    case 'cash': case 'loan': return bank(model, [info], id)
     case 'broker': return broker(model, info, id)
     case 'company': return company(model, info, id)
     case 'p2p': return p2p(model, [info], id)
     case 'physical': return physical(model, [info], id)
     case 'crypto': return crypto(model, [info], id)
-    default: return null
   }
 }
 
@@ -66,6 +61,9 @@ function period(model: Model, month: string): Period {
 
 function status(model: Model, infos: AccountInfo[]): DetailStatus {
   const at = now()
+  // A closed account is finished: there is no source to keep fresh.
+  const closed = infos.length === 1 && isClosed(model, infos[0]!) ? infos[0]!.row.closedOn! : null
+  if (closed) return { tone: null, label: `Closed · ${MON[Number(closed.slice(5, 7)) - 1]} ${closed.slice(0, 4)}` }
   const source = sourceInfos(model, at).find(s => s.accounts.includes(infos[0]!))
   if (!source) return { tone: null, label: 'Unknown' }
   const snapshot = source.latestRecorded ? isoWithOffset(new Date(source.latestRecorded), model.policy.timezone) : undefined
@@ -84,9 +82,11 @@ function status(model: Model, infos: AccountInfo[]): DetailStatus {
 const worth = (model: Model, month: string, infos: AccountInfo[]) =>
   sum(infos.map(info => accountWorth(model, month, info.row.id) ?? 0))
 
-const base = (model: Model, infos: AccountInfo[], id: string, title: string) => ({
-  id, title, group: GROUP[infos[0]!.cls], status: status(model, infos),
+/** Shared head of a detail. One account: its own name and id; several (a class split): the class label. */
+const base = (model: Model, infos: AccountInfo[], id: string) => ({
+  id, title: infos.length === 1 ? infos[0]!.row.name : GROUP[infos[0]!.cls].label, group: GROUP[infos[0]!.cls], status: status(model, infos),
   value: amount(worth(model, model.currentMonth, infos)),
+  ...(infos.length === 1 ? { accountId: infos[0]!.row.id } : {}),
 })
 
 /** The other leg of an own-account transfer, else the counterparty or description. */
@@ -102,6 +102,18 @@ const movementsIn = (model: Model, infos: AccountInfo[], month: string) => {
   const ids = new Set(infos.map(i => i.row.id))
   return [...model.movementRows.values()].filter(m => ids.has(m.accountId) && m.effectiveDate.startsWith(month))
     .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))
+}
+/** The latest movements of these accounts, newest first, and a label saying how many there are in all. */
+function latestMovements(model: Model, infos: AccountInfo[], limit = MOVEMENT_LIMIT) {
+  const ids = new Set(infos.map(i => i.row.id))
+  const all = [...model.movementRows.values()].filter(m => ids.has(m.accountId) && m.effectiveDate.slice(0, 7) <= model.currentMonth)
+    .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))
+  return { rows: all.slice(0, limit), label: all.length > limit ? `Latest ${limit} of ${all.length}` : all.length === 1 ? '1 in all' : `${all.length} in all` }
+}
+/** The months from the first one where `held` is true (only the open month when it never is). */
+const since = (model: Model, held: (month: string) => boolean) => {
+  const first = model.months.findIndex(held)
+  return first < 0 ? model.months.slice(-1) : model.months.slice(first)
 }
 const fxInputs = (model: Model, month: string) => monthInputs(model.data, month, model.builtAt.getTime()).fxRates ?? []
 /** The engine's as-of point for a month-end cutoff (not exported by the domain index). */
@@ -158,9 +170,9 @@ function broker(model: Model, info: AccountInfo, id: string): BrokerDetail {
   const rules = info.row.type === 'isk' || info.row.type === 'endowment_insurance' ? ISK_TAX[year] : undefined
   const allowance = info.row.type === 'isk' ? rules?.allowance ?? 0 : 0
   const taxBase = sum(quarters.map(q => q.opening + q.deposits)) / 4
-  const recent = [...movementsIn(model, [info], current), ...movementsIn(model, [info], addMonths(current, -1))].slice(0, 5)
+  const recent = latestMovements(model, [info], 12).rows
   return {
-    ...base(model, [info], id, info.row.name), kind: 'broker',
+    ...base(model, [info], id), kind: 'broker',
     yearChange: yearAgo ? value / yearAgo - 1 : 0,
     history: months.map(month => ({ ...period(model, month), value: amount(accountWorth(model, month, info.row.id) ?? 0), deposits: amount(deposits(month)) })),
     holdings, accountId: info.row.id,
@@ -171,7 +183,7 @@ function broker(model: Model, info: AccountInfo, id: string): BrokerDetail {
       base: amount(taxBase), allowance: amount(allowance), schablonRate: rules.schablonRate, taxRate: rules.taxRate,
     },
     flows: recent.map(m => ({
-      date: dayMon(m.effectiveDate),
+      date: dayYear(m.effectiveDate),
       type: m.flowType === 'transfer' ? (Number(m.amount) >= 0 ? 'Deposit' : 'Withdrawal') : m.flowType === 'dividend' ? 'Dividend' : capital(m.flowType),
       detail: counterpart(model, m), amount: amount(m.amount),
     })),
@@ -226,9 +238,9 @@ function crypto(model: Model, infos: AccountInfo[], id: string): CryptoDetail {
     }
   })
   const sources = sourceInfos(model, now())
-  const recent = movementsIn(model, infos, current)
+  const recent = latestMovements(model, infos, 12)
   return {
-    ...base(model, infos, id, infos.length > 1 ? ROLLUP_TITLE.crypto! : infos[0]!.row.name), kind: 'crypto',
+    ...base(model, infos, id), kind: 'crypto',
     unrealised: amount(sum(holdings.map(h => Number(h.unrealised)))),
     series: keys.map((key, index) => ({ label: instrumentOf(key)?.symbol ?? key, color: COIN_COLORS[index] ?? COIN_COLORS.at(-1)! })),
     history: model.months.map(month => {
@@ -247,9 +259,9 @@ function crypto(model: Model, infos: AccountInfo[], id: string): CryptoDetail {
         freshness: source?.state ?? 'ok', age: source?.age ?? '—',
       }
     }),
-    movementsPeriod: `${MON[Number(current.slice(5, 7)) - 1]} ${current.slice(0, 4)}`,
-    movements: recent.map(m => ({
-      date: dayMon(m.effectiveDate), type: m.flowType === 'transfer' ? 'Transfer' : capital(m.flowType),
+    movementsPeriod: recent.label,
+    movements: recent.rows.map(m => ({
+      date: dayYear(m.effectiveDate), type: m.flowType === 'transfer' ? 'Transfer' : capital(m.flowType),
       route: Number(m.amount) >= 0 ? `${counterpart(model, m)} → ${locationName(model.accounts.find(a => a.row.id === m.accountId)!)}`
         : `${locationName(model.accounts.find(a => a.row.id === m.accountId)!)} → ${counterpart(model, m)}`,
       quantity: `${Number(m.amount) >= 0 ? '+' : '−'}${new Intl.NumberFormat('sv-SE').format(Math.abs(Number(m.amount)))} ${m.unit}`,
@@ -302,7 +314,7 @@ function p2p(model: Model, infos: AccountInfo[], id: string): P2PDetail {
   const claim = events.find(e => e.kind === 'default')
   const bands = sek?.maturityBands ?? {}
   return {
-    ...base(model, infos, id, infos.length > 1 ? 'P2P lending' : infos[0]!.institution.name), kind: 'p2p',
+    ...base(model, infos, id), kind: 'p2p',
     liquid: amount(rows[0]![1].total), overdue: amount(late.plus(impairment)),
     fx: { pair: `EUR/${model.policy.baseCurrency}`, rate: amount(fxOf('EUR'), 4) },
     interestPeriod: `${shortYear(trail[0]!)} – ${shortYear(trail.at(-1)!)} · ${model.policy.baseCurrency}`,
@@ -387,7 +399,7 @@ function physical(model: Model, infos: AccountInfo[], id: string): PhysicalDetai
   const per = compsRows[0]?.evidence?.match(/price per (\w+)/i)?.[1]?.toUpperCase()
   const classRollup = infos.length === model.accounts.filter(a => a.cls === 'physical').length
   return {
-    ...base(model, infos, id, infos.length > 1 ? ROLLUP_TITLE.physical! : infos[0]!.row.name), kind: 'physical',
+    ...base(model, infos, id), kind: 'physical',
     cost: amount(sum(register.map(({ valued }) => num(valued.acquisitionBasis).times(valued.ownershipShare).toNumber()))),
     history: model.months.map(month => ({
       ...period(model, month),
@@ -422,6 +434,9 @@ const MOVEMENT_TYPE: Record<string, string> = {
 function bank(model: Model, infos: AccountInfo[], id: string): BankDetail {
   const ids = new Set(infos.map(i => i.row.id))
   const current = model.currentMonth
+  // A loan page shows what is owed as positive figures.
+  const liability = infos[0]!.cls === 'loan'
+  const sign = liability ? -1 : 1
   const nativesAt = (month: string) => {
     const totals = new Map<string, { amount: Dec; base: Dec; fx?: string }>()
     for (const valued of model.valuation(month).accounts.filter(a => ids.has(a.accountId) && a.value !== null)) {
@@ -432,36 +447,131 @@ function bank(model: Model, infos: AccountInfo[], id: string): BankDetail {
     }
     return totals
   }
-  const latest = nativesAt(current)
+  const months = since(model, month => worth(model, month, infos) !== 0)
+  const natives = new Map(months.map(month => [month, nativesAt(month)]))
+  const latest = natives.get(current) ?? nativesAt(current)
   const baseCurrency = model.policy.baseCurrency
-  const currencies = [...latest.keys()].sort((a, b) => (a === baseCurrency ? -1 : b === baseCurrency ? 1 : latest.get(b)!.base.comparedTo(latest.get(a)!.base)))
-  const pockets = currencies.map((currency, index) => {
+  // Only currencies that ever held something: a currency the account merely can hold is not history.
+  const everHeld = new Set([...natives.values()].flatMap(month => [...month].filter(([, entry]) => !entry.amount.isZero()).map(([currency]) => currency)))
+  const size = (currency: string) => latest.get(currency)?.base ?? new Num(0)
+  const currencies = [...everHeld].sort((a, b) => (a === baseCurrency ? -1 : b === baseCurrency ? 1 : size(b).comparedTo(size(a)) || a.localeCompare(b)))
+  const colorOf = (currency: string) => POCKET_COLORS[currencies.indexOf(currency)] ?? POCKET_COLORS.at(-1)!
+  const pockets = currencies.filter(currency => latest.has(currency) && !latest.get(currency)!.amount.isZero()).map((currency) => {
     const entry = latest.get(currency)!
-    return { currency, native: amount(entry.amount, 2), fx: amount(entry.fx ?? 1, 4), sek: amount(entry.base), color: POCKET_COLORS[index] ?? POCKET_COLORS.at(-1)! }
+    return { currency, native: amount(entry.amount, 2), fx: amount(entry.fx ?? 1, 4), sek: amount(entry.base), color: colorOf(currency) }
   })
-  // Pockets are rounded separately; the base pocket carries the residual so they add up to the value.
-  const value = worth(model, current, infos)
+  // Currencies are rounded separately; the first one carries the residual so they add up to the value.
+  const value = sign * worth(model, current, infos)
   if (pockets.length) pockets[0]!.sek = amount(value - sum(pockets.slice(1).map(p => Number(p.sek))))
   const year = current.slice(0, 4)
   const interest = [...model.movementRows.values()].filter(m => ids.has(m.accountId) && m.flowType === 'interest' && m.effectiveDate.startsWith(year))
   const heldAt = model.rows.observation.filter(o => ids.has(o.accountId)).map(o => o.effectiveDate).sort().at(-1) ?? endOf(current)
   const at = asOfMonth(model, current)
   const fxOf = (currency: string) => resolveFx(fxInputs(model, current), currency, model.policy, at)?.rate ?? new Num(0)
-  const title = new Set(infos.map(i => i.institution.name)).size === 1 ? infos[0]!.institution.name : GROUP.cash.label
+  // One account: its latest movements. Several (the cash class split): this month's.
+  const recent = infos.length === 1 ? latestMovements(model, infos)
+    : { rows: movementsIn(model, infos, current).slice(0, 6), label: MONTH[Number(current.slice(5, 7)) - 1]! }
   return {
-    ...base(model, infos, id, infos.length > 1 ? title : infos[0]!.row.name), kind: 'bank',
+    ...base(model, infos, id), kind: 'bank', value: amount(value), ...(liability ? { liability } : {}),
     interestYtd: amount(sum(interest.map(m => Number(m.amount)))), heldAt,
     pockets,
-    history: model.months.map(month => {
-      const natives = nativesAt(month)
-      return { ...period(model, month), values: currencies.map(currency => amount(natives.get(currency)?.base ?? 0)) }
-    }),
-    movementsPeriod: MONTH[Number(current.slice(5, 7)) - 1]!,
-    movements: movementsIn(model, infos, current).slice(0, 6).map(m => ({
+    series: currencies.map(currency => ({ label: currency, color: liability ? 'var(--quiet)' : colorOf(currency) })),
+    history: months.map(month => ({
+      ...period(model, month), values: currencies.map(currency => amount(natives.get(month)!.get(currency)?.base ?? 0)),
+    })),
+    movementsPeriod: recent.label,
+    movements: recent.rows.map(m => ({
       date: m.effectiveDate, name: m.flowType === 'transfer' ? counterpart(model, m) : m.counterparty ?? m.description,
       type: MOVEMENT_TYPE[m.flowType] ?? capital(m.flowType), currency: m.unit, native: amount(m.amount, 2),
       sek: amount(num(m.amount).times(m.unit === baseCurrency ? 1 : fxOf(m.unit))), ...(m.flowType === 'transfer' ? { transfer: true } : {}),
     })),
+  }
+}
+
+/* ── Class ────────────────────────────────────────────────────────────── */
+/** Shades of the class colour, alternating light and dark so neighbouring segments of the stack stay apart. */
+const shadesOf = (color: string) => [
+  color, `color-mix(in srgb, ${color} 52%, #fff)`, `color-mix(in srgb, ${color} 58%, #000)`, `color-mix(in srgb, ${color} 28%, #fff)`,
+  `color-mix(in srgb, ${color} 38%, #000)`, `color-mix(in srgb, ${color} 62%, #9a9a9a)`,
+]
+const OTHER_COLOR = '#5d6470'
+
+/** Health of everything in the class that is still open: the worst state wins. */
+function classStatus(model: Model, infos: AccountInfo[]): DetailStatus {
+  const open = infos.filter(info => !isClosed(model, info))
+  const sources = sourceInfos(model, now()).filter(source => !source.closed && source.accounts.some(a => open.includes(a)))
+  const blocked = sources.filter(source => source.state === 'action'), stale = sources.filter(source => source.state === 'stale')
+  const recorded = sources.flatMap(source => source.latestRecorded ? [source.latestRecorded] : []).sort().at(-1)
+  const names = (list: typeof sources) => list.map(source => source.name).join(', ')
+  return {
+    tone: blocked.length ? 'action' : stale.length ? 'stale' : sources.length ? 'ok' : null,
+    label: blocked.length ? 'Login needed · ' + names(blocked) : stale.length ? 'Out of date · ' + names(stale)
+      : sources.length ? 'Up to date' : 'No open accounts',
+    ...(recorded ? { snapshot: isoWithOffset(new Date(recorded), model.policy.timezone) } : {}),
+  }
+}
+
+/**
+ * A class page: the sum, each account's month-end values side by side (the chart stacks them) and the accounts
+ * with links to their own pages. Accounts closed earlier stay in the history they were part of.
+ */
+function classDetail(model: Model, cls: ClassKey, id: string): ClassDetail | null {
+  const members = model.accounts.filter(a => a.cls === cls)
+  if (!members.length) return null
+  const sign = cls === 'loan' ? -1 : 1
+  const current = model.currentMonth
+  const valueAt = (info: AccountInfo, month: string) => sign * (accountWorth(model, month, info.row.id) ?? 0)
+  const months = since(model, month => members.some(info => valueAt(info, month) !== 0))
+  const held = new Map(members.map(info => [info, valueAt(info, current)]))
+  const peak = new Map(members.map(info => [info, Math.max(...months.map(month => Math.abs(valueAt(info, month))))]))
+  const ranked = [...members].sort((a, b) => held.get(b)! - held.get(a)! || peak.get(b)! - peak.get(a)! || a.row.name.localeCompare(b.row.name))
+  const charted = ranked.filter(info => peak.get(info)! > 0)
+  const shades = shadesOf(cls === 'loan' ? 'var(--quiet)' : `var(--${cls})`)
+  const named = charted.slice(0, charted.length > shades.length ? shades.length - 1 : shades.length)
+  const rest = charted.slice(named.length)
+  // The short name, unless two accounts of the class share it ("Savings" at two banks).
+  const label = (info: AccountInfo) => members.filter(other => other.short === info.short).length > 1 ? info.row.name : info.short
+  const series: SeriesKey[] = [
+    ...named.map((info, index) => ({ label: label(info), color: shades[index]! })),
+    ...(rest.length ? [{ label: `Other accounts (${rest.length})`, color: OTHER_COLOR }] : []),
+  ]
+  // Transfers on their way between own accounts belong to the class but to no account.
+  const inTransit = cls === 'cash' ? Number(amount(model.valuation(current).totals.inTransit)) : 0
+  const total = sum(held.values()) + inTransit
+  const before = addMonths(current, -12)
+  const sources = sourceInfos(model, now())
+  const yearAgoOf = (info: AccountInfo) => {
+    const then = months.includes(before) ? accountWorth(model, before, info.row.id) : null
+    return then === null ? null : amount(sign * then)
+  }
+  const accounts: ClassAccount[] = ranked.map((info) => {
+    const source = sources.find(s => s.accounts.includes(info))
+    const at = named.indexOf(info)
+    return {
+      id: info.row.id, name: label(info), institution: info.institution.name, href: '/accounts/' + info.row.id,
+      value: amount(held.get(info)!), share: total ? held.get(info)! / total : 0, yearAgo: yearAgoOf(info),
+      freshness: source?.state ?? 'ok', age: source?.age ?? '—',
+      ...(isClosed(model, info) ? { closed: info.row.closedOn!.slice(0, 7) } : {}),
+      ...(at >= 0 ? { color: shades[at]! } : rest.includes(info) ? { color: OTHER_COLOR } : {}),
+    }
+  })
+  const open = members.filter(info => !isClosed(model, info))
+  const currencies = cls === 'cash' && open.length ? bank(model, open, id).pockets : []
+  const coins = cls === 'crypto' && open.length ? crypto(model, open, id) : null
+  return {
+    id, kind: 'class', asset: cls, title: GROUP[cls].label, group: GROUP[cls], status: classStatus(model, members),
+    value: amount(total),
+    yearAgo: months.includes(before) ? amount(sum(members.map(info => valueAt(info, before)))) : null,
+    series,
+    history: months.map(month => ({
+      ...period(model, month),
+      values: [...named.map(info => amount(valueAt(info, month))), ...(rest.length ? [amount(sum(rest.map(info => valueAt(info, month))))] : [])],
+    })),
+    accounts,
+    ...(currencies.length > 1 ? { currencies } : {}),
+    ...(coins?.holdings.length ? { coins: coins.holdings.map((coin, index) => ({
+      symbol: coin.symbol, name: coin.name, units: coin.units, value: coin.value, share: coin.share, color: coins.series[index]?.color ?? OTHER_COLOR,
+    })) } : {}),
   }
 }
 
@@ -543,7 +653,7 @@ function company(model: Model, info: AccountInfo, id: string): CompanyDetail {
   const imported = model.rows.importFile.find(f => f.id === importRef)?.createdAt
   const closingStep: BridgeStep = { label: 'Closing', amount: amount(closing), total: true }
   return {
-    ...base(model, [info], id, info.row.name), kind: 'company',
+    ...base(model, [info], id), kind: 'company',
     status: {
       tone: complete ? 'ok' : 'stale', label: complete ? 'Closed' : 'Preliminary',
       ...(imported ? { snapshot: isoWithOffset(new Date(isoInstant(imported)), model.policy.timezone) } : {}),

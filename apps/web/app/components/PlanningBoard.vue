@@ -2,7 +2,11 @@
 import type { PlanningInputs, PlanningResponse } from '#shared/types/dashboard'
 import type { ProjectionCase, ProjectionPath } from '~/utils/projection'
 
-/** The page with a plan. `pages/planning.vue` shows the empty state until a plan and a closed month exist. */
+/**
+ * The Planning page. It starts from the latest closed month, or from the month in progress when months are still
+ * waiting to be closed (said on the page as "not closed"). `pages/planning.vue` shows the empty state while
+ * there are no accounts.
+ */
 const props = defineProps<{ plan: PlanningResponse }>()
 const plan = computed(() => props.plan)
 type Paths = Record<ProjectionCase, ProjectionPath>
@@ -17,7 +21,7 @@ const unit = ref<'real' | 'nominal'>('real')
 const real = computed(() => unit.value === 'real')
 
 const groups = computed(() => [
-  { title: 'Cash flow', unit: '12M average', fields: [
+  { title: 'Cash flow', unit: plan.value.flowOpen ? '12M average · not closed' : '12M average', fields: [
     { key: 'income' as InputKey, title: 'Income', unit: 'SEK/mo', rate: false },
     { key: 'spending' as InputKey, title: 'Spending', unit: 'SEK/mo', rate: false },
   ] },
@@ -62,11 +66,16 @@ watch(assumptions, () => {
   }, 160)
 })
 onBeforeUnmount(() => clearTimeout(pause))
+// Without spending there is no target to reach; without a part-time scenario there is no second case.
+const hasTarget = computed(() => Number(plan.value.target) > 0)
+const hasCase = computed(() => plan.value.partTime.factor !== 1)
 const reached = (kind: ProjectionCase) => {
+  if (!hasTarget.value) return '—'
   const point = paths.value[kind].independence
   return point ? monthName(point) : '> ' + (plan.value.opening.year + 30)
 }
 const openingLabel = computed(() => monthName(plan.value.opening))
+const provisional = computed(() => plan.value.opening.state !== 'closed')
 const projectionUnit = computed(() => real.value ? `SEK · ${openingLabel.value} prices` : 'SEK · nominal')
 const endpoints = computed(() => {
   const worth = (kind: ProjectionCase) => {
@@ -74,7 +83,8 @@ const endpoints = computed(() => {
     return real.value ? last.net / last.deflator : last.net
   }
   const base = worth('base'), part = worth('part')
-  return [['Baseline', base], [plan.value.partTime.label, part], ['Difference', part - base]].map(([label, value]) => ({
+  const cases: [string, number][] = hasCase.value ? [['Baseline', base], [plan.value.partTime.label, part], ['Difference', part - base]] : [['Baseline', base]]
+  return cases.map(([label, value]) => ({
     label: label as string, text: (Number(value) / 1e6).toFixed(2).replace('-', '−') + 'M', exact: money(Number(value)),
   }))
 })
@@ -88,14 +98,22 @@ const endpoints = computed(() => {
     </header>
     <div class="plan-grid">
       <section class="tile forecast" aria-labelledby="fi-title">
-        <h2 id="fi-title" class="label">Financial independence</h2>
+        <h2 id="fi-title" class="label">Financial independence<span v-if="provisional" class="provisional-tag">Provisional</span></h2>
         <div class="fi-pair">
           <div><p class="number fi-value">{{ reached('base') }}</p><span class="key-item"><i class="base-line" />Baseline</span></div>
-          <div><p class="number case-value">{{ reached('part') }}</p><span class="key-item"><i class="case-line" />{{ plan.partTime.caption }}</span></div>
+          <div v-if="hasCase"><p class="number case-value">{{ reached('part') }}</p><span class="key-item"><i class="case-line" />{{ plan.partTime.caption }}</span></div>
         </div>
+        <p v-if="!hasTarget" class="provisional-note">
+          <b>No spending figures yet.</b> The target is 25 years of spending, so it needs bank transactions:
+          <NuxtLink class="quiet-link" to="/entry/import">Import a statement</NuxtLink> or type your monthly spending under Assumptions.
+        </p>
+        <p v-if="provisional" class="provisional-note">
+          <b>Starts from {{ openingLabel }} as it stands today, not closed.</b> The starting figures can still change.
+          Closing the month locks them. <NuxtLink class="quiet-link" to="/entry/close">Close a month</NuxtLink>
+        </p>
         <div class="section-line rule"><h2>Projection</h2><span class="micro mono">{{ projectionUnit }}</span></div>
         <ProjectionChart :paths="paths" :classes="plan.classes" :real="real" :target="Number(plan.target)"
-          :case-label="plan.partTime.label" label="Projected net worth. Use arrow keys for yearly details." />
+          :case-label="hasCase ? plan.partTime.label : undefined" label="Projected net worth. Use arrow keys for yearly details." />
         <div class="chart-caption">
           <span class="key-item"><i class="band-key" />Downside – upside</span>
           <span class="micro mono">{{ plan.opening.year }} – {{ plan.horizonYear }}</span>
@@ -107,6 +125,7 @@ const endpoints = computed(() => {
       </section>
       <section class="assumptions" aria-labelledby="assumptions-title">
         <div class="section-line"><h2 id="assumptions-title">Assumptions</h2><button type="button" class="quiet-link" @click="reset">Reset</button></div>
+        <p v-if="plan.builtIn" class="micro assumptions-note">Standard starting figures. Change any of them to see the effect; nothing here is saved.</p>
         <div>
           <div v-for="group in groups" :key="group.title" class="input-group">
             <div class="section-line"><h3>{{ group.title }}</h3><span class="micro mono">{{ group.unit }}</span></div>
@@ -127,7 +146,7 @@ const endpoints = computed(() => {
       </section>
     </div>
     <footer class="page-foot">
-      <span>Opening close <b>{{ openingLabel }}</b></span>
+      <span>{{ provisional ? 'Starts from' : 'Starts from the close of' }} <b>{{ openingLabel }}</b><template v-if="provisional"> · not closed</template></span>
       <NuxtLink to="/cashflow">Cash flow <b>{{ plan.flowPeriod[0] }} – {{ plan.flowPeriod[1] }} ↗</b></NuxtLink>
     </footer>
   </main>
