@@ -134,7 +134,8 @@ const endpoints = computed(() => {
                 <i v-if="'swatch' in field" class="swatch" :style="{ '--swatch': field.swatch }" />{{ field.title }}
               </span>
               <span class="numeric-control">
-                <input :id="'input-' + field.key" class="mono" type="number" :aria-label="`${field.title} (${field.unit})`"
+                <!-- Amounts get the number pad. A rate can be negative, and the pad has no minus sign. -->
+                <input :id="'input-' + field.key" class="mono" type="number" :inputmode="field.rate ? undefined : 'numeric'" :aria-label="`${field.title} (${field.unit})`"
                   :min="field.rate ? -50 : 0" :max="field.rate ? 50 : 500000" :step="field.rate ? .1 : 1"
                   :value="drafts[field.key]" @input="edit(field.key, field.rate, $event)"
                   @blur="drafts[field.key] = shown(field.key, field.rate)">

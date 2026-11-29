@@ -56,10 +56,10 @@ const mapped = computed(() => props.inspected.sources.filter(s => mapping.value[
         <input id="i-names" v-model="ownNames" maxlength="600" autocomplete="off" placeholder="—"><span class="micro">Transfers to these names are your own</span>
       </EntryField>
       <EntryField label="Own transfers" for="i-link">
-        <input id="i-link" v-model="linkTransfers" type="checkbox"><span class="micro">Pair the two sides of a transfer between your own accounts, so it is neither income nor spending</span>
+        <label class="check-line"><input id="i-link" v-model="linkTransfers" type="checkbox"><span class="micro">Pair the two sides of a transfer between your own accounts, so it is neither income nor spending</span></label>
       </EntryField>
       <EntryField label="Month ends" for="i-rebuild">
-        <input id="i-rebuild" v-model="reconstruct" type="checkbox"><span class="micro">Work out the balance at each month end from the transactions and one known balance</span>
+        <label class="check-line"><input id="i-rebuild" v-model="reconstruct" type="checkbox"><span class="micro">Work out the balance at each month end from the transactions and one known balance</span></label>
       </EntryField>
     </div>
     <p class="micro">{{ mapped }} of {{ inspected.sources.length }} matched. What you leave out is not imported.</p>

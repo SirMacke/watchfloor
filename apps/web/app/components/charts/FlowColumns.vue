@@ -32,7 +32,7 @@ const { host, width, height, ready, viewBox, selected, anchor, hit, listeners } 
 })
 
 const chart = computed(() => {
-  const left = width.value < 500 ? 31 : 43, right = width.value - 6, bottom = height.value - 24, top = 13
+  const left = width.value < 500 ? 34 : 43, right = width.value - 6, bottom = height.value - 24, top = 13
   const slot = (right - left) / Math.max(1, props.months.length)
   const bar = Math.min(24, slot * .32), gap = Math.min(5, slot * .10)
   const peak = Math.max(0, ...props.months.flatMap(month => [month.income, month.spending ?? 0]))

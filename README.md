@@ -87,6 +87,7 @@ AUTH_MODE=dev pnpm dev          # dev server on http://127.0.0.1:3000 (PowerShel
 | `pnpm build` | Production build of the web app (`apps/web/.output`) |
 | `pnpm --filter @watchfloor/web smoke` | Built server in Cloudflare mode: unauthenticated requests rejected, every page renders under the CSP |
 | `pnpm --filter @watchfloor/web smoke:local` | `pnpm local` on an empty database: host and origin checks, first holder, account and value |
+| `node apps/web/test/touch-check.mjs` | With `pnpm demo` running: control and field sizes on touch, overlap from 320 to 1440 px, charts and drill-down by touch |
 
 | Path | Contents |
 |---|---|

@@ -65,6 +65,12 @@ function onEscape(event: KeyboardEvent) {
   if ((event.target as HTMLElement | null)?.closest?.('input, select, textarea, dialog[open]')) return
   isolate(null)
 }
+/**
+ * On a touch screen the rows of the change table are too close for a finger, and a row tall enough would push
+ * the chart off the first screen. There the table is read only; the chart and the allocation under it pick a class.
+ */
+const coarse = ref(false)
+onMounted(() => { coarse.value = matchMedia('(pointer: coarse)').matches })
 onMounted(() => window.addEventListener('keydown', onEscape))
 onBeforeUnmount(() => window.removeEventListener('keydown', onEscape))
 
@@ -163,7 +169,7 @@ const netText = computed(() => fmt(overview.value.kpis.net))
               </tr>
               <tr v-for="row in change.rows" :key="row.key" :class="{ 'is-focus': only === row.key }">
                 <th scope="row">
-                  <button v-if="row.asset" type="button" class="class-pick" :aria-pressed="only === row.asset" :title="pickTitle(row.asset, row.name)" @click="pick(row.asset)">
+                  <button v-if="row.asset && !coarse" type="button" class="class-pick" :aria-pressed="only === row.asset" :title="pickTitle(row.asset, row.name)" @click="pick(row.asset)">
                     <i class="swatch" aria-hidden="true" :style="{ '--swatch': row.swatch }" />{{ row.label }}
                   </button>
                   <template v-else>
