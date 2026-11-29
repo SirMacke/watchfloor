@@ -3,7 +3,7 @@
 .accounts-side .pill { padding-block: 7px; font-size: 13px; }
 .accounts-total { display: flex; align-items: baseline; gap: 10px; }
 .accounts-total .number { font-size: clamp(22px, 2.5vw, 38px); }
-.accounts-total .unit { font-size: .38em; }
+.accounts-total .unit { font-size: max(11px, .38em); }
 .account-register { --register-pad: var(--pad); }
 .account-grid {
   display: grid;
@@ -43,7 +43,7 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 .account-value, .account-share { font-size: 13px; text-align: right; white-space: nowrap; }
 .account-value { line-height: 1.1; }
 .account-share { color: var(--muted); }
-.account-native { display: block; color: var(--quiet); font-size: 11px; line-height: 1.2; }
+.account-native { display: block; color: var(--quiet); font-size: 12px; line-height: 1.2; }
 .account-unit { display: none; }
 .account-trend { display: block; width: min(94px, 100%); height: 20px; color: color-mix(in srgb, var(--swatch), white 22%); }
 .account-status { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -98,7 +98,7 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 .broker-holdings .statement-table tbody .delta { color: var(--positive); }
 .broker-holdings .statement-table tbody .delta[data-direction="down"] { color: var(--action); }
 .broker-holdings .statement-table tfoot { border-top: 1px solid var(--edge); background: var(--raised); }
-.position-kind, .position-currency { margin-inline-start: 6px; color: var(--quiet); font-size: 11px; }
+.position-kind, .position-currency { margin-inline-start: 6px; color: var(--quiet); font-size: 12px; }
 .broker-activity { padding: 16px var(--pad) 13px; }
 .tax-hero { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 13px; }
 .tax-hero .number { font-size: clamp(37px, 4.2vw, 61px); }
@@ -175,20 +175,20 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
   .accounts-total { gap: 6px; }
   .accounts-side { gap: 10px; }
   .accounts-side .pill { padding: 6px 12px 6px 9px; font-size: 12px; }
-  .accounts-total .label { font-size: 11px; }
-  .accounts-total .unit { font-size: .42em; }
+  .accounts-total .label { font-size: 12px; }
+  .accounts-total .unit { font-size: max(11px, .42em); }
   .register-labels, .account-row {
-    grid-template-columns: minmax(0, 1fr) 61px 89px 6px;
-    gap: 1px 9px;
+    grid-template-columns: minmax(0, 1fr) 72px 92px 6px;
+    gap: 1px 8px;
   }
-  .register-labels { min-height: 25px; font-size: 11px; }
+  .register-labels { min-height: 25px; font-size: 12px; }
   .register-labels :is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(6)) { display: none; }
   .register-labels .register-mobile { display: block; grid-column: 3; text-align: right; }
   .group-heading { min-height: 31px; grid-template-columns: minmax(0, 1fr) auto auto; }
   .group-heading h2 { grid-column: auto; font-size: 13px; }
   .group-link { gap: 6px; }
   .group-heading .swatch { width: 7px; height: 7px; }
-  .group-share { font-size: 11px; min-width: 33px; }
+  .group-share { font-size: 12px; min-width: 36px; }
   .account-row {
     min-height: 55px;
     grid-template-rows: auto auto;
@@ -196,14 +196,13 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
     padding-block: 6px;
   }
   .account-name { grid-area: 1 / 1; font-size: 13px; }
-  .account-institution { grid-area: 2 / 1; font-size: 11px; }
+  .account-institution { grid-area: 2 / 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .account-value { grid-area: 1 / 3; font-size: 12px; }
   .account-unit { display: inline; color: var(--quiet); font-size: 11px; }
-  .account-share { grid-area: 2 / 3; font-size: 11px; }
-  .account-native { font-size: 11px; }
+  .account-share { grid-area: 2 / 3; font-size: 12px; }
   .zero-toggle { min-height: 40px; font-size: 12px; justify-content: space-between; }
   .account-trend { grid-area: 1 / 2; height: 16px; }
-  .account-status { grid-area: 2 / 2; gap: 4px; font-size: 11px; }
+  .account-status { grid-area: 2 / 2; gap: 4px; font-size: 12px; }
   .account-status .lamp { width: 5px; height: 5px; }
   .account-status .status-age { display: none; }
   .account-arrow { grid-area: 1 / 4 / 3; width: 5px; height: 5px; }
@@ -212,4 +211,11 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
   .broker-history .chart-number { font-size: clamp(36px, 12vw, 57px); }
   .broker-activity .statement-table { font-size: 12px; }
   .broker-flows .statement-table :is(th, td):nth-child(2) { padding-inline: 8px; }
+}
+
+/* Touch: rows and the links above them are at least 44 px (`--tap`). */
+@media (pointer: coarse) {
+  .account-row, .zero-toggle, .group-heading { min-height: var(--tap); }
+  .group-link { min-width: var(--tap); min-height: var(--tap); padding-block: 0; }
+  .broker-holdings .statement-table th:has(> .disclosure) { padding-block: 0; }
 }

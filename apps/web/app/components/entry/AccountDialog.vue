@@ -196,7 +196,7 @@ const bad = (field: string) => invalid.value === field
             <input v-if="form.companyId === 'new'" v-model="form.newCompany" placeholder="Name" aria-label="Company name" maxlength="120">
           </EntryField>
           <EntryField v-if="form.companyId" label="Owned share" for="acc-share" :invalid="bad('percent')" hint="The owner's share of the company">
-            <input id="acc-share" v-model="form.share" type="number" min="0.0001" max="100" step="any" required class="amount short"><span class="micro">%</span>
+            <input id="acc-share" v-model="form.share" type="number" inputmode="decimal" min="0.0001" max="100" step="any" required class="amount short"><span class="micro">%</span>
           </EntryField>
         </template>
         <EntryField label="Bank or provider" for="acc-inst" :invalid="bad('institutionId')">
@@ -204,7 +204,7 @@ const bad = (field: string) => invalid.value === field
           <datalist id="acc-institutions"><option v-for="i in context.institutions" :key="i.id" :value="i.name" /></datalist>
         </EntryField>
         <EntryField label="Currency" for="acc-cur" :invalid="bad('currencies')" hint="Several currencies: separate with commas, main one first">
-          <input id="acc-cur" v-model="form.currencies" placeholder="SEK, EUR" autocomplete="off">
+          <input id="acc-cur" v-model="form.currencies" placeholder="SEK, EUR" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
         </EntryField>
         <EntryField label="Value entry" :invalid="bad('mode')"
           :hint="form.mode === 'total' ? 'You enter one total for the account' : 'You enter each currency balance and each holding'">
@@ -226,7 +226,7 @@ const bad = (field: string) => invalid.value === field
             <select id="acc-tier" v-model="form.liquidityTier"><option v-for="t in LIQUIDITY_TIERS" :key="t" :value="t">{{ TIER_LABEL[t] }}</option></select>
           </EntryField>
           <EntryField label="Stale after" for="acc-fresh" :invalid="bad('freshnessDays')" hint="Flagged as stale when the latest value is older">
-            <input id="acc-fresh" v-model.number="form.freshnessDays" type="number" min="0" max="3660" class="amount short"><span class="micro">days</span>
+            <input id="acc-fresh" v-model.number="form.freshnessDays" type="number" inputmode="numeric" min="0" max="3660" class="amount short"><span class="micro">days</span>
           </EntryField>
         </details>
         <EntryField v-if="editing" :label="editing.closedOn ? 'Closed on' : 'Close account'" for="acc-closed" :invalid="bad('closedOn')"

@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
             </li>
           </ul>
         </div>
-        <button type="button" class="backdrop-toggle" :aria-pressed="moving" aria-label="Background motion"
+        <button type="button" class="backdrop-toggle" :aria-pressed="moving ?? undefined" aria-label="Background motion"
           :title="moving ? 'The background moves slowly. Click to keep it still.' : 'The background is still. Click to let it move slowly.'" @click="toggle">
           <svg viewBox="0 0 14 14" aria-hidden="true">
             <rect x="6" y="6" width="2.4" height="2.4" rx=".6" /><rect x="10.6" y="6" width="2.4" height="2.4" rx=".6" />

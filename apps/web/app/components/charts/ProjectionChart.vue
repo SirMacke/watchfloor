@@ -26,7 +26,7 @@ const { host, width, height, ready, viewBox, selected, anchor, hit, listeners } 
 const worth = (row: { net: number; deflator: number }, amount = row.net) => props.real ? amount / row.deflator : amount
 
 const chart = computed(() => {
-  const left = width.value < 500 ? 35 : 48, right = width.value - 14, top = 24, bottom = height.value - 29
+  const left = width.value < 500 ? 38 : 48, right = width.value - 14, top = 24, bottom = height.value - 29
   const all = Object.values(props.paths).flatMap(path => path.rows.map(row => worth(row)))
   const highest = Math.max(1, ...all)
   const raw = highest / 4, power = 10 ** Math.floor(Math.log10(raw))

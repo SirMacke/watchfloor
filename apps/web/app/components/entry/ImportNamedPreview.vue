@@ -26,19 +26,19 @@ function anchor(key: string) {
 
     <template v-if="preview.links.length">
       <h2>Transfers between your own accounts</h2>
-      <table class="entry-table" aria-label="Transfers">
+      <div class="table-scroll"><table class="entry-table" aria-label="Transfers">
         <thead><tr><th scope="col">Date</th><th scope="col">Account</th><th class="num" scope="col">Amount</th><th scope="col">Other side</th></tr></thead>
         <tbody>
           <tr v-for="(l, i) in preview.links" :key="i"><td class="mono muted">{{ l.date }}</td><td>{{ l.account }}</td>
             <td class="num">{{ decimal(l.amount) }} <span class="micro">{{ l.currency }}</span></td>
             <td>{{ l.other.account }} <span class="micro mono">{{ l.other.date }}{{ l.other.stored ? ' · already imported' : '' }}</span></td></tr>
         </tbody>
-      </table>
+      </table></div>
     </template>
 
     <template v-if="preview.reconstruction.length">
       <h2>Balances at each month end</h2>
-      <table class="entry-table" aria-label="Month-end balances worked out from the transactions">
+      <div class="table-scroll"><table class="entry-table" aria-label="Month-end balances worked out from the transactions">
         <thead><tr><th scope="col">Account</th><th scope="col">Known balance</th><th scope="col">Months worked out</th><th scope="col">Left as is</th></tr></thead>
         <tbody>
           <tr v-for="r in preview.reconstruction" :key="r.key">
@@ -58,7 +58,7 @@ function anchor(key: string) {
             <td class="muted">{{ r.kept.length ? r.kept.length + (r.kept.length === 1 ? ' month already has a value' : ' months already have a value') : '' }}</td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
       <div class="actions">
         <span class="micro">A balance worked out here never replaces one you entered or one from a statement.</span>
         <button v-if="preview.reconstruction.some(r => !r.anchor && r.reason?.startsWith('No balance'))" type="button" class="secondary" :disabled="busy" @click="emit('recalculate')">Recalculate</button>
