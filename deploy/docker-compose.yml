@@ -187,7 +187,7 @@ services:
       PGPORT: "5432"
       PGDATABASE: ${POSTGRES_DB:-watchfloor}
       PGUSER: ${POSTGRES_USER:-watchfloor}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?set a database password}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set a database password}  # ggignore: a reference to .env, not a value
       # Recorded in each set's manifest; restore-test.sh uses the Postgres reference.
       DB_IMAGE_REF: *db-image
       APP_IMAGE_REF: ${WATCHFLOOR_IMAGE:-watchfloor}:${WATCHFLOOR_VERSION:-local}
