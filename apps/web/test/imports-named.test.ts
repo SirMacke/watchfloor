@@ -8,10 +8,14 @@ import type {
   ArchiveListResponse, NamedImportPreview, NamedImportResult, NamedInspectResponse, ReparseResponse,
 } from '../shared/types/imports'
 import type { CreatedResponse, EntryContext, ImportPreview, ImportResult } from '../shared/types/write'
+import type { BrokerDetail } from '../shared/types/dashboard'
 import { NAMED_FORMAT_INFO, NAMED_FORMATS } from '@watchfloor/importers'
 import { decryptEnvelope, encryptEnvelope, loadKeyRing, parseKeyRing } from '../server/utils/crypto'
 import { resetArchiveConfig } from '../server/write/imports-archive'
 import { importLabel } from '../server/write/imports-named'
+import { accountDetail } from '../server/services/details'
+import { buildModel } from '../server/services/model'
+import { AVANZA_HOLDINGS, MONTROSE_HOLDINGS } from '../../../packages/importers/test/named/holdings-files'
 import { harness } from './harness'
 
 // Synthetic only: the importers' invented fixtures, a master key and an archive folder made per run.
@@ -59,12 +63,13 @@ async function importTwice(files: ReturnType<typeof upload>[], assign: (key: str
   expect(result.inserted.movements).toBe(preview.counts.movements)
   expect(result.inserted.observations).toBe(preview.counts.observations)
   expect(result.reconstructed).toBe(preview.reconstructed)
+  expect(result.holdings).toBe(preview.holdings)
 
   const again = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
-  expect(again).toMatchObject({ alreadyImported: true, token: preview.token, reconstructed: 0, links: [] })
+  expect(again).toMatchObject({ alreadyImported: true, token: preview.token, reconstructed: 0, holdings: 0, links: [] })
   expect(again.duplicates.existing).toBe(preview.counts.movements + preview.counts.observations)
   const second = await ok<NamedImportResult>('POST', '/api/imports/named', { ...request, token: again.token })
-  expect(second).toMatchObject({ importId: result.importId, inserted: { movements: 0, observations: 0 }, reconstructed: 0, linked: 0 })
+  expect(second).toMatchObject({ importId: result.importId, inserted: { movements: 0, observations: 0 }, reconstructed: 0, holdings: 0, prices: 0, linked: 0 })
   const remembered = await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files })
   for (const s of remembered.sources) expect(s.rememberedAccountId).toBe(mapping[s.key] ?? null)
   return { inspected, preview, result }
@@ -243,6 +248,61 @@ describe('named imports', () => {
       expect((await call('POST', '/api/imports/named/inspect', { files, ownNames })).status).toBe(400)
     }
   })
+
+  it('Montrose and Avanza store month-end holdings and trade prices with the month-end toggle off; a total stays the value', async () => {
+    const built = new Date('2026-02-10T12:00:00Z')
+    const text = (content: string, fileName: string) => ({ fileName, content: Buffer.from(content, 'utf8').toString('base64') })
+    const broker = { reportingClass: 'broker', type: 'isk', mode: 'total' }
+    const montrose = await account('Holdings ISK', broker)
+    await ok('POST', `/api/accounts/${montrose}/values`, { month: '2026-01', balance: '5000' })
+    const before = accountDetail(await buildModel(client, built), montrose) as BrokerDetail
+    expect(before).toMatchObject({ kind: 'broker', value: '5000', holdings: [] })
+
+    const m = await importTwice([text(MONTROSE_HOLDINGS, 'holdings-montrose.csv')], () => montrose, { reconstruct: false })
+    expect(m.preview).toMatchObject({ reconstructed: 0, holdings: 7, prices: 4 })
+    expect(m.preview.notes).toContain('Holdings ISK is valued as one total; its holdings are shown on the account page and not counted')
+    expect(m.result).toMatchObject({ holdings: 7, prices: 4 })
+    const rows = (await client.db.select().from(schema.observation)).filter(o => o.accountId === montrose && o.scope === 'position')
+    expect(rows.map(o => [o.effectiveDate, o.unit, o.status, o.quantity === null ? null : Number(o.quantity)]).sort()).toEqual([
+      ['2025-01-31', 'SE0000000901', 'value', 12.3456], ['2025-01-31', 'XS0000000001', 'value', 10],
+      ['2025-02-28', 'SE0000000901', 'value', 18.8456], ['2025-02-28', 'XS0000000001', 'value', 10],
+      ['2025-03-31', 'SE0000000901', 'value', 18.8456], ['2025-03-31', 'XS0000000001', 'explicit_zero', null],
+      ['2025-04-30', 'SE0000000901', 'value', 18.8456],
+    ])
+    expect(rows.every(o => o.sourceKind === 'reconstructed' && o.confidence === 'estimated' && o.sourceScope === 'holdings:montrose-transactions')).toBe(true)
+    const instruments = (await client.db.select().from(schema.instrument)).filter(i => ['SE0000000901', 'XS0000000001'].includes(i.symbol))
+    expect(instruments.map(i => [i.symbol, i.name, i.kind, i.quoteUnit]).sort()).toEqual([
+      ['SE0000000901', 'Exempel Global', 'fund', 'SEK'], ['XS0000000001', 'Exempel ETP Guld', 'security', 'SEK'],
+    ])
+    const prices = (await client.db.select().from(schema.price)).filter(p => instruments.some(i => i.id === p.instrumentId))
+    expect(prices.map(p => [p.effectiveDate, p.provider, p.unit, Number(p.amount)]).sort()).toEqual([
+      ['2025-01-15', 'trade:montrose-transactions', 'SEK', 101.25], ['2025-01-20', 'trade:montrose-transactions', 'SEK', 50],
+      ['2025-02-25', 'trade:montrose-transactions', 'SEK', 103.5], ['2025-03-05', 'trade:montrose-transactions', 'SEK', 55],
+    ])
+
+    // The total is still the valued figure; the holdings come from the latest month end, valued at the last trade price.
+    const after = accountDetail(await buildModel(client, built), montrose) as BrokerDetail
+    expect(after.value).toBe(before.value)
+    expect(after.history.map(h => h.value)).toEqual(before.history.map(h => h.value))
+    expect(after.holdings.map(h => [h.name, h.kind, h.units, h.price, h.value])).toEqual([
+      ['Exempel Global', 'Fund', '18.8456', '103.5', '1951'], ['Cash', undefined, null, null, '3049'],
+    ])
+
+    // Avanza: a fund and a share in another currency, sold in full; only the fund is held at the last month end.
+    const avanza = await account('Holdings Avanza ISK', broker)
+    const a = await importTwice([text(AVANZA_HOLDINGS, 'holdings-avanza.csv')], () => avanza, { reconstruct: false })
+    expect(a.preview).toMatchObject({ holdings: 5, prices: 4 })
+    const detail = accountDetail(await buildModel(client, built), avanza) as BrokerDetail
+    expect(detail.holdings.map(h => [h.name, h.kind, h.units, h.price])).toEqual([
+      ['Testfond Sverige', 'Fund', '5', '160'], ['Cash', undefined, null, null],
+    ])
+
+    // Turned off, nothing is stored for holdings.
+    const off = await account('Holdings off', broker)
+    const request = { files: [text(MONTROSE_HOLDINGS, 'holdings-montrose.csv')], named: { format: 'montrose-transactions', mapping: { 'montrose:9100001': off }, holdings: false } }
+    const preview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
+    expect(preview).toMatchObject({ holdings: 0, prices: 0 })
+  }, 60_000)
 
   it('rejects unknown sources, mixed formats and an empty mapping', async () => {
     const files = [upload('paypal-activity.csv')]

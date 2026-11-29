@@ -69,6 +69,11 @@ export interface NamedOptions {
   /** Balances entered in the wizard, used as reconstruction anchors. */
   anchors?: NamedAnchor[]
   /**
+   * Avanza and Montrose: store month-end holdings rebuilt from the trades, with the last trade price per instrument
+   * and month (default true; independent of `reconstruct`). Sent only to turn it off.
+   */
+  holdings?: boolean
+  /**
    * Wise and PayPal: the owner's names as the file prints them. A transfer or payment to or from one of them is an
    * own-account transfer. Defaults to the person entities' names; an empty list turns the rule off.
    */
@@ -114,11 +119,19 @@ export interface NamedImportPreview extends Omit<ImportPreview, 'parser' | 'mont
   reconstruction: NamedReconstruction[]
   /** Reconstructed month-end values that would be added. */
   reconstructed: number
+  /** Month-end holding rows (one per instrument and month) that would be added; stored ones excluded. */
+  holdings: number
+  /** Trade prices in the files for the mapped accounts; prices already stored are skipped at commit. */
+  prices: number
   notes: string[]
 }
 export interface NamedImportResult extends ImportResult {
   linked: number
   reconstructed: number
+  /** Month-end holding rows added. */
+  holdings: number
+  /** Trade prices added. */
+  prices: number
   archived: boolean
 }
 

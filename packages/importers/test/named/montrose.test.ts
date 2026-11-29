@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ImportParseError, detectNamedFormat, inferMontroseAccountType, montroseMonthEndPositions, montroseParser,
+  ImportParseError, montroseMonthEndHoldings, detectNamedFormat, inferMontroseAccountType, montroseMonthEndPositions, montroseParser,
   parseMontroseTransactions,
 } from '../../src/index.js'
+import { MONTROSE_HOLDINGS } from './holdings-files.js'
 import { fixture, movements } from './helpers.js'
 
 const HEADER = 'Datum,Typ,Konto,Värdepapper / Beskr.,Ticker,ISIN,Antal,Kurs,Kursvaluta,Totalt,Totalvaluta,Courtage,Courtagevaluta'
@@ -90,5 +91,45 @@ describe('Montrose transactions', () => {
 
   it('rejects other files', () => {
     expect(() => parseMontroseTransactions('Datum;Konto;Typ av transaktion\n')).toThrow(ImportParseError)
+  })
+})
+
+describe('Montrose month-end holdings', () => {
+  const [holdings, ...others] = montroseMonthEndHoldings(parseMontroseTransactions(MONTROSE_HOLDINGS))
+
+  it('rebuilds positions per ISIN from the first trade to the last row; a full sale is reported once as zero', () => {
+    expect(others).toEqual([])
+    expect(holdings!.accountRef).toBe('montrose:9100001')
+    expect(holdings!.positions.map((p) => [p.effectiveDate, p.unit, p.quantity])).toEqual([
+      ['2025-01-31', 'SE0000000901', '12.3456'],
+      ['2025-01-31', 'XS0000000001', '10'],
+      ['2025-02-28', 'SE0000000901', '18.8456'],
+      ['2025-02-28', 'XS0000000001', '10'],
+      ['2025-03-31', 'SE0000000901', '18.8456'],
+      ['2025-03-31', 'XS0000000001', '0'],
+      ['2025-04-30', 'SE0000000901', '18.8456'],
+    ])
+    expect(holdings!.positions.every((p) => p.scope === 'position' && p.derivation === 'reconstructed' && p.anchorDate === '2025-01-15')).toBe(true)
+  })
+
+  it('names the instruments from the file: fractional units make a fund, the ticker is kept', () => {
+    expect(holdings!.instruments).toEqual([
+      { key: 'SE0000000901', name: 'Exempel Global', isin: 'SE0000000901', currency: 'SEK', kind: 'fund' },
+      { key: 'XS0000000001', name: 'Exempel ETP Guld', isin: 'XS0000000001', symbol: 'EXGLD', currency: 'SEK', kind: 'security' },
+    ])
+  })
+
+  it('prices each instrument at its last trade of the month', () => {
+    expect(holdings!.prices.map((p) => [p.date, p.key, p.price, p.currency])).toEqual([
+      ['2025-01-15', 'SE0000000901', '101.25', 'SEK'],
+      ['2025-01-20', 'XS0000000001', '50', 'SEK'],
+      ['2025-02-25', 'SE0000000901', '103.5', 'SEK'],
+      ['2025-03-05', 'XS0000000001', '55', 'SEK'],
+    ])
+  })
+
+  it('gives the same fingerprints when parsed again', () => {
+    const again = montroseMonthEndHoldings(parseMontroseTransactions(MONTROSE_HOLDINGS))[0]!
+    expect(again.positions.map((p) => p.sourceFingerprint)).toEqual(holdings!.positions.map((p) => p.sourceFingerprint))
   })
 })

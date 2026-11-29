@@ -265,7 +265,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
 
       <template v-if="step === 0">
         <label class="drop" :class="{ over }" :aria-busy="busy" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
-          <input type="file" multiple accept=".csv,.txt,.se,.si,.sie,.xlsx" :disabled="busy" @change="pick(($event.target as HTMLInputElement).files)">
+          <input type="file" multiple accept=".csv,.txt,.se,.si,.sie,.xlsx,.pdf" :disabled="busy" @change="pick(($event.target as HTMLInputElement).files)">
           <span v-if="busy" role="status"><b>Reading {{ fileName || 'the archived file' }}…</b></span>
           <span v-else><b>Drop a file here</b> or choose one</span>
           <span class="drop-formats">Recognised automatically: {{ formatNames }}. Any other CSV: you say which column is which. Company books: SIE4.</span>
