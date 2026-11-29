@@ -1,8 +1,14 @@
 # Self-hosting Watchfloor
 
-A generic deployment: Docker Compose on a machine you control, reachable only
-through a Cloudflare Tunnel, with Cloudflare Access in front. Nothing here is
-specific to one person's setup; substitute your own domain and names.
+Operations reference for the Docker Compose stack, written for the hardened
+path: reachable only through a Cloudflare Tunnel, with Cloudflare Access in
+front and verified again by the app. Nothing here is specific to one person's
+setup; substitute your own domain and names.
+
+Cloudflare is optional. To run the same stack on a local port or behind your
+own reverse proxy (`AUTH_MODE=local`), start with
+[`docs/self-hosting.md`](../docs/self-hosting.md); the backup, update and
+image sections below apply to every path.
 
 ```
 browser ─▶ Cloudflare Access ─▶ Cloudflare Tunnel ─▶ web (Nuxt, :3000) ─▶ db (Postgres 17)
@@ -10,14 +16,16 @@ browser ─▶ Cloudflare Access ─▶ Cloudflare Tunnel ─▶ web (Nuxt, :300
                                                                      migrate (one-shot) ─┘
 ```
 
-**Status:** the app currently serves a synthetic demo dataset. Do not load
-real financial data before the checks in [Verify](#4-verify) pass and a
-restore test has succeeded (plan §8, milestone M1.5).
+A new instance starts with an empty database (`WATCHFLOOR_DEMO=1` serves the
+synthetic demo instead). Do not load real financial data before the checks in
+[Verify](#4-verify) pass and a restore test has succeeded.
 
 | File | Purpose |
 |---|---|
 | `docker-compose.yml` | `db` (Postgres 17, pinned by digest), `migrate` (one-shot), `web` |
-| `.env.example` | Every variable the stack reads |
+| `.env.example` | Every variable the stack reads ([reference](../docs/configuration.md)) |
+| `init-env.sh` | Writes `.env` from the example with generated passwords and archive key (`--local` for local mode) |
+| `compose.local.yml` | Overlay without Cloudflare: local mode, published on `127.0.0.1:3000` |
 | `Dockerfile` | The one image for `web` and `migrate` (build context: repository root) |
 | `migrate/migrate.mjs` | Applies `packages/db/migrations`, provisions the app's database role |
 | `build-image.sh` | Builds release images and saves them for transfer (CI runs it on every push to `main`) |
@@ -95,11 +103,12 @@ enough for one person).
 
 ```sh
 cd deploy
-cp .env.example .env
+./init-env.sh        # .env with generated secrets; or cp .env.example .env and fill it in
 ```
 
 | Variable | Meaning |
 |---|---|
+| `AUTH_MODE` | `cloudflare` (default) for this guide |
 | `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com` |
 | `CF_ACCESS_AUD` | Audience tag. Comma-separated if each hostname has its own application |
 | `WATCHFLOOR_ORIGINS` | Public origins, comma-separated, e.g. `https://wf.example.com,https://watchfloor.example.com` |
@@ -107,14 +116,17 @@ cp .env.example .env
 | `POSTGRES_PASSWORD` | Schema owner / migration role password (`openssl rand -hex 32`) |
 | `WATCHFLOOR_APP_DB_PASSWORD` | App runtime role password, different from the above |
 | `POSTGRES_USER`, `POSTGRES_DB`, `WATCHFLOOR_APP_DB_USER` | Role and database names (defaults `watchfloor`, `watchfloor`, `watchfloor_app`) |
-
-Compose hands these to the containers as `PGUSER`/`PGPASSWORD`/`PGDATABASE`
-with `PGHOST=db`: the migration role to `migrate`, the app role to `web`.
+| `WATCHFLOOR_MASTER_KEY` | Archive key for imported files (`openssl rand -base64 32`); keep a copy with the backups |
+| `WATCHFLOOR_BASE_CURRENCY`, `WATCHFLOOR_TIMEZONE` | Reporting currency and month-end timezone (defaults `SEK`, `Europe/Stockholm`) |
 | `WATCHFLOOR_PGDATA` | Optional bind-mount path for the database instead of the named volume |
 
-`AUTH_MODE` is fixed to `cloudflare` by the Compose file. The other mode,
-`dev`, skips identity for loopback clients and is refused by a production
-build, so it cannot be enabled here by mistake.
+Compose hands the database roles to the containers as `PGUSER`/`PGPASSWORD`/`PGDATABASE`
+with `PGHOST=db`: the migration role to `migrate`, the app role to `web`.
+
+With `AUTH_MODE=cloudflare` and either `CF_ACCESS_*` value missing, the app
+denies every request (503) and logs which value is missing. The `dev` mode is
+refused by a production build, so it cannot be enabled here by mistake. All
+variables: [`docs/configuration.md`](../docs/configuration.md).
 
 ## 3. Start
 
@@ -263,6 +275,7 @@ are part of a full drill but are not automated yet; record them by hand.
 
 ## Running without Cloudflare
 
-Not supported for anything but local development (`AUTH_MODE=dev pnpm dev`,
-loopback only, synthetic data). A second production auth mode is planned for
-later (plan §3).
+Use `AUTH_MODE=local`: on a loopback port with `compose.local.yml`, or behind
+your own authenticating reverse proxy. See
+[`docs/self-hosting.md`](../docs/self-hosting.md). Local mode has no sign-in of
+its own, so the port or the proxy is the only gate.

@@ -93,6 +93,18 @@ Known gaps: SaveLend "Forward flow" rows import as other; Avanza AF account
 has no CSV rows; "Parts" value entry is plain; detail-page heroes don't
 auto-shrink; worker process and PSD2/API connectors are M4.
 
+## Public onboarding (2026-11-29, branch `feat/public-onboarding`, draft PR)
+
+- Audit: `research/2026-11-29-public-readiness.md` (gitleaks over the full history: clean; owner decisions
+  D1–D10 at the top, mainly history e-mail metadata and owner-instance text in this file).
+- Built: `AUTH_MODE=local` (D-0024), `pnpm demo` and `pnpm local` (no Docker), `deploy/compose.local.yml`
+  and `deploy/init-env.sh`, Compose passes base currency and timezone, startup log for a misconfigured
+  gate, `LICENSE` (AGPL-3.0), README rewrite, `docs/` (quickstart, self-hosting, configuration, security,
+  importer guides, contributor guide), `SECURITY.md`, `CONTRIBUTING.md`; CI runs a local-mode smoke and the
+  Compose overlay.
+- UI follow-ups for the design agent: import page lists only five recognised formats; SIE4 owner cannot be
+  created in the form; no buttons for FX backfill and Kraken prices; no settings page.
+
 ## Design status (2026-11-27)
 
 Revision 5 (`design/rev5/`, D-0021) is the current design system, with all
@@ -106,6 +118,7 @@ changes in `design/rev5/pages-notes/`. Earlier revisions are history.
 | # | Decision | Recommendation |
 |---|---|---|
 | D15 | Approve revision 5 plus the remaining pages as the design system for M0 | After screenshots |
+| Public release | D1–D10 in `research/2026-11-29-public-readiness.md` (history e-mail rewrite, trim owner-instance text, repo settings, demo instance, name check) | See the file |
 
 ## Next
 

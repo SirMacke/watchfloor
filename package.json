@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "pnpm --filter @watchfloor/web dev",
+    "demo": "node scripts/start.mjs demo",
+    "local": "node scripts/start.mjs local",
     "build": "pnpm --filter @watchfloor/web build",
     "test": "vitest run",
     "typecheck": "pnpm -r --if-present typecheck",
