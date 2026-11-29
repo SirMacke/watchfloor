@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CloseResult, CorrectionResult, EntryContext } from '#shared/types/write'
 
-useHead({ title: 'Close · Entry' })
+useHead({ title: 'Month close · Entry' })
 const { data, refresh } = await useFetch<EntryContext>('/api/entry/context', { key: 'entry-context' })
 if (!data.value) throw createError({ statusCode: 503, statusMessage: 'Entry data unavailable', fatal: true })
 const context = computed(() => data.value!)
@@ -15,31 +15,34 @@ const suggested = computed(() => {
   const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
   return next > context.value.currentMonth ? context.value.currentMonth : next
 })
-const month = ref(suggested.value)
+const route = useRoute()
+// Data links here with the month it wants closed.
+const asked = String(route.query.month ?? '')
+const month = ref(/^\d{4}-\d{2}$/.test(asked) && asked <= context.value.currentMonth ? asked : suggested.value)
 const reason = ref('')
-const busy = ref(false)
+const busy = ref<'close' | 'correct' | null>(null)
 const closeNote = ref<{ tone: 'ok' | 'error' | 'stale', text: string } | null>(null)
 const fixNote = ref<{ tone: 'ok' | 'error' | 'stale', text: string } | null>(null)
 const STATE: Record<string, string> = { closed: 'ok', backfill: 'ok', incomplete: 'stale', unknown: 'stale' }
 
 async function closeMonth() {
-  busy.value = true
+  busy.value = 'close'
   closeNote.value = null
   const r = await send<CloseResult>('POST', '/api/closes', { month: month.value })
-  busy.value = false
+  busy.value = null
   if (!r.ok) { closeNote.value = { tone: 'error', text: r.error.message }; return }
-  closeNote.value = r.data.complete ? { tone: 'ok', text: `Closed · rev ${r.data.revision}` } : { tone: 'stale', text: `Closed incomplete · rev ${r.data.revision}` }
+  closeNote.value = r.data.complete ? { tone: 'ok', text: `Closed · rev ${r.data.revision}` } : { tone: 'stale', text: `Closed with gaps · rev ${r.data.revision}` }
   await refresh()
   month.value = suggested.value
 }
 async function correct() {
-  busy.value = true
+  busy.value = 'correct'
   fixNote.value = null
   const r = await send<CorrectionResult>('POST', '/api/closes/corrections', { reason: reason.value })
-  busy.value = false
+  busy.value = null
   if (!r.ok) { fixNote.value = { tone: 'error', text: r.error.message }; return }
   const n = r.data.published.length
-  fixNote.value = n ? { tone: 'ok', text: `${n} revised` } : { tone: 'stale', text: 'No change' }
+  fixNote.value = n ? { tone: 'ok', text: `${n} revised` } : { tone: 'stale', text: 'No change: the closed months already match' }
   if (n) reason.value = ''
   await refresh()
 }
@@ -47,30 +50,36 @@ async function correct() {
 
 <template>
   <main class="frame detail workspace entry">
-    <EntryHead title="Close" />
+    <EntryHead title="Month close" />
     <div class="entry-grid">
-      <section class="tile entry-panel" aria-label="Monthly close">
+      <section class="tile entry-panel" aria-label="Month close">
         <div>
           <p class="label status-item" :class="closed.has(month) ? 'ok' : 'stale'"><i class="lamp" aria-hidden="true" />{{ closed.has(month) ? 'Closed' : 'Open' }}</p>
           <p class="number figure-text">{{ monthLabel(month) }}</p>
         </div>
         <form class="fields" @submit.prevent="closeMonth">
-          <EntryField label="Month" for="c-month">
+          <EntryField label="Month" for="c-month" hint="Closing locks the month's figures as they stand now.">
             <input id="c-month" v-model="month" type="month" :max="context.currentMonth" required>
-            <button type="submit" class="primary" :disabled="busy || closed.has(month)">{{ closed.has(month) ? 'Closed' : 'Close' }}</button>
+            <button type="submit" class="primary" :disabled="!!busy || closed.has(month)" :aria-busy="busy === 'close'">
+              {{ busy === 'close' ? 'Closing…' : closed.has(month) ? 'Closed' : 'Close month' }}
+            </button>
           </EntryField>
         </form>
         <EntryNote :tone="closeNote?.tone" :text="closeNote?.text" />
-        <form class="fields" @submit.prevent="correct">
-          <EntryField label="Reason" for="c-reason">
-            <input id="c-reason" v-model="reason" minlength="3" maxlength="300" required placeholder="Why" autocomplete="off">
-            <button type="submit" class="secondary" :disabled="busy || reason.trim().length < 3 || !context.closes.length">Correct</button>
+        <div class="entry-line rule"><h2 id="corrections-title">Corrections</h2></div>
+        <p class="entry-copy">A value arrived late or was wrong? Enter it, then publish a correction. Closed months whose figures changed get a new revision; the old one is kept.</p>
+        <form class="fields" aria-labelledby="corrections-title" @submit.prevent="correct">
+          <EntryField label="Reason" for="c-reason" hint="Saved with the new revision.">
+            <input id="c-reason" v-model="reason" class="grow" minlength="3" maxlength="300" required placeholder="e.g. late statement" autocomplete="off">
+            <button type="submit" class="secondary" :disabled="!!busy || reason.trim().length < 3 || !context.closes.length" :aria-busy="busy === 'correct'">
+              {{ busy === 'correct' ? 'Publishing…' : 'Publish correction' }}
+            </button>
           </EntryField>
         </form>
         <EntryNote :tone="fixNote?.tone" :text="fixNote?.text" />
       </section>
       <section class="entry-side" aria-labelledby="closes-title">
-        <div class="entry-line"><h2 id="closes-title">Closed</h2><span class="micro mono">{{ context.closes.length }} months · SEK</span></div>
+        <div class="entry-line"><h2 id="closes-title">Closed months</h2><span class="micro mono">{{ context.closes.length }} months · SEK</span></div>
         <div v-if="context.closes.length" class="entry-surface" tabindex="0" role="region" aria-label="Closed months">
           <table class="entry-table" aria-label="Closed months">
             <thead><tr><th scope="col">Month</th><th scope="col">Rev</th><th class="num" scope="col">Net worth</th><th scope="col">Reason</th></tr></thead>
@@ -84,7 +93,7 @@ async function correct() {
             </tbody>
           </table>
         </div>
-        <p v-else class="micro">No closes yet</p>
+        <p v-else class="entry-copy">No month is closed yet. Close a month once its accounts have values.</p>
       </section>
     </div>
   </main>

@@ -162,11 +162,12 @@ function broker(model: Model, info: AccountInfo, id: string): BrokerDetail {
     ...base(model, [info], id, info.row.name), kind: 'broker',
     yearChange: yearAgo ? value / yearAgo - 1 : 0,
     history: months.map(month => ({ ...period(model, month), value: amount(accountWorth(model, month, info.row.id) ?? 0), deposits: amount(deposits(month)) })),
-    holdings,
-    tax: {
-      year, estimate: amount(rules ? Math.max(0, taxBase - allowance) * rules.schablonRate * rules.taxRate : 0),
+    holdings, accountId: info.row.id,
+    tax: !rules ? null : {
+      label: info.row.type === 'isk' ? 'ISK tax' : 'KF tax',
+      year, estimate: amount(Math.max(0, taxBase - allowance) * rules.schablonRate * rules.taxRate),
       quarters: quarters.map(q => ({ label: q.label, opening: amount(q.opening), deposits: amount(q.deposits) })),
-      base: amount(taxBase), allowance: amount(allowance), schablonRate: rules?.schablonRate ?? 0, taxRate: rules?.taxRate ?? 0,
+      base: amount(taxBase), allowance: amount(allowance), schablonRate: rules.schablonRate, taxRate: rules.taxRate,
     },
     flows: recent.map(m => ({
       date: dayMon(m.effectiveDate),

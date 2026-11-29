@@ -124,15 +124,24 @@
 .matrix td { text-align: center; height: 25px; }
 .matrix tbody tr:hover { background: #202020; }
 .matrix .current-month { color: var(--ink); }
-.coverage-mark, .reconcile { display: inline-block; vertical-align: middle; width: 12px; height: 12px; border-radius: 3px; }
+.coverage-mark { display: inline-block; vertical-align: middle; width: 12px; height: 12px; border-radius: 3px; }
 .coverage-mark.closed { background: #7e9f86; }
+.coverage-mark.open { border: 1.5px solid #7e9f86; }
 .coverage-mark.backfill { background: repeating-linear-gradient(135deg, #292929 0 2px, #adadad 2px 3px, #292929 3px 5px); border: 1px solid #929292; }
 .coverage-mark.unknown { border: 1px dashed #868686; }
 .coverage-mark.incomplete { border: 1px solid var(--stale); background: linear-gradient(135deg, transparent 43%, var(--stale) 44% 55%, transparent 56%); }
-.reconcile { accent-color: var(--positive); cursor: pointer; width: 14px; height: 14px; margin: 0; }
+/* The month waiting to be closed stands out as a column. */
+.matrix :is(th, td).close-month { background: #1f1f1f; }
+.matrix thead th.close-month { color: var(--ink); background: #262626; }
 .matrix :is(td,th):last-child { padding-right: 6px; }
-.map-foot { flex-wrap: wrap; margin-top: 12px; }
-.map-key { gap: 7px 12px; }
+.map-foot { flex-wrap: wrap; align-items: end; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--edge); }
+.map-key { gap: 7px 12px; margin-top: 10px; }
+.close-note { flex: 1 1 260px; max-width: 56ch; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.close-note .quiet-link { margin-left: 4px; color: var(--ink); white-space: nowrap; }
+.close-actions { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: 8px 12px; margin-left: auto; }
+.close-button { padding: 6px 16px; border-radius: 999px; border-color: var(--ink); background: var(--ink); color: #0b0b0b; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.close-button:not(:disabled):hover { border-color: #fff; background: #fff; }
+.close-button:disabled { border-color: var(--edge); background: var(--raised); color: var(--quiet); font-weight: 400; opacity: 1; }
 .map-key li { gap: 5px; font-size: 11px; color: var(--muted); }
 .map-key .coverage-mark { width: 10px; height: 10px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -142,7 +151,10 @@ dialog::backdrop { background: #000a; }
 .dialog-meta { display: flex; align-items: center; gap: 8px; margin: 8px 0 15px; font-size: 12px; color: var(--muted); }
 .dialog-description { margin-bottom: 14px; }
 .dialog-row b { font-weight: 400; }
-.dialog-action { margin-top: 16px; }
+.dialog-value { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+.dialog-value .quiet-link { padding: 0; color: var(--ink); }
+.dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--edge); }
+.dialog-actions .action-button { flex: none; padding: 6px 14px; font-size: 13px; }
 @media (min-width: 1050px) {
   .flow-chart { height: clamp(202px, 25vh, 300px); }
   .flow-heading { padding-bottom: 17px; }
@@ -193,5 +205,7 @@ dialog::backdrop { background: #000a; }
   .source-legend { gap: 6px 10px; }
   .matrix { min-width: 510px; }
   .matrix tbody th { position: sticky; left: 0; background: var(--panel-solid); }
-  .map-foot .action-button { margin-left: auto; }
+  .matrix thead th:first-child { position: sticky; left: 0; background: var(--raised); }
+  .dialog-value { gap: 9px; }
+  .dialog-actions { flex-wrap: wrap; }
 }

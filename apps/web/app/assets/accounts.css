@@ -88,6 +88,10 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 .tax-inputs dt { color: var(--muted); }
 .tax-inputs dd { text-align: right; }
 .broker-flows { margin-top: 20px; padding-top: 13px; border-top: 1px solid var(--edge); }
+/* No tax block (a plain brokerage account): flows lead the tile. */
+.broker-flows:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.broker-holdings .empty-line { padding: 14px 16px; background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); }
+.phone-note { display: none; margin: 0 1px 7px; color: var(--quiet); font-size: 12px; }
 .broker-flows .statement-table :is(th, td):nth-child(2) { padding-inline: 12px; }
 .broker-flows .statement-table :is(th, td):nth-child(2),
 .broker-flows .statement-table :is(th, td):nth-child(3) { text-align: left; font-family: var(--sans); }
@@ -102,6 +106,12 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
   .account-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, .78fr) minmax(0, .9fr) 48px 62px 95px 7px; gap: 0 10px; }
 }
 @media (max-width: 620px) {
+  /* Holdings on a phone: the value stays, units and price step aside, and a line says so. */
+  .statement-table .wide-only { display: none; }
+  .phone-note { display: block; }
+  .broker-holdings .statement-table { min-width: 0; }
+  .broker-holdings .statement-table :is(th, td) { padding-inline: 9px; }
+  .broker-holdings .statement-table th:first-child { min-width: 0; white-space: normal; }
   .accounts-head { padding-bottom: 0; }
   .accounts-total { gap: 6px; }
   .accounts-total .label { font-size: 11px; }

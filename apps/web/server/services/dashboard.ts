@@ -205,11 +205,22 @@ export function data(model: Model): DataResponse {
     if (gap && close && (close.state === 'unknown' || close.state === 'incomplete')) return close.state
     return settled
   })
+  // The month to close next: the first finished month after the latest close (the last finished month when
+  // nothing is closed yet). The open month is never offered here.
+  const latest = closedMonths(model).at(-1) ?? null
+  const finished = model.months.filter(month => month < model.currentMonth)
+  const next = (latest ? finished.find(month => month > latest) : finished.at(-1)) ?? null
+  const target = next ?? model.currentMonth
+  const missing = model.accounts.filter((info) => {
+    const valued = model.accountValuation(target, info.row.id)
+    return valued?.state !== 'preOpening' && accountWorth(model, target, info.row.id) === null
+  }).map(info => info.row.id)
   return {
     sources: sources.map(publicSource), updatedAt: isoWithOffset(at, model.policy.timezone),
     months: model.months.map(splitMonth),
+    close: { month: next, latest, valued: model.accounts.length - missing.length, total: model.accounts.length, missing },
     accounts: model.accounts.map(info => ({
-      name: info.row.name, short: info.short, source: sources.find(s => s.accounts.includes(info))!.name, asset: info.cls,
+      id: info.row.id, name: info.row.name, short: info.short, source: sources.find(s => s.accounts.includes(info))!.name, asset: info.cls,
       value: amount(accountWorth(model, model.currentMonth, info.row.id) ?? 0), coverage: coverage(info),
     })),
   }

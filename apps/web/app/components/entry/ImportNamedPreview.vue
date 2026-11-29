@@ -39,7 +39,7 @@ function anchor(key: string) {
     <template v-if="preview.reconstruction.length">
       <h2>Month ends</h2>
       <table class="entry-table" aria-label="Reconstructed month ends">
-        <thead><tr><th scope="col">Account</th><th scope="col">From balance</th><th scope="col">Months</th><th scope="col">Kept</th></tr></thead>
+        <thead><tr><th scope="col">Account</th><th scope="col">Known balance</th><th scope="col">Months rebuilt</th><th scope="col">Left as is</th></tr></thead>
         <tbody>
           <tr v-for="r in preview.reconstruction" :key="r.key">
             <td>{{ r.account }} <span class="micro">{{ r.currency }}</span></td>
@@ -55,7 +55,7 @@ function anchor(key: string) {
               <span v-if="r.months.length" class="mono">{{ r.months.length }} · {{ r.months[0]!.month }}{{ r.months.length > 1 ? ' – ' + r.months.at(-1)!.month : '' }}</span>
               <span v-else class="muted">{{ r.reason }}</span>
             </td>
-            <td class="muted mono">{{ r.kept.length ? r.kept.length + ' with a value' : '' }}</td>
+            <td class="muted">{{ r.kept.length ? r.kept.length + (r.kept.length === 1 ? ' month already has a value' : ' months already have a value') : '' }}</td>
           </tr>
         </tbody>
       </table>

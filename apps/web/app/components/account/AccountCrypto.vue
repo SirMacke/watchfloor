@@ -49,10 +49,11 @@ function toggle(symbol: string) {
     </section>
     <section class="ledger" aria-labelledby="holdings-heading">
       <div class="section-head"><h2 id="holdings-heading">Holdings</h2><span class="meta">SEK</span></div>
+      <p class="phone-note">Price, average cost and unrealised result show on a wider screen.</p>
       <div class="statement-scroll" tabindex="0" role="region" aria-label="Holdings by coin">
         <table class="statement-table holdings">
           <thead>
-            <tr><th scope="col">Coin</th><th scope="col">Units</th><th scope="col">Price</th><th scope="col">Value</th><th scope="col">Share</th><th scope="col">Avg. cost / unit</th><th scope="col">Unrealised</th></tr>
+            <tr><th scope="col">Coin</th><th scope="col">Units</th><th scope="col" class="wide-only">Price</th><th scope="col">Value</th><th scope="col">Share</th><th scope="col" class="wide-only">Avg. cost / unit</th><th scope="col" class="wide-only">Unrealised</th></tr>
           </thead>
           <tbody>
             <template v-for="(coin, index) in detail.holdings" :key="coin.symbol">
@@ -63,14 +64,14 @@ function toggle(symbol: string) {
                   </button>
                   <span class="coin-name">{{ coin.name }}</span>
                 </th>
-                <td>{{ units(coin.units) }}</td><td>{{ fmt(coin.price) }}</td><td>{{ fmt(coin.value) }}</td>
-                <td>{{ percent(coin.share) }}</td><td>{{ fmt(coin.averageCost) }}</td><td class="gain">{{ signed(coin.unrealised) }}</td>
+                <td>{{ units(coin.units) }}</td><td class="wide-only">{{ fmt(coin.price) }}</td><td>{{ fmt(coin.value) }}</td>
+                <td>{{ percent(coin.share) }}</td><td class="wide-only">{{ fmt(coin.averageCost) }}</td><td class="gain wide-only">{{ signed(coin.unrealised) }}</td>
               </tr>
               <template v-if="expanded.has(coin.symbol)">
                 <tr v-for="place in coin.locations" :key="coin.symbol + place.name" class="sub-row">
                   <th scope="row">{{ place.name }}</th>
-                  <td>{{ units(place.units) }}</td><td>{{ fmt(coin.price) }}</td><td>{{ fmt(place.value) }}</td>
-                  <td>{{ percent(place.share) }}</td><td>—</td><td>—</td>
+                  <td>{{ units(place.units) }}</td><td class="wide-only">{{ fmt(coin.price) }}</td><td>{{ fmt(place.value) }}</td>
+                  <td>{{ percent(place.share) }}</td><td class="wide-only">—</td><td class="wide-only">—</td>
                 </tr>
               </template>
             </template>

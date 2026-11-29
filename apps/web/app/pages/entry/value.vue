@@ -8,7 +8,8 @@ const context = computed(() => data.value!)
 const route = useRoute()
 
 const open = computed(() => context.value.accounts.filter(a => !a.closedOn))
-const accountId = ref(String(route.query.account ?? open.value[0]?.id ?? ''))
+const asked = String(route.query.account ?? '')
+const accountId = ref(open.value.some(a => a.id === asked) ? asked : open.value[0]?.id ?? '')
 const month = ref(String(route.query.month ?? previousMonth(context.value.currentMonth)))
 const account = computed(() => context.value.accounts.find(a => a.id === accountId.value))
 const date = ref('')
@@ -65,25 +66,29 @@ async function save() {
 <template>
   <main class="frame detail workspace entry">
     <EntryHead title="Value" />
-    <section class="tile entry-panel entry-split" aria-label="Manual value">
+    <section v-if="!account" class="tile empty-tile" aria-label="Manual value">
+      <EmptyState title="No accounts yet" text="Add an account first. Then enter its month-end value here."
+        :actions="[{ label: 'Add account', to: '/entry/accounts?new' }]" />
+    </section>
+    <section v-else class="tile entry-panel entry-split" aria-label="Manual value">
       <div class="fields">
         <EntryField label="Account" for="v-account">
           <select id="v-account" v-model="accountId">
             <option v-for="a in open" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select>
         </EntryField>
-        <EntryField label="Month" for="v-month" :invalid="invalid === 'month'">
+        <EntryField label="Month" for="v-month" :invalid="invalid === 'month'" hint="The month this value belongs to">
           <input id="v-month" v-model="month" type="month" :max="context.currentMonth" required>
         </EntryField>
-        <EntryField label="Date" for="v-date" :invalid="invalid === 'date'">
+        <EntryField label="Date" for="v-date" :invalid="invalid === 'date'" hint="Leave empty for the last day of the month">
           <input id="v-date" v-model="date" type="date" :min="month + '-01'" :max="defaultDate" :placeholder="defaultDate">
         </EntryField>
-        <EntryField label="Note" for="v-note" :invalid="invalid === 'note'">
-          <input id="v-note" v-model="note" maxlength="300" placeholder="Evidence" autocomplete="off">
+        <EntryField label="Note" for="v-note" :invalid="invalid === 'note'" hint="Optional: where the figure comes from">
+          <input id="v-note" v-model="note" maxlength="300" placeholder="e.g. statement 31 Oct" autocomplete="off">
         </EntryField>
       </div>
 
-      <form v-if="account" class="rows" @submit.prevent="save">
+      <form class="rows" @submit.prevent="save">
         <template v-if="account.mode === 'total'">
           <label class="label" for="v-balance">{{ account.reportingClass === 'liability' ? 'Owed' : 'Balance' }}</label>
           <p class="figure" :class="{ invalid: invalid === 'balance' }">
@@ -94,30 +99,37 @@ async function save() {
           </p>
         </template>
         <template v-else>
-          <div class="entry-line"><h2>Pockets</h2><button type="button" class="add" @click="pockets.push({ currency: '', amount: '' })">Add</button></div>
+          <div class="entry-line">
+            <div><h2>Cash by currency</h2><p class="micro">One row per currency held in the account</p></div>
+            <button type="button" class="add" @click="pockets.push({ currency: '', amount: '' })">Add currency</button>
+          </div>
           <div v-for="(p, i) in pockets" :key="'p' + i" class="row-input" :class="{ invalid: invalid === 'pockets' }">
             <input v-model="p.currency" aria-label="Currency" maxlength="10" placeholder="SEK" class="mono">
             <input v-model="p.amount" aria-label="Amount" class="amount" inputmode="decimal" placeholder="0">
             <button type="button" class="remove" aria-label="Remove" @click="pockets.splice(i, 1)">×</button>
           </div>
-          <div class="entry-line rule"><h2>Holdings</h2><button type="button" class="add" @click="holdings.push({ symbol: '', quantity: '', price: '', priceCurrency: context.baseCurrency })">Add</button></div>
+          <div class="entry-line rule">
+            <div><h2>Holdings</h2><p class="micro">Quantity of each, and the price per unit if you know it</p></div>
+            <button type="button" class="add" @click="holdings.push({ symbol: '', quantity: '', price: '', priceCurrency: context.baseCurrency })">Add holding</button>
+          </div>
           <div v-for="(h, i) in holdings" :key="'h' + i" class="row-input holding">
             <input v-model="h.symbol" aria-label="Symbol" maxlength="30" placeholder="Symbol" class="mono">
             <input v-model="h.quantity" aria-label="Quantity" class="amount" inputmode="decimal" placeholder="Quantity">
-            <input v-model="h.price" aria-label="Price" class="amount" inputmode="decimal" placeholder="Price">
+            <input v-model="h.price" aria-label="Price" class="amount" inputmode="decimal" placeholder="Price per unit">
             <select v-model="h.priceCurrency" aria-label="Price currency">
               <option v-for="c in [...new Set([context.baseCurrency, 'SEK', 'EUR', 'USD'])]" :key="c" :value="c">{{ c }}</option>
             </select>
             <button type="button" class="remove" aria-label="Remove" @click="holdings.splice(i, 1)">×</button>
           </div>
-          <label class="note"><input v-model="complete" type="checkbox"> Complete</label>
+          <label class="check"><input v-model="complete" type="checkbox">
+            <span><b>This is the whole account</b>Anything not listed here counts as sold or moved out from this date.</span>
+          </label>
         </template>
         <div class="actions">
           <EntryNote :tone="outcome?.tone" :text="outcome?.text" />
-          <button type="submit" class="primary" :disabled="busy">Save</button>
+          <button type="submit" class="primary" :disabled="busy" :aria-busy="busy">{{ busy ? 'Saving…' : 'Save' }}</button>
         </div>
       </form>
-      <EmptyState v-else title="No accounts" :actions="[{ label: 'Add account', to: '/entry/accounts?new' }]" />
     </section>
   </main>
 </template>

@@ -174,7 +174,10 @@ export interface BrokerDetail extends DetailBase {
     share: number
     change: number | null
   }[]
+  /** Schablon tax estimate; null when the account type has no such rule (a plain brokerage account). */
   tax: {
+    /** "ISK tax" or "KF tax". */
+    label: string
     year: number
     estimate: Amount
     quarters: { label: string; opening: Amount; deposits: Amount }[]
@@ -182,7 +185,9 @@ export interface BrokerDetail extends DetailBase {
     allowance: Amount
     schablonRate: number
     taxRate: number
-  }
+  } | null
+  /** Account id for the entry screens (`/entry/value?account=…`). */
+  accountId: string
   flows: { date: string; type: string; detail: string; amount: Amount }[]
 }
 
@@ -342,6 +347,8 @@ export interface DataResponse {
   /** Calendar months with tracked history, oldest first. The last one is the open month. */
   months: { year: number; month: number }[]
   accounts: {
+    /** Account id, for links to the entry screens. */
+    id: string
     name: string
     short: string
     source: string
@@ -350,5 +357,16 @@ export interface DataResponse {
     /** One state per entry of `months`. */
     coverage: CoverageState[]
   }[]
+  close: {
+    /** The oldest finished month that is not closed yet (`YYYY-MM`); null when every finished month is closed. */
+    month: string | null
+    /** The latest closed month, if any. */
+    latest: string | null
+    /** Accounts with a value for `month` (for the open month when `month` is null), out of `total`. */
+    valued: number
+    total: number
+    /** Ids of the accounts still without a value for that month. */
+    missing: string[]
+  }
   updatedAt: string
 }

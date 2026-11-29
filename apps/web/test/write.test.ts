@@ -236,6 +236,7 @@ describe('write routes: imports', () => {
     const file = { fileName: 'synthetic.csv', content: b64('bank-iso.csv') }
     const inspected = await ok<InspectResponse>('POST', '/api/imports/inspect', file)
     expect(inspected.columns).toEqual(['Date', 'Description', 'Counterparty', 'Debit', 'Credit', 'Currency'])
+    expect(inspected.encoding).toBe('utf-8')
     const request = { ...file, parser: 'csv', csv: { accountId: id,
       mapping: { date: 'Date', description: 'Description', counterparty: 'Counterparty', debit: 'Debit', credit: 'Credit', currency: 'Currency' } } }
     const preview = await ok<ImportPreview>('POST', '/api/imports/preview', request)
@@ -256,6 +257,42 @@ describe('write routes: imports', () => {
     expect(second).toMatchObject({ importId: committed.importId, inserted: { movements: 0, observations: 0 } })
     expect(second.duplicates).toBe(preview.counts.movements + preview.counts.observations)
     expect((await client.db.select().from(schema.importFile)).filter(f => f.parser === 'generic-csv')).toHaveLength(1)
+  })
+
+  it('CSV: a Windows-1252 file is detected at inspect and previews without naming the encoding', async () => {
+    await setup()
+    const id = await account('Example account')
+    const text = 'Bokföringsdag;Text;Belopp\r\n2026-10-01;Överföring från Sparmål;1 200,50\r\n2026-10-02;Kafé Ö;-45,00\r\n'
+    // Latin-1 and Windows-1252 agree on å, ä and ö; the bytes are not valid UTF-8.
+    const file = { fileName: 'bank.csv', content: Buffer.from(text, 'latin1').toString('base64') }
+    const inspected = await ok<InspectResponse>('POST', '/api/imports/inspect', file)
+    expect(inspected).toMatchObject({ encoding: 'cp1252', delimiter: ';', columns: ['Bokföringsdag', 'Text', 'Belopp'] })
+    expect(inspected.sample[0]![1]).toBe('Överföring från Sparmål')
+    const csv = { accountId: id, mapping: { date: 'Bokföringsdag', description: 'Text', amount: 'Belopp' } }
+    const detected = await ok<ImportPreview>('POST', '/api/imports/preview', { ...file, parser: 'csv', csv })
+    expect(detected.counts.movements).toBe(2)
+    expect(detected.sample.map(row => row.text)).toEqual(['Överföring från Sparmål', 'Kafé Ö'])
+    // Naming the encoding the sample used gives the same rows; insisting on UTF-8 is still an error, not mojibake.
+    const named = await ok<ImportPreview>('POST', '/api/imports/preview', { ...file, parser: 'csv', csv: { ...csv, encoding: inspected.encoding } })
+    expect(named.sample).toEqual(detected.sample)
+    const forced = await call('POST', '/api/imports/preview', { body: { ...file, parser: 'csv', csv: { ...csv, encoding: 'utf-8' } } })
+    expect(forced.status).toBe(422)
+  })
+
+  it('CSV: a file that is not a statement stops at inspect', async () => {
+    await setup()
+    const unreadable = async (bytes: Buffer) => {
+      const response = await call('POST', '/api/imports/inspect', { body: { fileName: 'file', content: bytes.toString('base64') } })
+      return { status: response.status, ...(response.body as { code: string, message: string }) }
+    }
+    // Plain notes: no header row with columns.
+    expect(await unreadable(Buffer.from('hello world\nthis is not a statement\n'))).toMatchObject({ status: 422, code: 'unreadable' })
+    // Binary content (an unrecognised workbook, a PDF).
+    expect(await unreadable(Buffer.from([0x50, 0x4b, 3, 4, 0, 0, 8, 0, 44, 59, 44, 59]))).toMatchObject({ status: 422, code: 'unreadable' })
+    expect((await unreadable(Buffer.from('a\n'))).message).toMatch(/^Not a statement we can read/)
+    // A trailing delimiter in the header row is still a statement.
+    const trailing = await ok<InspectResponse>('POST', '/api/imports/inspect', { fileName: 'ok.csv', content: Buffer.from('Date;Amount;\n2026-10-01;10;\n').toString('base64') })
+    expect(trailing.columns).toEqual(['Date', 'Amount', ''])
   })
 
   it('CSV: Swedish bank format with balances becomes movements and end-of-day totals', async () => {

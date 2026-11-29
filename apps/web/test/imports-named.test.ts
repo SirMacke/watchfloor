@@ -7,9 +7,11 @@ import { createClient, schema, type Client } from '@watchfloor/db'
 import type {
   ArchiveListResponse, NamedImportPreview, NamedImportResult, NamedInspectResponse, ReparseResponse,
 } from '../shared/types/imports'
-import type { CreatedResponse, ImportPreview, ImportResult } from '../shared/types/write'
+import type { CreatedResponse, EntryContext, ImportPreview, ImportResult } from '../shared/types/write'
+import { NAMED_FORMAT_INFO, NAMED_FORMATS } from '@watchfloor/importers'
 import { decryptEnvelope, encryptEnvelope, loadKeyRing, parseKeyRing } from '../server/utils/crypto'
 import { resetArchiveConfig } from '../server/write/imports-archive'
+import { importLabel } from '../server/write/imports-named'
 import { harness } from './harness'
 
 // Synthetic only: the importers' invented fixtures, a master key and an archive folder made per run.
@@ -252,6 +254,24 @@ describe('named imports', () => {
   })
 })
 
+describe('format list and labels', () => {
+  it('the entry context lists every named format of the importer registry', async () => {
+    const { importFormats } = await ok<EntryContext>('GET', '/api/entry/context')
+    expect(importFormats.map(f => f.id)).toEqual([...NAMED_FORMATS])
+    expect(importFormats.map(f => f.institution)).toEqual(
+      ['Avanza', 'SaveLend', 'Wise', 'PayPal', 'eToro', 'Montrose', 'Kameo', 'FundingPartner', 'Revolut'])
+    for (const format of importFormats) expect(format.label).toBe(NAMED_FORMAT_INFO[format.id].label)
+  })
+
+  it('archive labels come from the registry; an unknown parser id is put in words', () => {
+    for (const id of NAMED_FORMATS) expect(importLabel(id)).toBe(NAMED_FORMAT_INFO[id].institution)
+    expect(importLabel('etoro-statement/account-activity')).toBe('eToro')
+    expect(importLabel('generic-csv')).toBe('CSV')
+    expect(importLabel('sie4')).toBe('SIE4')
+    expect(importLabel('demo-p2p-statement')).toBe('Demo p2p statement')
+  })
+})
+
 describe('raw-file archive', () => {
   it('stores each committed file encrypted; it decrypts, re-parses and re-commits as a no-op', async () => {
     const id = await account('Archive EUR', { currencies: ['EUR'] })
@@ -275,7 +295,7 @@ describe('raw-file archive', () => {
     expect(() => decryptEnvelope(tampered, ring, row!.checksum)).toThrow(/authentication/)
 
     const list = await ok<ArchiveListResponse>('GET', '/api/imports/archive')
-    expect(list.imports.find(i => i.id === committed.importId)).toMatchObject({ archived: true, keyVersion: 't1' })
+    expect(list.imports.find(i => i.id === committed.importId)).toMatchObject({ archived: true, keyVersion: 't1', label: 'CSV' })
     const reparsed = await ok<ReparseResponse>('POST', '/api/imports/archive/reparse', { importId: committed.importId })
     expect(reparsed).toMatchObject({ parser: 'csv', fileNames: ['bank-iso.csv'], preview: { token: preview.token, alreadyImported: true } })
     const again = await ok<ImportResult>('POST', '/api/imports', { parser: 'csv', csv: reparsed.options, archiveId: committed.importId, token: reparsed.preview.token })

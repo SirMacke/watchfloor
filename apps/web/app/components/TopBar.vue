@@ -17,13 +17,11 @@ const current = (to: string) => route.path === to ? 'page'
   : to !== '/' && route.path.startsWith(to + '/') ? 'true'
     : to === '/data' && route.path.startsWith('/entry/') ? 'true' : undefined
 
-/** Entry screens, reached from one "+" so the bar keeps its five destinations. */
+/** What "+" adds: an account, a value, a file. Month close and tags add nothing and live under Data. */
 const ADD = [
   { to: '/entry/accounts?new', label: 'Account' },
   { to: '/entry/value', label: 'Value' },
   { to: '/entry/import', label: 'Import' },
-  { to: '/entry/close', label: 'Close' },
-  { to: '/entry/tags', label: 'Tags' },
 ]
 const adder = ref<HTMLElement | null>(null)
 const adding = ref(false)

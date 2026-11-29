@@ -17,6 +17,8 @@ const props = withDefaults(defineProps<{
 }>(), { name: 'statement' })
 
 const open = ref(new Set<string>())
+// Twelve months do not fit a phone: start at the latest one and show that more lies to the side.
+const { scroller } = useScrollCue({ end: !props.compact })
 const slug = (label: string) => props.name + '-' + label.toLowerCase().replaceAll(/[^a-z]+/g, '-')
 function toggle(id: string) {
   const next = new Set(open.value)
@@ -34,7 +36,7 @@ const lines = computed(() => props.rows.flatMap((row) => {
 </script>
 
 <template>
-  <div class="statement-scroll" role="region" :aria-label="label" tabindex="0">
+  <div ref="scroller" class="statement-scroll scroll-cue" :class="{ 'sticky-first': !compact }" role="region" :aria-label="label" tabindex="0">
     <table class="statement-table" :class="{ 'statement-compact': compact }" :aria-label="label">
       <thead>
         <tr>

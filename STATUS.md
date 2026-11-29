@@ -86,8 +86,8 @@ Instance details: the owner's homelab repo and `watchfloor-private/deploy/`.
   month-end token holdings (components mode, holdings with SEK price, so no
   separate wallet importer was needed).
 - Next: follow-up export downloads with a preparation delay; owner review;
-  first month closes. The wizard's "recognised" text and archive labels do not
-  list the four new formats yet (UI copy, for the design agent).
+  first month closes. The wizard's "recognised" text and archive labels now
+  come from the importer registry (see "UI audit" below).
 
 Known gaps: SaveLend "Forward flow" rows import as other; Avanza AF account
 has no CSV rows; "Parts" value entry is plain; detail-page heroes don't
@@ -102,8 +102,34 @@ auto-shrink; worker process and PSD2/API connectors are M4.
   gate, `LICENSE` (AGPL-3.0), README rewrite, `docs/` (quickstart, self-hosting, configuration, security,
   importer guides, contributor guide), `SECURITY.md`, `CONTRIBUTING.md`; CI runs a local-mode smoke and the
   Compose overlay.
-- UI follow-ups for the design agent: import page lists only five recognised formats; SIE4 owner cannot be
+- UI follow-ups for the design agent (the format list is fixed, see "UI audit"): SIE4 owner cannot be
   created in the form; no buttons for FX backfill and Kraken prices; no settings page.
+
+## UI audit (2026-11-29)
+
+An audit of every page at 1440 and 390 px (kept outside the repo with its
+screenshots) listed 35 issues: A "fix before public" U1–U12, B U13–U28,
+C U29–U35. The A group is fixed on branch `ui/fix-before-public` (draft PR,
+owner reviews before merge):
+
+- Data shows server state only: the month to close next and which accounts
+  lack a value (`DataResponse.close`), a close button that posts to
+  `/api/closes`, source details that link to Enter value and Import. No
+  simulated actions or local reconcile ticks.
+- Import: recognised formats and archive labels come from the importer
+  registry; Windows-1252 files are detected; a file that is not a statement
+  stops at step 1; the CSV account is never preselected.
+- Phone: import mapping and holdings entry reflow; holdings tables keep Value;
+  statements and coverage open on the latest month with an edge cue
+  (`useScrollCue`).
+- The tax tile shows only on ISK and KF accounts (`BrokerDetail.tax` is null
+  otherwise). Selects have chevrons. Entry forms use plain labels with a line
+  of help (`EntryField` `hint`). "Month close" is the page, "Close month" the
+  button; the + menu only adds. An empty instance gets a three-step guide
+  (`FirstRun.vue`). Navigation shows a progress line; primary buttons name
+  what they are doing.
+
+Open from the audit: B (U13–U28) and C (U29–U35), not started.
 
 ## Design status (2026-11-27)
 

@@ -27,13 +27,22 @@ async function expectText(text, name) {
 const go = async path => { await page.goto(base + path, { waitUntil: 'networkidle' }); await page.waitForTimeout(300) }
 const api = (method, url, data) => page.request.fetch(base + url, { method, data, headers: { origin: base, 'content-type': 'application/json' } })
 
-// 1. Accounts: first account with a new holder.
+// 0. First run: an empty instance explains the order of the first steps.
+await go('/')
+await expectText('Getting started', 'first-run guide on the empty overview')
+await expectText('Enter a value or import a file', 'first-run guide lists the steps')
+await shot('first-run')
+await go('/entry/value')
+await expectText('Add an account first', 'value entry waits for an account')
+
+// 1. Accounts: first account with a new owner.
 await go('/entry/accounts')
+await expectText('No accounts yet', 'empty accounts explain themselves')
 await shot('accounts-empty')
 await page.getByRole('button', { name: 'New' }).click()
 await page.locator('#acc-name').fill('Example Bank · Spending')
 await page.locator('#acc-holder').selectOption('new')
-await page.getByLabel('Holder name').fill('Demo Person')
+await page.getByLabel('Owner name').fill('Demo Person')
 await page.locator('#acc-inst').fill('Example Bank')
 await page.locator('#acc-open').fill('2024-01-01')
 await shot('account-dialog')
@@ -76,10 +85,19 @@ await shot('value-holdings')
 
 // 3. Import: Swedish bank CSV (map → preview → approve → re-import), then SIE4.
 await go('/entry/import')
+for (const name of ['Avanza', 'Montrose', 'eToro', 'SaveLend', 'Kameo', 'FundingPartner', 'Wise', 'Revolut', 'PayPal']) {
+  if (!(await page.locator('.drop-formats').innerText()).includes(name)) failures.push(`format list names ${name}`)
+}
 await shot('import-file')
+// A file that is not a statement stops at the first step with a plain message.
+await page.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello world\nthis is not a statement\n') })
+await expectText('Not a statement we can read', 'unreadable file is refused at step 1')
 await page.locator('input[type=file]').setInputFiles(fixtures + 'bank-swedish.csv')
 await page.locator('#i-enc').waitFor()
-await page.locator('#i-enc').selectOption('cp1252')
+// The Windows-1252 encoding is detected, and no account is chosen for the owner.
+if (await page.locator('#i-enc').inputValue() !== 'cp1252') failures.push('encoding detected'); else console.log('ok   encoding detected')
+if (await page.locator('#i-account').inputValue() !== '') failures.push('no account preselected'); else console.log('ok   no account preselected')
+await page.locator('#i-account').selectOption({ label: 'Example Bank · Spending' })
 await page.locator('#i-order').selectOption('newest-first')
 await shot('import-map')
 await page.getByRole('button', { name: 'Preview' }).click()
@@ -90,7 +108,8 @@ await expectText('Imported', 'csv committed')
 await shot('import-done')
 await page.getByRole('button', { name: 'Next file' }).click()
 await page.locator('input[type=file]').setInputFiles(fixtures + 'bank-swedish.csv')
-await page.locator('#i-enc').selectOption('cp1252')
+await page.locator('#i-enc').waitFor()
+await page.locator('#i-account').selectOption({ label: 'Example Bank · Spending' })
 await page.locator('#i-order').selectOption('newest-first')
 await page.getByRole('button', { name: 'Preview' }).click()
 await expectText('Imported before', 're-import flagged')
@@ -108,17 +127,30 @@ await shot('import-sie-preview')
 await page.getByRole('button', { name: 'Approve' }).click()
 await expectText('Imported', 'sie committed')
 
-// 4. Close October, correct it after a late value, show the history.
+// 4. Close the last finished month from Data (the real close route), make sure October is closed, correct it after
+//    a late value, show the history.
+await go('/data')
+const requests = []
+page.on('request', r => { if (r.method() === 'POST') requests.push(new URL(r.url()).pathname) })
+await page.getByRole('button', { name: /^Close [A-Z][a-z]{2} \d{4}$/ }).click()
+await expectText('rev 1', 'month closed from Data')
+if (!requests.includes('/api/closes')) failures.push('Data close posts to /api/closes'); else console.log('ok   Data close posts to /api/closes')
+await shot('data-closed')
+await page.reload({ waitUntil: 'networkidle' })
+if (await page.locator('.coverage-mark.closed').count() === 0) failures.push('close survives a reload'); else console.log('ok   close survives a reload')
 await go('/entry/close')
 await page.locator('#c-month').fill('2026-10')
-await page.getByRole('button', { name: 'Close', exact: true }).click()
-await expectText('rev 1', 'month closed')
+const closeButton = page.getByRole('button', { name: 'Close month', exact: true })
+if (await closeButton.count()) {
+  await closeButton.click()
+  await expectText('rev 1', 'month closed')
+}
 const accounts = await (await page.request.get(base + '/api/entry/context')).json()
 const spending = accounts.accounts.find(a => a.name === 'Example Bank · Spending')
 const late = await api('POST', `/api/accounts/${spending.id}/values`, { month: '2026-10', balance: '12750' })
 if (!late.ok()) failures.push('late value')
 await page.locator('#c-reason').fill('Late synthetic statement')
-await page.getByRole('button', { name: 'Correct' }).click()
+await page.getByRole('button', { name: 'Publish correction' }).click()
 await expectText('1 revised', 'correction published')
 await shot('close')
 

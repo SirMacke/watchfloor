@@ -10,6 +10,8 @@ const context = computed(() => data.value!)
 const STEPS = ['File', 'Map', 'Preview', 'Done'] as const
 const step = ref(0)
 const busy = ref(false)
+/** What the busy button is doing, so its label can say so. */
+const doing = ref<'read' | 'preview' | 'commit' | null>(null)
 const error = ref<string | null>(null)
 const over = ref(false)
 const fileName = ref('')
@@ -19,7 +21,8 @@ const inspected = ref<InspectResponse | null>(null)
 const preview = ref<ImportPreview | null>(null)
 const result = ref<ImportResult | null>(null)
 
-// Named formats (Avanza, SaveLend, Wise, PayPal, eToro): files are sniffed first; a match skips the column mapper.
+// Named formats (the importer registry, listed in `context.importFormats`): files are sniffed first; a match skips the column mapper.
+const formatNames = computed(() => [...new Set(context.value.importFormats.map(format => format.institution))].join(', '))
 const mode = ref<'generic' | 'named'>('generic')
 const files = ref<{ fileName: string; content: string }[]>([])
 const inspectedNamed = ref<NamedInspectResponse | null>(null)
@@ -34,17 +37,20 @@ const dialog = ref<{ open: () => void } | null>(null)
 const pendingKey = ref<string | null>(null)
 
 const accounts = computed(() => context.value.accounts.filter(a => !a.closedOn))
-const csv = reactive({ accountId: '', encoding: 'utf-8', dateFormat: '', numberFormat: 'auto', rowOrder: 'oldest-first',
+const csv = reactive({ accountId: '', encoding: 'utf-8', detected: '', dateFormat: '', numberFormat: 'auto', rowOrder: 'oldest-first',
   sign: 'inflow-positive', split: false,
   mapping: { date: '', amount: '', debit: '', credit: '', description: '', counterparty: '', currency: '', balance: '' } as Required<CsvMapping> })
 const sie = reactive({ companyId: '', accountId: '', holderId: context.value.entities.find(e => e.kind === 'person')?.id ?? '',
   conditional: false, coveredThrough: '' })
 const companies = computed(() => context.value.entities.filter(e => e.kind === 'company'))
 const people = computed(() => context.value.entities.filter(e => e.kind === 'person'))
-const MAP_FIELDS: { key: keyof CsvMapping; label: string; optional?: boolean }[] = [
-  { key: 'date', label: 'Date' }, { key: 'description', label: 'Text', optional: true }, { key: 'counterparty', label: 'Party', optional: true },
-  { key: 'currency', label: 'Currency', optional: true }, { key: 'balance', label: 'Balance', optional: true },
+const MAP_FIELDS: { key: keyof CsvMapping; label: string; optional?: boolean; hint?: string }[] = [
+  { key: 'date', label: 'Date' }, { key: 'description', label: 'Description', optional: true },
+  { key: 'counterparty', label: 'Counterparty', optional: true, hint: 'Who paid or was paid' },
+  { key: 'currency', label: 'Currency', optional: true, hint: 'Leave empty to use the account currency' },
+  { key: 'balance', label: 'Balance', optional: true, hint: 'Balance after each row, if the file has it' },
 ]
+const ENCODINGS: Record<string, string> = { 'utf-8': 'UTF-8', 'cp1252': 'Windows-1252', 'latin1': 'Latin-1' }
 
 /** Guess a column by common header names (English and Swedish exports). */
 function guess(columns: string[], ...names: string[]) {
@@ -60,6 +66,7 @@ async function pick(list: FileList | File[] | null | undefined) {
   if (!file) return
   error.value = null
   busy.value = true
+  doing.value = 'read'
   archived.value = null
   mode.value = 'generic'
   fileName.value = chosen.length > 1 ? `${chosen.length} files` : file.name
@@ -80,7 +87,7 @@ async function pick(list: FileList | File[] | null | undefined) {
       step.value = 1
       return
     }
-    if (chosen.length > 1) { error.value = 'Choose one CSV file, or several files of one named format'; busy.value = false; return }
+    if (chosen.length > 1) { error.value = 'Choose one CSV file, or several files of one recognised format'; busy.value = false; return }
   }
   if (parser.value === 'csv') {
     const r = await send<InspectResponse>('POST', '/api/imports/inspect', { fileName: file.name, content: content.value })
@@ -93,7 +100,10 @@ async function pick(list: FileList | File[] | null | undefined) {
       counterparty: guess(cols, 'counterparty', 'mottagare', 'payee'), currency: cols.find(c => ['currency', 'valuta', 'valutakod', 'ccy'].includes(c.toLowerCase().trim())) ?? '', balance: guess(cols, 'balance', 'saldo'),
     })
     csv.split = !csv.mapping.amount && !!csv.mapping.debit && !!csv.mapping.credit
-    csv.accountId ||= accounts.value[0]?.id ?? ''
+    // The sample was read with this encoding; preview and commit use the same one.
+    csv.encoding = csv.detected = r.data.encoding
+    // Never guess the account: a statement in the wrong account is hard to spot afterwards.
+    csv.accountId = ''
   }
   busy.value = false
   step.value = 1
@@ -114,6 +124,7 @@ const namedRequest = computed(() => {
 })
 async function runNamedPreview() {
   busy.value = true
+  doing.value = 'preview'
   error.value = null
   const r = await send<NamedImportPreview>('POST', '/api/imports/named/preview', namedRequest.value)
   busy.value = false
@@ -124,6 +135,7 @@ async function runNamedPreview() {
 async function commitNamed() {
   if (!namedPreview.value) return
   busy.value = true
+  doing.value = 'commit'
   error.value = null
   const r = await send<NamedImportResult>('POST', '/api/imports/named', { ...namedRequest.value, token: namedPreview.value.token })
   busy.value = false
@@ -138,11 +150,21 @@ function newAccount(key: string) {
 }
 async function onAccountSaved(id: string) {
   await refresh()
-  if (pendingKey.value) named.mapping = { ...named.mapping, [pendingKey.value]: id }
+  if (pendingKey.value === CSV_ACCOUNT) csv.accountId = id
+  else if (pendingKey.value) named.mapping = { ...named.mapping, [pendingKey.value]: id }
   pendingKey.value = null
+}
+/** Marks the account dialog as opened from the CSV mapper rather than from a named source. */
+const CSV_ACCOUNT = ' csv-account'
+function chooseCsvAccount(value: string) {
+  if (value === '+new') {
+    csv.accountId = ''
+    newAccount(CSV_ACCOUNT)
+  } else csv.accountId = value
 }
 async function reparse(id: string) {
   busy.value = true
+  doing.value = 'read'
   error.value = null
   const r = await send<ReparseResponse>('POST', '/api/imports/archive/reparse', { importId: id })
   busy.value = false
@@ -182,6 +204,7 @@ const request = computed(() => {
 
 async function runPreview() {
   busy.value = true
+  doing.value = 'preview'
   error.value = null
   const r = await send<ImportPreview>('POST', '/api/imports/preview', request.value)
   busy.value = false
@@ -192,6 +215,7 @@ async function runPreview() {
 async function commit() {
   if (!preview.value) return
   busy.value = true
+  doing.value = 'commit'
   error.value = null
   const r = await send<ImportResult>('POST', '/api/imports', { ...request.value, token: preview.value.token })
   busy.value = false
@@ -229,7 +253,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
   <main class="frame detail workspace entry">
     <EntryHead title="Import" />
     <section class="tile entry-panel" aria-label="Import">
-      <div class="entry-line">
+      <div class="entry-line steps-line">
         <ol class="steps">
           <li v-for="(label, i) in STEPS" :key="label" :class="{ done: i < step }" :aria-current="i === step ? 'step' : undefined">{{ label }}</li>
         </ol>
@@ -237,10 +261,11 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
       </div>
 
       <template v-if="step === 0">
-        <label class="drop" :class="{ over }" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
-          <input type="file" multiple accept=".csv,.txt,.se,.si,.sie,.xlsx" @change="pick(($event.target as HTMLInputElement).files)">
-          <span><b>CSV</b>, <b>SIE4</b> or a bank or broker export</span>
-          <span class="micro">{{ busy ? 'Reading…' : 'Drop or choose · Avanza, SaveLend, Wise, PayPal and eToro are recognised' }}</span>
+        <label class="drop" :class="{ over }" :aria-busy="busy" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
+          <input type="file" multiple accept=".csv,.txt,.se,.si,.sie,.xlsx" :disabled="busy" @change="pick(($event.target as HTMLInputElement).files)">
+          <span v-if="busy" role="status"><b>Reading {{ fileName || 'the archived file' }}…</b></span>
+          <span v-else><b>Drop a file here</b> or choose one</span>
+          <span class="drop-formats">Recognised automatically: {{ formatNames }}. Any other CSV: you map the columns. Company books: SIE4.</span>
         </label>
         <EntryNote tone="error" :text="error" />
         <ImportArchive :busy="busy" @reparse="reparse" />
@@ -252,7 +277,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
         <div class="actions">
           <EntryNote tone="error" :text="error" />
           <button type="button" class="ghost" @click="restart">Back</button>
-          <button type="submit" class="primary" :disabled="busy || !Object.values(named.mapping).some(Boolean)">Preview</button>
+          <button type="submit" class="primary" :disabled="busy || !Object.values(named.mapping).some(Boolean)" :aria-busy="busy">{{ busy ? 'Reading…' : 'Preview' }}</button>
         </div>
       </form>
 
@@ -276,7 +301,8 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
         <div class="actions">
           <EntryNote tone="error" :text="error" />
           <button type="button" class="ghost" @click="archived ? restart() : step = 1">Back</button>
-          <button type="button" class="primary" :disabled="busy || (!namedNew && !namedPreview.links.length && !namedPreview.alreadyImported)" @click="commitNamed">Approve</button>
+          <button type="button" class="primary" :disabled="busy || (!namedNew && !namedPreview.links.length && !namedPreview.alreadyImported)"
+            :aria-busy="doing === 'commit' && busy" @click="commitNamed">{{ doing === 'commit' && busy ? 'Importing…' : 'Approve' }}</button>
         </div>
       </div>
 
@@ -289,39 +315,44 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
         </dl>
         <div class="actions">
           <EntryNote tone="ok" :text="namedResult.inserted.movements + namedResult.inserted.observations + namedResult.reconstructed + namedResult.linked ? 'Imported · original archived encrypted' : 'No change'" />
-          <NuxtLink to="/entry/close" class="ghost">Close</NuxtLink>
+          <NuxtLink to="/entry/close" class="ghost">Go to month close</NuxtLink>
           <button type="button" class="primary" @click="restart">Next file</button>
         </div>
       </div>
 
       <form v-else-if="step === 1" class="entry-split" @submit.prevent="runPreview">
         <div class="fields">
-          <EntryField label="Format">
-            <div class="choice" role="group" aria-label="Parser">
+          <EntryField label="File type">
+            <div class="choice" role="group" aria-label="File type">
               <button type="button" :aria-pressed="parser === 'csv'" @click="parser = 'csv'">CSV</button>
               <button type="button" :aria-pressed="parser === 'sie4'" @click="parser = 'sie4'">SIE4</button>
             </div>
           </EntryField>
           <template v-if="parser === 'csv'">
-            <EntryField label="Account" for="i-account">
-              <select id="i-account" v-model="csv.accountId" required><option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option></select>
+            <EntryField label="Account" for="i-account" hint="The account this statement belongs to">
+              <select id="i-account" :value="csv.accountId" required @change="chooseCsvAccount(($event.target as HTMLSelectElement).value)">
+                <option value="" disabled>Choose account</option>
+                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                <option value="+new">New account…</option>
+              </select>
             </EntryField>
-            <EntryField label="Amount">
+            <EntryField label="Amount" :hint="csv.split ? 'Money in and money out are in separate columns' : 'One column holds both money in and money out'">
               <div class="choice" role="group" aria-label="Amount columns">
-                <button type="button" :aria-pressed="!csv.split" @click="csv.split = false">One</button>
-                <button type="button" :aria-pressed="csv.split" @click="csv.split = true">In/Out</button>
+                <button type="button" :aria-pressed="!csv.split" @click="csv.split = false">One column</button>
+                <button type="button" :aria-pressed="csv.split" @click="csv.split = true">In and out</button>
               </div>
               <template v-if="!csv.split">
                 <select v-model="csv.mapping.amount" aria-label="Amount column" required><option v-for="c in inspected?.columns" :key="c" :value="c">{{ c }}</option></select>
               </template>
               <template v-else>
-                <select v-model="csv.mapping.credit" aria-label="In column" required><option v-for="c in inspected?.columns" :key="c" :value="c">{{ c }}</option></select>
-                <select v-model="csv.mapping.debit" aria-label="Out column" required><option v-for="c in inspected?.columns" :key="c" :value="c">{{ c }}</option></select>
+                <select v-model="csv.mapping.credit" aria-label="Money in column" required><option v-for="c in inspected?.columns" :key="c" :value="c">{{ c }}</option></select>
+                <select v-model="csv.mapping.debit" aria-label="Money out column" required><option v-for="c in inspected?.columns" :key="c" :value="c">{{ c }}</option></select>
               </template>
             </EntryField>
-            <EntryField v-for="f in MAP_FIELDS" :key="f.key" :label="f.label" :for="'i-' + f.key">
+            <EntryField v-for="f in MAP_FIELDS" :key="f.key" :label="f.label" :for="'i-' + f.key" :hint="f.hint">
               <select :id="'i-' + f.key" v-model="csv.mapping[f.key]" :required="!f.optional">
-                <option v-if="f.optional" value="">—</option>
+                <option v-if="f.optional" value="">Not in the file</option>
+                <option v-else value="" disabled>Choose column</option>
                 <option v-for="c in inspected?.columns" :key="c" :value="c">{{ c }}</option>
               </select>
             </EntryField>
@@ -333,49 +364,54 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
                 <option v-for="c in companies" :key="c.id" :value="c.id">{{ c.name }}</option>
               </select>
             </EntryField>
-            <EntryField label="Account" for="i-sie-account">
+            <EntryField label="Company account" for="i-sie-account" hint="Receives the monthly book equity. Optional.">
               <select id="i-sie-account" v-model="sie.accountId">
-                <option value="">—</option>
+                <option value="">None</option>
                 <option v-for="a in accounts.filter(a => a.reportingClass === 'company')" :key="a.id" :value="a.id">{{ a.name }}</option>
               </select>
             </EntryField>
             <EntryField label="Owner" for="i-holder">
               <select id="i-holder" v-model="sie.holderId" required><option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}</option></select>
             </EntryField>
-            <EntryField label="Conditional" for="i-cond">
-              <input id="i-cond" v-model="sie.conditional" type="checkbox"><span class="micro">2093</span>
+            <EntryField label="Contributions" for="i-cond" hint="Tick if shareholder contributions on account 2093 are conditional (repayable).">
+              <input id="i-cond" v-model="sie.conditional" type="checkbox"><span class="micro">Conditional</span>
             </EntryField>
-            <EntryField label="Covered" for="i-covered"><input id="i-covered" v-model="sie.coveredThrough" type="date"></EntryField>
+            <EntryField label="Books complete to" for="i-covered" hint="Last date the bookkeeping is finished. Later months count as preliminary.">
+              <input id="i-covered" v-model="sie.coveredThrough" type="date">
+            </EntryField>
           </template>
         </div>
         <div class="rows">
           <template v-if="parser === 'csv'">
             <div class="fields">
-              <EntryField label="Encoding" for="i-enc">
-                <select id="i-enc" v-model="csv.encoding"><option value="utf-8">UTF-8</option><option value="cp1252">Windows-1252</option><option value="latin1">Latin-1</option></select>
+              <EntryField label="Text encoding" for="i-enc"
+                :hint="csv.encoding === csv.detected ? 'Detected from the file' : 'Change it if å, ä, ö look wrong in the rows below'">
+                <select id="i-enc" v-model="csv.encoding"><option v-for="(label, value) in ENCODINGS" :key="value" :value="value">{{ label }}</option></select>
               </EntryField>
-              <EntryField label="Dates" for="i-df">
+              <EntryField label="Date format" for="i-df">
                 <select id="i-df" v-model="csv.dateFormat"><option value="">Auto</option><option>YYYY-MM-DD</option><option>DD.MM.YYYY</option><option>DD/MM/YYYY</option><option>YYYYMMDD</option></select>
               </EntryField>
-              <EntryField label="Numbers" for="i-nf">
+              <EntryField label="Number format" for="i-nf">
                 <select id="i-nf" v-model="csv.numberFormat"><option value="auto">Auto</option><option value="swedish">1 234,56</option><option value="decimal-dot">1234.56</option></select>
               </EntryField>
-              <EntryField label="Order" for="i-order">
+              <EntryField label="Row order" for="i-order">
                 <select id="i-order" v-model="csv.rowOrder"><option value="oldest-first">Oldest first</option><option value="newest-first">Newest first</option></select>
               </EntryField>
-              <EntryField label="Sign" for="i-sign">
-                <select id="i-sign" v-model="csv.sign"><option value="inflow-positive">In +</option><option value="outflow-positive">Out +</option></select>
+              <EntryField label="Positive amounts" for="i-sign" hint="What a number without a minus sign means">
+                <select id="i-sign" v-model="csv.sign"><option value="inflow-positive">Money in</option><option value="outflow-positive">Money out</option></select>
               </EntryField>
             </div>
-            <table v-if="inspected?.sample.length" class="entry-table" aria-label="First rows">
-              <thead><tr><th v-for="c in inspected.columns" :key="c" scope="col">{{ c }}</th></tr></thead>
-              <tbody><tr v-for="(row, i) in inspected.sample.slice(0, 4)" :key="i"><td v-for="(cell, j) in row" :key="j" class="muted">{{ cell }}</td></tr></tbody>
-            </table>
+            <div v-if="inspected?.sample.length" class="table-scroll" tabindex="0" role="region" aria-label="First rows of the file">
+              <table class="entry-table" aria-label="First rows">
+                <thead><tr><th v-for="c in inspected.columns" :key="c" scope="col">{{ c }}</th></tr></thead>
+                <tbody><tr v-for="(row, i) in inspected.sample.slice(0, 4)" :key="i"><td v-for="(cell, j) in row" :key="j" class="muted">{{ cell }}</td></tr></tbody>
+              </table>
+            </div>
           </template>
           <div class="actions">
             <EntryNote tone="error" :text="error" />
             <button type="button" class="ghost" @click="restart">Back</button>
-            <button type="submit" class="primary" :disabled="busy">Preview</button>
+            <button type="submit" class="primary" :disabled="busy" :aria-busy="busy">{{ busy ? 'Reading…' : 'Preview' }}</button>
           </div>
         </div>
       </form>
@@ -414,7 +450,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
         <div class="actions">
           <EntryNote tone="error" :text="error" />
           <button type="button" class="ghost" @click="archived ? restart() : step = 1">Back</button>
-          <button type="button" class="primary" :disabled="busy || (!newRows && !preview.alreadyImported)" @click="commit">Approve</button>
+          <button type="button" class="primary" :disabled="busy || (!newRows && !preview.alreadyImported)" :aria-busy="busy" @click="commit">{{ busy ? 'Importing…' : 'Approve' }}</button>
         </div>
       </div>
 
@@ -425,7 +461,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
         </dl>
         <div class="actions">
           <EntryNote tone="ok" :text="inserted ? 'Imported' : 'No change'" />
-          <NuxtLink to="/entry/close" class="ghost">Close</NuxtLink>
+          <NuxtLink to="/entry/close" class="ghost">Go to month close</NuxtLink>
           <button type="button" class="primary" @click="restart">Next file</button>
         </div>
       </div>

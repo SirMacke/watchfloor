@@ -27,7 +27,7 @@ import {
 } from '@watchfloor/importers'
 import { contentHash } from '@watchfloor/domain'
 import type {
-  NamedImportPreview, NamedInspectResponse, NamedOptions, NamedReconstruction, NamedTransferLink,
+  ImportFormatInfo, NamedImportPreview, NamedInspectResponse, NamedOptions, NamedReconstruction, NamedTransferLink,
 } from '../../shared/types/imports'
 import type { FlowType } from '../../shared/types/write'
 import { localDate, type WriteContext } from './context'
@@ -48,6 +48,23 @@ const HOLDING_FORMATS = new Set<string>([
 /** eToro's movements change realised equity, and its own summary anchors are total equity: never walked. */
 const NO_RECONSTRUCTION = new Set<string>(['etoro-statement'])
 const PRECEDENCE = ['manual_override', 'statement', 'api', 'psd2', 'import', 'derived'] as const
+
+/** The named formats the wizard recognises, from the importer registry, for the wizard's own text. */
+export const importFormats = (): ImportFormatInfo[] =>
+  NAMED_FORMATS.map(id => ({ id, label: NAMED_FORMAT_INFO[id].label, institution: NAMED_FORMAT_INFO[id].institution }))
+
+/**
+ * Display name of a stored parser id: the institution of a named format, "CSV" or "SIE4", and for an id this
+ * build does not know (an importer since removed, the demo seed) the id in words: `demo-p2p-statement` → "Demo p2p statement".
+ */
+export function importLabel(parser: string): string {
+  if (parser === 'generic-csv') return 'CSV'
+  if (parser === 'sie4') return 'SIE4'
+  const family = parser.split('/')[0] as NamedFormat
+  if (Object.hasOwn(NAMED_FORMAT_INFO, family)) return NAMED_FORMAT_INFO[family].institution
+  const words = parser.replace(/[-_/]+/g, ' ').trim()
+  return words ? words[0]!.toUpperCase() + words.slice(1) : 'Import'
+}
 
 const fileChecksum = (files: { bytes: Uint8Array }[]) => files.length === 1
   ? sha256(files[0]!.bytes)

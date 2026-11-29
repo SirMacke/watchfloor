@@ -7,6 +7,15 @@ import type { DecimalString, ImportFileInput, ImportPreview, ImportResult } from
 export type NamedFormatId = 'avanza-transactions' | 'savelend-transactions' | 'wise-statement' | 'paypal-activity' | 'etoro-statement'
   | 'montrose-transactions' | 'kameo-transactions' | 'fundingpartner-transactions' | 'revolut-statement'
 
+/** A named format the wizard recognises without column mapping (from the importer registry). */
+export interface ImportFormatInfo {
+  id: NamedFormatId
+  /** "Avanza transactions". */
+  label: string
+  /** "Avanza". */
+  institution: string
+}
+
 // ─── Named imports ───────────────────────────────────────────────────────────
 
 export interface NamedInspectRequest {
@@ -117,6 +126,8 @@ export interface NamedImportResult extends ImportResult {
 export interface ArchivedImport {
   id: string
   parser: string
+  /** Display name of the format: "Avanza", "CSV", "SIE4". */
+  label: string
   parserVersion: string
   createdAt: string
   archived: boolean

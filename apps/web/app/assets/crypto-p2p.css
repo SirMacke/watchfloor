@@ -87,3 +87,7 @@
   .book .balances :is(th, td) { padding: 9px 7px; }
   .ladder > div { min-height: 36px; }
 }
+@media (max-width: 620px) {
+  .book .holdings { min-width: 0; }
+  .book .holdings :is(th, td) { padding-inline: 8px; }
+}
