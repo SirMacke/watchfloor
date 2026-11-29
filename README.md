@@ -4,7 +4,7 @@ A self-hosted control room for your personal wealth: every bank, broker, crypto 
 own and physical asset you hold, on one screen, with monthly history going back years and planning on top.
 Your data stays on your own machine.
 
-![Overview with five years of synthetic history, the forecast after "Today", and the allocation and KPI strips](design/app-screenshots/overview-1440.png)
+![Overview with synthetic history, change per class over 1 month, 12 months and 5 years, milestones, the forecast after "Today" and the allocation](design/app-screenshots/overview-1440.png)
 
 <sub>All screenshots show the built-in synthetic demo persona.</sub>
 
@@ -28,6 +28,8 @@ Your data stays on your own machine.
 | Accounts | Cash flow | Planning |
 |---|---|---|
 | ![Accounts list](design/app-screenshots/accounts-1440.png) | ![Cash flow](design/app-screenshots/cashflow-1440.png) | ![Planning](design/app-screenshots/planning-1440.png) |
+| **Broker account** | **Data** | **Phone** |
+| ![A broker account page with holdings and ISK tax](design/app-screenshots/account-broker-1440.png) | ![Data: the month to close, missing values and import](design/app-screenshots/data-1440.png) | ![Overview at phone width](design/app-screenshots/overview-390.png) |
 
 ## Quickstart
 
@@ -42,7 +44,7 @@ pnpm local     # your own, empty instance on http://localhost:3000 (data in ./da
 
 A new instance starts empty and asks for a first account or import:
 
-![An empty instance: a ghost chart with "Add account" and "Import"](design/app-screenshots/overview-empty-1440.png)
+![An empty instance: a three-step getting-started guide over a ghost chart](design/app-screenshots/overview-empty-1440.png)
 
 Full walkthrough, from install to a first import and a closed month: [docs/quickstart.md](docs/quickstart.md).
 
