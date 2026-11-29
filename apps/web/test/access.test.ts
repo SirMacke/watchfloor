@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { allowedOrigins, authorize, READY_PATH, type AccessRequest } from '../server/utils/access'
+import { allowedOrigins, authorize, configProblem, READY_PATH, type AccessRequest } from '../server/utils/access'
 
 // Everything here is synthetic: a key pair generated per run and a fake JWKS.
 const team = 'watchfloor-fixture.cloudflareaccess.com'
@@ -166,6 +166,62 @@ describe('Dev mode', () => {
     expect(await status({ ...local, method: 'PATCH' }, dev)).toBe(403)
     expect(await status({ ...local, method: 'PATCH', origin: 'http://evil.example.test' }, dev)).toBe(403)
     expect(await status({ ...local, method: 'PATCH', origin: 'http://localhost:3000' }, dev)).toBe(200)
+  })
+})
+
+describe('Local single-user mode', () => {
+  const local = { AUTH_MODE: 'local', NODE_ENV: 'production', WATCHFLOOR_ORIGINS: 'http://localhost:3000, https://wf.example.test' }
+  // Published container port: the peer is a bridge gateway, not loopback.
+  const request: AccessRequest = { method: 'GET', path: '/api/overview', host: 'localhost:3000', peer: '172.18.0.1' }
+
+  it('admits the configured hosts without a token, in production too, as the local user', async () => {
+    expect(await authorize(request, local)).toEqual({ allow: true, identity: { subject: 'local' } })
+    expect(await status({ ...request, host: 'wf.example.test' }, local)).toBe(200)
+    expect(await status({ ...request, host: 'WF.example.test' }, local)).toBe(200)
+  })
+
+  it('refuses any other Host, which blocks DNS rebinding', async () => {
+    for (const host of [undefined, 'attacker.example.test', 'localhost:3001', '127.0.0.1:3000', 'wf.example.test.evil.test']) {
+      expect(await status({ ...request, host }, local)).toBe(403)
+    }
+  })
+
+  it('fails closed without a usable origin', async () => {
+    expect(await status(request, { ...local, WATCHFLOOR_ORIGINS: undefined })).toBe(503)
+    expect(await status(request, { ...local, WATCHFLOOR_ORIGINS: 'localhost:3000, *' })).toBe(503)
+  })
+
+  it('still requires a configured Origin on mutations', async () => {
+    expect(await status({ ...request, method: 'POST' }, local)).toBe(403)
+    expect(await status({ ...request, method: 'POST', origin: 'http://attacker.example.test' }, local)).toBe(403)
+    expect(await status({ ...request, method: 'POST', origin: 'http://localhost:3000' }, local)).toBe(200)
+  })
+
+  it('accepts plain-http origins only in local and dev mode', () => {
+    const origins = 'http://localhost:3000,https://wf.example.test'
+    expect([...allowedOrigins({ AUTH_MODE: 'local', WATCHFLOOR_ORIGINS: origins })]).toEqual(['http://localhost:3000', 'https://wf.example.test'])
+    expect([...allowedOrigins({ AUTH_MODE: 'cloudflare', WATCHFLOOR_ORIGINS: origins })]).toEqual(['https://wf.example.test'])
+  })
+
+  it('ignores Cloudflare tokens: there is nothing to verify', async () => {
+    expect(await status({ ...request, assertion: 'not-a-token' }, local)).toBe(200)
+  })
+})
+
+describe('Startup diagnostics', () => {
+  it('explains each configuration that denies', () => {
+    expect(configProblem({})).toMatch(/AUTH_MODE is not set/)
+    expect(configProblem({ AUTH_MODE: 'none' })).toMatch(/not one of cloudflare, local, dev/)
+    expect(configProblem({ ...config, CF_ACCESS_AUD: '' })).toMatch(/CF_ACCESS_AUD/)
+    expect(configProblem({ ...config, WATCHFLOOR_ORIGINS: '' })).toMatch(/changes are refused/)
+    expect(configProblem({ AUTH_MODE: 'local' })).toMatch(/needs WATCHFLOOR_ORIGINS/)
+    expect(configProblem({ AUTH_MODE: 'dev', NODE_ENV: 'production' })).toMatch(/refused by a production build/)
+  })
+
+  it('is silent for working configurations', () => {
+    expect(configProblem(config)).toBeNull()
+    expect(configProblem({ AUTH_MODE: 'local', WATCHFLOOR_ORIGINS: 'http://localhost:3000' })).toBeNull()
+    expect(configProblem({ AUTH_MODE: 'dev', NODE_ENV: 'development' })).toBeNull()
   })
 })
 

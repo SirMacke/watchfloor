@@ -125,11 +125,14 @@ decision itself is the pure function `authorize` in
 | `AUTH_MODE` | Behaviour |
 |---|---|
 | `cloudflare` | Verify `Cf-Access-Jwt-Assertion`: RS256 only, issuer `https://<CF_ACCESS_TEAM_DOMAIN>`, audience in `CF_ACCESS_AUD`, keys from `/cdn-cgi/access/certs` (cached). Missing token or bad token → 401. Missing configuration or unreachable keys → 503 |
+| `local` | Single user, no identity check (identity `{ subject: 'local' }`), allowed in production. Needs at least one origin in `WATCHFLOOR_ORIGINS` (http allowed), else 503 for every request. The `Host` header must be the host of one of those origins, else 403 (DNS rebinding). For `pnpm local`, `deploy/compose.local.yml` and authenticating reverse proxies |
 | `dev` | No identity. Only for a loopback client with a local `Host`, and never when `NODE_ENV=production` (403). `NODE_ENV` is inlined at build time, so a production build cannot be switched |
 | anything else, or unset | 503 for every request |
 
 After identity, any non-GET request needs an `Origin` header listed in
-`WATCHFLOOR_ORIGINS` (comma-separated, bare origins) or gets 403.
+`WATCHFLOOR_ORIGINS` (comma-separated, bare origins; https only in `cloudflare`
+mode) or gets 403. At startup the plugin logs one `[access]` line when the
+configuration denies (`configProblem`), or the served origins in local mode.
 
 Other behaviour:
 

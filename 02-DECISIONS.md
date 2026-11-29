@@ -168,3 +168,13 @@ server and in CI. The rev5 charts are hand-built SVG with exact styling and
 interactions, so the app ports them to Vue components instead of re-creating
 them in ECharts (supersedes the ECharts choice in plan §4 for these charts;
 ECharts stays an option for heavier charts later).
+
+## D-0024 — Local single-user auth mode; Cloudflare Access optional (2026-11-29)
+
+To make the repository usable by others, `AUTH_MODE=local` joins `cloudflare` and `dev`: one user, no
+sign-in in the app, allowed in production, enabled only explicitly (`pnpm local`, `deploy/compose.local.yml`,
+or `.env`). It fails closed without `WATCHFLOOR_ORIGINS`, serves only the hosts of those origins (DNS
+rebinding) and keeps the Origin check on changes. The port binding (loopback by default), a VPN or SSH
+tunnel, or an authenticating reverse proxy is the gate. Cloudflare Access stays the default in Compose and the
+documented hardening. A built-in login (passkeys or OIDC, as the architecture research proposed) remains a
+later option. Audit and open owner decisions: `research/2026-11-29-public-readiness.md`.

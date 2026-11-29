@@ -50,6 +50,10 @@ jobs:
           # synthetic demo dataset in a fresh PGlite directory.
           WATCHFLOOR_DEMO: "1"
           WATCHFLOOR_PGLITE_DIR: ${{ runner.temp }}/smoke-pglite
+      # `pnpm local` as a new user runs it: single-user local mode on an empty database, no demo data,
+      # host and origin checks, a first holder, account and value through the API.
+      - name: Local-mode smoke test (pnpm local)
+        run: pnpm --filter @watchfloor/web smoke:local
 
   database:
     name: Database tests (Postgres 17)
@@ -142,7 +146,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Lint deploy scripts
-        run: shellcheck deploy/build-image.sh deploy/backup/*.sh
+        run: shellcheck deploy/build-image.sh deploy/init-env.sh deploy/backup/*.sh
       # The release build itself: both images tagged with the commit, saved with `docker save | gzip`,
       # SHA-256 and image IDs next to the archive. Nothing is pushed to a registry.
       - name: Build and save the release images
@@ -299,6 +303,34 @@ jobs:
           if AGE_IDENTITY_FILE="$t/key.txt" EVIDENCE_DIR="$t/evidence" bash backup/restore-test.sh nightly-20000101T000000Z; then
             echo "::error::restore-test accepted a tampered set"; exit 1
           fi
+      # The documented no-Cloudflare path: the same stack with compose.local.yml, which publishes the app on
+      # 127.0.0.1:3000 in local mode. Runs last because it recreates web on a network of its own.
+      - name: Local mode overlay (compose.local.yml)
+        working-directory: deploy
+        env:
+          WATCHFLOOR_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+        run: |
+          dcl() { docker compose --env-file .env.example -f docker-compose.yml -f compose.local.yml "$@"; }
+          dcl config --quiet
+          dcl up -d web
+          web="$(dcl ps -q web)"
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' "$web")" = healthy ] && break
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' "$web")" = healthy ]
+          # Published on loopback only, and the app no longer sits on the external tunnel network.
+          docker port "$web"
+          [ "$(docker port "$web" 3000/tcp)" = 127.0.0.1:3000 ]
+          docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$web" | grep -q watchfloor_edge
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          [ "$(code -H 'Host: localhost:3000' http://127.0.0.1:3000/)" = 200 ]
+          [ "$(code -H 'Host: localhost:3000' http://127.0.0.1:3000/api/meta)" = 200 ]
+          [ "$(code -H 'Host: attacker.example.test' http://127.0.0.1:3000/api/meta)" = 403 ]
+          post() { code -X POST -H 'Content-Type: application/json' -d '{"name":"Synthetic","kind":"person"}' -H 'Host: localhost:3000' "$@"; }
+          [ "$(post http://127.0.0.1:3000/api/entities)" = 403 ]
+          [ "$(post -H 'Origin: http://localhost:3000' http://127.0.0.1:3000/api/entities)" = 200 ]
+          dcl logs --no-color web | grep -q 'AUTH_MODE=local'
       - name: Logs on failure
         if: failure()
         working-directory: deploy

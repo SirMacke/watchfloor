@@ -5,6 +5,9 @@ import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jos
  * `server/middleware/00-security.ts` adapts it to Nitro.
  *
  * AUTH_MODE=cloudflare  Verify the `Cf-Access-Jwt-Assertion` header on every request.
+ * AUTH_MODE=local       Single user, no sign-in in the app. Opt-in for a trusted machine or network, or behind
+ *                       a reverse proxy that authenticates. Needs WATCHFLOOR_ORIGINS, and the Host header
+ *                       must name one of those origins (blocks DNS rebinding). Allowed in production.
  * AUTH_MODE=dev         No identity check; only for loopback clients outside production.
  * anything else         Deny everything (503).
  */
@@ -69,21 +72,52 @@ function remoteKeys(issuer: string) {
 const isLocal = (request: AccessRequest) =>
   !!request.peer && loopback.has(request.peer) && !!request.host && localHost.test(request.host)
 
-/** Origins that may send mutations. Each entry must be a bare origin; https unless in dev mode. */
+/** Identity of every request in local mode: there is one user and the app does not sign anyone in. */
+export const LOCAL_IDENTITY: Identity = { subject: 'local' }
+
+/**
+ * Origins that may send mutations. Each entry must be a bare origin; https unless in dev or local mode
+ * (a loopback or LAN address often has no certificate).
+ */
 export function allowedOrigins(config: AccessConfig, host?: string): Set<string> {
   const dev = config.AUTH_MODE === 'dev'
+  const plainHttp = dev || config.AUTH_MODE === 'local'
   const candidates = list(config.WATCHFLOOR_ORIGINS)
   if (dev && !candidates.length && host) candidates.push(`http://${host}`)
   const origins = new Set<string>()
   for (const candidate of candidates) {
     try {
       const url = new URL(candidate)
-      if (url.origin === candidate && (url.protocol === 'https:' || (dev && url.protocol === 'http:'))) {
+      if (url.origin === candidate && (url.protocol === 'https:' || (plainHttp && url.protocol === 'http:'))) {
         origins.add(candidate)
       }
     } catch { /* not an origin: ignored, so a typo denies instead of widening */ }
   }
   return origins
+}
+
+/**
+ * What is wrong with the gate's configuration, for one log line at startup, or null when it can serve.
+ * The gate denies on its own; this only tells a new operator why.
+ */
+export function configProblem(config: AccessConfig): string | null {
+  const deniedAll = 'every request is denied (503)'
+  switch (config.AUTH_MODE) {
+    case 'cloudflare': {
+      const team = config.CF_ACCESS_TEAM_DOMAIN?.trim()
+      if (!team || !teamDomain.test(team) || !list(config.CF_ACCESS_AUD).length) {
+        return `AUTH_MODE=cloudflare needs CF_ACCESS_TEAM_DOMAIN (<team>.cloudflareaccess.com) and CF_ACCESS_AUD: ${deniedAll}`
+      }
+      return allowedOrigins(config).size ? null : 'WATCHFLOOR_ORIGINS has no https origin: changes are refused (403)'
+    }
+    case 'local':
+      return allowedOrigins(config).size ? null
+        : `AUTH_MODE=local needs WATCHFLOOR_ORIGINS, e.g. http://localhost:3000: ${deniedAll}`
+    case 'dev':
+      return config.NODE_ENV === 'production' ? 'AUTH_MODE=dev is refused by a production build: every request is denied (403)' : null
+    default:
+      return `AUTH_MODE is ${config.AUTH_MODE ? 'not one of cloudflare, local, dev' : 'not set'}: ${deniedAll}`
+  }
 }
 
 export async function authorize(
@@ -101,6 +135,15 @@ export async function authorize(
   let identity: Identity | null = null
   if (config.AUTH_MODE === 'dev') {
     if (config.NODE_ENV === 'production' || !isLocal(request)) return deny(403)
+  } else if (config.AUTH_MODE === 'local') {
+    // No identity to check, so the configuration is the only boundary: without origins, deny everything.
+    const origins = allowedOrigins(config)
+    if (!origins.size) return deny(503)
+    // A page on another site that re-points its own hostname at this server (DNS rebinding) sends its own
+    // Host. Only the configured hostnames are served. Behind a proxy, the proxy must pass the original Host.
+    const hosts = new Set([...origins].map(origin => new URL(origin).host))
+    if (!request.host || !hosts.has(request.host.toLowerCase())) return deny(403)
+    identity = LOCAL_IDENTITY
   } else if (config.AUTH_MODE === 'cloudflare') {
     const team = config.CF_ACCESS_TEAM_DOMAIN?.trim()
     const audience = list(config.CF_ACCESS_AUD)

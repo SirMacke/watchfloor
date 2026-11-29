@@ -1,0 +1,25 @@
+# Overlay for running the stack without Cloudflare or a reverse-proxy container (docs/self-hosting.md):
+# single-user local mode, the app published on one host port, by default loopback only.
+#
+#   ./init-env.sh --local
+#   docker compose -f docker-compose.yml -f compose.local.yml up -d --build
+#   open http://localhost:3000
+#
+# Using this file is the explicit opt-in to AUTH_MODE=local: the app asks nobody to sign in, so anyone
+# who can reach the port can read and change everything. Keep WATCHFLOOR_BIND at 127.0.0.1 unless the
+# network is yours alone, and put an authenticating reverse proxy with TLS in front for anything wider.
+# WATCHFLOOR_ORIGINS must list the address you open in the browser (e.g. http://localhost:3000);
+# requests naming any other host are refused.
+services:
+  web:
+    environment:
+      AUTH_MODE: local
+    ports:
+      - "${WATCHFLOOR_BIND:-127.0.0.1}:${WATCHFLOOR_PORT:-3000}:3000"
+
+networks:
+  # A network of the stack's own instead of the external tunnel network: published ports and outbound
+  # requests (FX rates) need a non-internal network, and nothing has to exist beforehand.
+  tunnel:
+    external: false
+    name: watchfloor_edge

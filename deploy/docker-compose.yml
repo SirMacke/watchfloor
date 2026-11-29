@@ -1,11 +1,15 @@
-# Generic self-hosted stack: the web app, a one-shot migration job and Postgres 17, reachable
-# only through a Cloudflare Tunnel that sits behind Cloudflare Access. See README.md.
+# Generic self-hosted stack: the web app, a one-shot migration job and Postgres 17. See README.md.
 #
-#   cp .env.example .env    # then fill it in
+#   ./init-env.sh           # .env with generated secrets; then fill in the rest
 #   docker compose up -d --build
 #
+# The web app is reachable only over the external "tunnel" network, which a Cloudflare Tunnel or your
+# own reverse-proxy container shares. AUTH_MODE picks the identity check: cloudflare (default, verifies
+# Cloudflare Access) or local (single user, no sign-in; put an authenticating proxy in front for remote use).
+# Without a tunnel or proxy, add compose.local.yml: it publishes the app on 127.0.0.1:3000 in local mode.
+#
 # Start order: db (healthy) → migrate (runs once, exits 0) → web (healthy).
-# Nothing here publishes a host port. The only way in is the external tunnel network.
+# This file publishes no host port.
 name: watchfloor
 
 x-hardening: &hardening
@@ -97,9 +101,11 @@ services:
     restart: unless-stopped
     user: "1000:1000"
     environment:
-      AUTH_MODE: cloudflare
-      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:?set the Access team domain}
-      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?set the Access application audience tag}
+      # cloudflare or local (docs/configuration.md). A cloudflare instance without both CF_ACCESS_* values
+      # denies every request (503) and says why in its log.
+      AUTH_MODE: ${AUTH_MODE:-cloudflare}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
       WATCHFLOOR_ORIGINS: ${WATCHFLOOR_ORIGINS:?set the public origins}
       # Runtime role: rows only, no DDL. Never the migration role.
       PGHOST: db
@@ -108,6 +114,13 @@ services:
       PGUSER: ${WATCHFLOOR_APP_DB_USER:-watchfloor_app}
       PGPASSWORD: ${WATCHFLOOR_APP_DB_PASSWORD:?set the app role password}
       TZ: ${TZ:-Europe/Stockholm}
+      # Reporting currency and the timezone that decides month-ends (docs/configuration.md).
+      WATCHFLOOR_BASE_CURRENCY: ${WATCHFLOOR_BASE_CURRENCY:-SEK}
+      WATCHFLOOR_TIMEZONE: ${WATCHFLOOR_TIMEZONE:-Europe/Stockholm}
+      # Optional; empty means the built-in default.
+      WATCHFLOOR_DEMO: ${WATCHFLOOR_DEMO:-}
+      WATCHFLOOR_SCHEDULER: ${WATCHFLOOR_SCHEDULER:-}
+      WATCHFLOOR_FX_REFRESH_AT: ${WATCHFLOOR_FX_REFRESH_AT:-}
       # Uploaded statements are kept encrypted (AES-256-GCM per file, data keys wrapped by this key).
       WATCHFLOOR_MASTER_KEY: ${WATCHFLOOR_MASTER_KEY:?set the archive master key}
       WATCHFLOOR_MASTER_KEY_VERSION: ${WATCHFLOOR_MASTER_KEY_VERSION:-v1}
@@ -127,7 +140,7 @@ services:
     networks:
       db: {}
       tunnel:
-        # The tunnel's public hostname points at http://watchfloor:3000.
+        # The tunnel's public hostname (or your proxy's upstream) points at http://watchfloor:3000.
         aliases: [watchfloor]
     healthcheck:
       # Loopback-only readiness endpoint: needs no Access token, invisible from the network.
@@ -141,10 +154,11 @@ networks:
   # Database traffic only. No route to the host or the internet.
   db:
     internal: true
-  # Created outside this file and shared with the cloudflared container.
+  # Created outside this file and shared with the cloudflared or reverse-proxy container.
+  # compose.local.yml replaces it with a network of its own.
   tunnel:
     external: true
-    name: ${TUNNEL_NETWORK:?set the name of the tunnel's Docker network}
+    name: ${TUNNEL_NETWORK:-cloudflare-tunnel}
 
 volumes:
   db-data:

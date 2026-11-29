@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { H3Event } from 'h3'
-import { authorize, type AccessConfig, type Identity } from '../utils/access'
+import { allowedOrigins, authorize, configProblem, type AccessConfig, type Identity } from '../utils/access'
 
 /**
  * Request gate and security headers (plan §8).
@@ -108,4 +108,11 @@ const gate = defineEventHandler(async (event) => {
 
 export default defineNitroPlugin((nitro) => {
   nitro.h3App.stack.unshift({ route: '/', handler: gate })
+  // One line at startup so a misconfigured instance says why it denies, instead of only 503s in the browser.
+  const config = settings()
+  const problem = configProblem(config)
+  if (problem) console.warn(`[access] ${problem}`)
+  else if (config.AUTH_MODE === 'local') {
+    console.info(`[access] AUTH_MODE=local: no sign-in in the app; serving ${[...allowedOrigins(config)].join(', ')} only`)
+  }
 })
