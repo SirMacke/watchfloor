@@ -82,7 +82,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     expect('only brokerage is drawn', await shownClasses(), list => list.join() === 'broker')
     expect('heading', (await page.locator('.isolated-head h2').innerText()).trim(), text => text.startsWith('Brokerage'))
     expect('link to the class page', await page.locator('.isolated-link').getAttribute('href'), '/assets/brokerage')
-    expect('change table marks it', await page.locator('.change-table .class-pick[aria-pressed="true"]').innerText(), text => text.trim() === 'Brokerage')
+    expect('change table marks it', await page.locator('.change-table tr.is-focus th').innerText(), text => text.trim() === 'Brokerage')
     await fits()
     await page.mouse.move(2, 2)
     await shot('isolated')
@@ -93,11 +93,16 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
 
   await step('legends', async () => {
     await go('/')
-    await page.locator('.change-table .class-pick', { hasText: 'Crypto' }).click()
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('class') === 'crypto')
-    expect('change-table row isolates', await shownClasses(), list => list.join() === 'crypto')
-    await page.keyboard.press('Escape')
-    await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
+    if (phone) {
+      // On a touch screen the change table is read only (its rows are too close for a finger); the allocation picks.
+      expect('no buttons in the change table', await page.locator('.change-table .class-pick').count(), 0)
+    } else {
+      await page.locator('.change-table .class-pick', { hasText: 'Crypto' }).click()
+      await page.waitForFunction(() => new URL(location.href).searchParams.get('class') === 'crypto')
+      expect('change-table row isolates', await shownClasses(), list => list.join() === 'crypto')
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
+    }
     const entry = page.locator('.allocation-legend .class-pick', { hasText: 'Cash' })
     await entry.click()
     await page.waitForFunction(() => new URL(location.href).searchParams.get('class') === 'cash')

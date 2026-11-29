@@ -384,7 +384,7 @@ const inserted = computed(() => result.value ? Object.values(result.value.insert
               <select id="i-holder" v-model="sie.holderId" required><option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}</option></select>
             </EntryField>
             <EntryField label="Contributions" for="i-cond" hint="Tick if shareholder contributions on account 2093 are conditional (repayable).">
-              <input id="i-cond" v-model="sie.conditional" type="checkbox"><span class="micro">Conditional</span>
+              <label class="check-line"><input id="i-cond" v-model="sie.conditional" type="checkbox"><span class="micro">Conditional</span></label>
             </EntryField>
             <EntryField label="Books complete to" for="i-covered" hint="Last date the bookkeeping is finished. Later months count as preliminary.">
               <input id="i-covered" v-model="sie.coveredThrough" type="date">

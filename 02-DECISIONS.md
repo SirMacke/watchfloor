@@ -224,3 +224,28 @@ had no backup at all.
   `packages/db/src/backup/tar.ts` because external `tar` is unreliable on Windows.
 - **Keys stay apart:** the sets never contain `master.key` or `WATCHFLOOR_MASTER_KEY`; the docs say to keep the age
   private key and the master key in a password manager, never on the server or next to the sets.
+
+## D-0027 — Touch: 44 px controls, the menu stays, chart detail docked, the background starts still (2026-11-29)
+
+From the mobile audit of 29 Nov (929 of 1 004 controls under 44 px at 390 px; fields that make an iPhone zoom; two
+width ranges that overlapped). The rules, so later pages follow them:
+
+- **Size follows the pointer, not the width.** Under `pointer: coarse` every control is at least 44 px (`--tap`) in
+  its smaller dimension and every field has 16 px text. A mouse keeps the dense layout at any width. A control that
+  is drawn smaller (the round buttons of the top bar, a trail link, a chip) keeps its drawn size inside a box of
+  that size; boxes of two controls never overlap. Where rows are too close for that and taller rows would cost more
+  than they give, the control is dropped on touch instead: the class names in the Overview's change table are plain
+  text there, and the chart and the allocation pick a class.
+- **Top bar.** One row while both sides fit beside a centred menu; two rows up to 860 px. In two rows the menu row
+  stays at the top while the page scrolls (not on a screen under 520 px high) and the brand row scrolls away.
+- **History head.** Below 660 px (760 px on touch) it is laid out in rows, with the forecast switch and the ranges
+  directly above the plot in both the normal and the drill-down state.
+- **Chart detail on touch.** A tap selects a month; its detail is docked across the edge of the screen that is
+  farther from the plot and stays there while a sideways drag walks the months. Up and down scrolls the page and
+  dismisses it. The two company charts have the same detail.
+- **Background.** Refines D-0021: the clouds drift by default only on a screen with a mouse. On a phone or a touch
+  screen the field starts still (it costs about 12 composited frames a second and six screen-sized layers when
+  moving) and the switch in the top bar turns the motion on. Reduced motion leaves no animation and no layer.
+- **Text and fonts.** Nothing that carries information is under 12 px; the unit after a figure may be 11 px. The
+  font stacks name the Windows faces first and then each platform's own (San Francisco, Roboto).
+- Rates on Planning can be negative, so they keep the full keyboard on touch; amounts get the number pad.

@@ -54,10 +54,16 @@ const toColumn = (d: WealthMonth, projected: boolean, step: number): Column => (
   gap: d.gap, projected, step,
 })
 
-const { host, width, height, ready, viewBox, selected, anchor, select, hit, dismiss, listeners } = usePlot({
+const { host, width, height, ready, viewBox, selected, anchor, select, hit, dismiss, fromTouch, listeners } = usePlot({
   count: () => series.value.length,
   center: index => layout.value.x(index),
   start: () => past.value - 1,
+  // A finger walking the months reads them; it aims at no class until it taps one.
+  scrubbed: () => {
+    onFlag.value = false
+    touched.value = true
+    aimed.value = null
+  },
 })
 const compactPlot = computed(() => width.value < 520)
 
@@ -115,7 +121,7 @@ const layout = computed(() => {
   // A little headroom, so the tallest column and its flag never touch the top line.
   const scale = niceScale(peak * 1.04, small || height.value < 300 ? 4 : 5)
   const labels = scale.marks.map(mark => compact(mark))
-  const left = Math.max(...labels.map(text => text.length)) * (small ? 6.1 : 7.3) + (small ? 9 : 12)
+  const left = Math.max(...labels.map(text => text.length)) * 7.3 + (small ? 8 : 12)
   const right = width.value - 5
   const top = small ? 26 : 36, bottom = height.value - 27
   const count = Math.max(1, series.value.length)
@@ -212,7 +218,7 @@ const markers = computed(() => {
 const axis = computed(() => {
   const { x, left, right, slot, small } = layout.value
   const cols = series.value, step = stride.value
-  const room = small ? 38 : 58
+  const room = small ? 42 : 58
   const labels: { x: number; text: string; anchor: 'middle' | 'start' }[] = []
   const ticks: number[] = []
   // Months between labels: the densest calendar rhythm that leaves each label its room.
@@ -321,7 +327,7 @@ function inspect(index: number, flag: boolean) {
       onFlag.value = flag
       const key = flag ? null : segmentUnder(index, event)
       // A mouse click picks the class at once. A tap first shows the month; a second tap on the class picks it.
-      touched.value = (event as PointerEvent).pointerType === 'touch'
+      touched.value = fromTouch(event)
       const pick = key && (!touched.value || (selected.value === index && aimed.value === key))
       aimed.value = key
       handlers.click(event)
@@ -370,7 +376,8 @@ const faded = (key: AssetClass) => Boolean(aimed.value && !props.only && aimed.v
 
 <template>
   <div ref="host" class="plot wealth-plot" role="group" tabindex="0" :aria-label="label" :data-aim="aimed ?? undefined"
-    @keydown="onKeydown" @pointerleave="onLeave" @blur="onBlur">
+    @keydown="onKeydown" @pointerdown="listeners.pointerdown" @pointermove="listeners.pointermove" @pointerup="listeners.pointerup"
+    @pointercancel="listeners.pointercancel" @pointerleave="onLeave" @blur="onBlur">
     <svg aria-hidden="true" :viewBox="viewBox">
       <template v-if="ready">
         <defs>

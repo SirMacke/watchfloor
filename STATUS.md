@@ -28,6 +28,12 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - **Addresses (D-0025):** accounts at `/accounts/<slug>`, asset classes at `/assets/<class>`. The slug follows
   the account's name; account ids, slugs from before a rename and the old `/accounts/<class>` pages redirect
   with a 301. The API takes a slug or an id.
+- **Phones and tablets (D-0027):** under a coarse pointer every control is at least 44 px and every field has
+  16 px text; a mouse keeps the dense layout. Up to 860 px the top bar takes two rows and its menu row stays
+  when the page scrolls. A tap on a chart docks the month's detail at the edge of the screen away from the plot,
+  and a sideways drag walks the months. The background starts still on a touch screen (the switch in the top
+  bar lets it move). Fonts fall back to each platform's own. `apps/web/test/touch-check.mjs` checks all of it
+  in a browser, from 320 to 1440 px.
 - **Running it:** `pnpm demo` (synthetic data, no Docker), `pnpm local` (your own data on PGlite),
   Docker Compose for a server (`docs/self-hosting.md`). Auth is Cloudflare Access or `AUTH_MODE=local`
   (D-0024).
@@ -44,7 +50,7 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 
 ## In flight
 
-- UI polish rounds from owner review: mobile layout and load performance.
+- Load performance: the rebuild after a save, compressed responses, a stylesheet per page.
 
 ## Next
 
@@ -67,7 +73,11 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - A broker account valued by its total has no screen to record positions by hand: they come from an importer.
   Until then its history stays undivided.
 - A read-model rebuild after a data change takes about 3 s on a real-scale instance.
-- The README screenshots in `design/app-screenshots/` predate the drill-down and the history by holding.
+- A phone hides some columns with no way to show them short of turning it sideways: the 5-year change on the
+  Overview (under 521 px), units and price in holdings, share and 12-month change on class pages.
+- Touch behaviour is checked in desktop Chrome's phone emulation, not on a device: the on-screen keyboard, the
+  iOS focus zoom and the look of the platform fonts on iOS and Android are unverified.
+- On a touch screen the Planning rates keep the full keyboard, because the number pad has no minus sign.
 
 ## Hosting target
 

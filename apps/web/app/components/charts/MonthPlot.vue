@@ -28,7 +28,7 @@ const { host, width, height, ready, viewBox, selected, anchor, select, hit, list
 })
 
 const layout = computed(() => {
-  const left = width.value < 400 ? 32 : 40, right = width.value - 4
+  const left = width.value < 400 ? 36 : 40, right = width.value - 4
   const top = 10, bottom = height.value - 24
   const ceiling = props.guides.at(-1) || 1
   const slot = (right - left) / Math.max(1, props.months.length)

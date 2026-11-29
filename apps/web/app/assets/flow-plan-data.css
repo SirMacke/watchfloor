@@ -89,7 +89,7 @@
 }
 .numeric-control input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .numeric-control input:is(:hover, :focus-visible) { border-color: var(--muted); }
-.numeric-control .micro { width: 45px; font-size: 11px; }
+.numeric-control .micro { width: 46px; font-size: 12px; }
 .page-foot { font-size: 13px; padding-block: 3px; }
 .page-foot b { margin-left: 5px; font-weight: 500; color: var(--ink); }
 .data-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(24px,2.7vw,44px); align-items: start; }
@@ -131,9 +131,13 @@
 .matrix-scroll { overflow: auto; background: var(--panel-solid); border-radius: var(--radius); }
 .matrix { font: 12px var(--sans); }
 .matrix thead { background: var(--raised); }
-.matrix thead th { font-size: 10px; padding: 6px 0; }
+.matrix thead th { font-size: 12px; padding: 6px 0; }
 .matrix th:first-child { text-align: left; padding-left: 11px; }
 .matrix tbody th { font-weight: 400; white-space: nowrap; }
+/* The account names stay in view whenever the months scroll sideways (a phone, or month columns at finger size). */
+.matrix tbody th { position: sticky; left: 0; background: var(--panel-solid); }
+.matrix thead th:first-child { position: sticky; left: 0; background: var(--raised); }
+.matrix tbody tr:hover th { background: #202020; }
 .matrix td { text-align: center; height: 25px; }
 .matrix tbody tr:hover { background: #202020; }
 .matrix .current-month { color: var(--ink); }
@@ -155,7 +159,7 @@
 .close-button { padding: 6px 16px; border-radius: 999px; border-color: var(--ink); background: var(--ink); color: #0b0b0b; font-size: 13px; font-weight: 650; white-space: nowrap; }
 .close-button:not(:disabled):hover { border-color: #fff; background: #fff; }
 .close-button:disabled { border-color: var(--edge); background: var(--raised); color: var(--quiet); font-weight: 400; opacity: 1; }
-.map-key li { gap: 5px; font-size: 11px; color: var(--muted); }
+.map-key li { gap: 5px; font-size: 12px; color: var(--muted); }
 .map-key .coverage-mark { width: 10px; height: 10px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 dialog { padding: 20px; color: var(--ink); background: var(--panel-solid); border: 1px solid var(--axis); border-radius: var(--radius); width: min(420px,90vw); }
@@ -188,16 +192,13 @@ dialog::backdrop { background: #000a; }
 }
 @media (max-width: 520px) {
   .workspace .detail-head { flex-wrap: nowrap; padding-block: 5px; }
-  .period, .micro { font-size: 10px; }
   .flow-heading { padding-bottom: 14px; }
   .flow-stats dt { font-size: 12px; }
   .flow-stats dd { gap: 2px; }
-  .flow-stats .micro { font-size: 10px; }
   .flow-chart-head { flex-wrap: wrap; gap: 7px 10px; }
   .flow-chart-head .series-key { order: 3; flex-basis: 100%; }
   .flow-chart { height: 187px; }
-  .chart-caption, .chart-caption .mono { font-size: 10px; }
-  .chart-caption { gap: 5px; }
+  .chart-caption { gap: 5px; flex-wrap: wrap; row-gap: 2px; padding-block: 6px; }
   .tag-sum { gap: 4px; }
   .section-line h2 { font-size: 16px; }
   .category-list { margin-top: 16px; }
@@ -207,18 +208,16 @@ dialog::backdrop { background: #000a; }
   .fi-pair { gap: 18px; flex-wrap: wrap; }
   .fi-value { font-size: 44px; }
   .case-value { font-size: 26px; }
-  .fi-pair .key-item { font-size: 11px; }
+  .fi-pair .key-item { font-size: 12px; }
   .endpoints dd { font-size: 25px; }
   .endpoints dt { font-size: 12px; }
   .close-panel { padding-inline: 0; }
   .source-table { font-size: 13px; }
   .source-name { gap: 5px; }
-  .source-table td, .source-table thead th { font-size: 11px; }
+  .source-table td, .source-table thead th { font-size: 12px; }
   .source-action { min-width: 45px; padding-inline: 6px; }
   .source-legend { gap: 6px 10px; }
   .matrix { min-width: 510px; }
-  .matrix tbody th { position: sticky; left: 0; background: var(--panel-solid); }
-  .matrix thead th:first-child { position: sticky; left: 0; background: var(--raised); }
   .dialog-value { gap: 9px; }
   .dialog-actions { flex-wrap: wrap; }
 }
@@ -269,4 +268,29 @@ dialog::backdrop { background: #000a; }
   .task-card { grid-template-rows: auto; padding: 13px 14px 14px; }
   .task-number { display: none; }
   .month-main h2 { font-size: 23px; }
+}
+
+/* Touch: 44 px controls (`--tap`) and 16 px fields. */
+@media (pointer: coarse) {
+  /* A link that stands alone is a row a finger can hit; one inside a sentence stays in its line. */
+  :is(.detail-actions, .task-actions, .section-line, .holdings-empty-actions, .dialog-value, .lacking, .close-actions) > .quiet-link,
+  .page-foot a {
+    display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); padding-block: 0;
+  }
+  .section-line > .quiet-link { justify-content: end; margin-block: -8px; }
+  .lacking li { align-items: center; padding-block: 0; }
+  .dialog-row { align-items: center; padding-block: 0; min-height: var(--tap); }
+  .dialog-value { align-items: center; }
+  .input-row { min-height: 52px; }
+  .numeric-control input { width: 96px; min-height: var(--tap); padding: 8px 10px; font-size: 16px; }
+  .year-select { min-height: var(--tap); padding-inline: 10px; font-size: 16px; }
+  .action-button, .source-action, .dialog-actions .action-button, .close-button { min-width: var(--tap); min-height: var(--tap); }
+  .action-button, .dialog-actions .action-button, .close-button { display: inline-flex; align-items: center; justify-content: center; padding-inline: 18px; font-size: 14px; }
+  .source-action { padding-inline: 12px; font-size: 13px; }
+  .source-table tbody th, .source-table td { padding-block: 5px; }
+  .dismiss { min-width: var(--tap); min-height: var(--tap); margin: -9px -11px -9px 0; }
+  /* A month without a value is a link: its cell grows to the size of a finger, so those rows stand out too. */
+  .coverage-link { width: var(--tap); height: var(--tap); }
+  .matrix td:has(.coverage-link) { height: var(--tap); padding: 0; }
+  .matrix thead th:not(:first-child) { min-width: var(--tap); }
 }

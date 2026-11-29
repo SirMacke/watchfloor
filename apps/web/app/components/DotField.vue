@@ -7,13 +7,14 @@
  * (no script, no layout, no repaint of the grid), in small steps a few times a second. A cloud is a box
  * with a radial mask that slides; the dot layer inside it slides the opposite way by the same amount, so
  * the dots stay where they are and only the light moves. Hidden tabs do not render at all.
- * Still when the visitor prefers reduced motion or has switched it off (`useBackdrop`).
+ * Still when the visitor prefers reduced motion or has switched it off, and by default on a phone or a touch
+ * screen (`useBackdrop`). Still, the field is painted once and keeps no layers.
  */
 const { moving } = useBackdrop()
 </script>
 
 <template>
-  <div class="dot-field" :class="{ still: !moving }" aria-hidden="true">
+  <div class="dot-field" :class="{ still: moving === false, moving: moving === true }" aria-hidden="true">
     <div class="dot-cloud cloud-a"><i /></div>
     <div class="dot-cloud cloud-b"><i /></div>
     <div class="dot-cloud cloud-c"><i /></div>

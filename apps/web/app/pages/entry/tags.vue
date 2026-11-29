@@ -55,7 +55,7 @@ watch(month, () => reload())
         </div>
         <form class="fields" @submit.prevent="addTag">
           <EntryField label="Tag" for="t-name">
-            <input id="t-name" v-model="tagName" maxlength="60" required placeholder="Name" autocomplete="off">
+            <input id="t-name" v-model="tagName" maxlength="60" required placeholder="Name" autocomplete="off" enterkeyhint="done">
             <button type="submit" class="secondary">Add</button>
           </EntryField>
         </form>
@@ -86,7 +86,7 @@ watch(month, () => reload())
           <h2 id="movements-title">Movements</h2>
           <div class="actions">
             <label class="note"><input v-model="spendingOnly" type="checkbox"> Spending</label>
-            <input v-model="month" type="month" aria-label="Month" :max="context.currentMonth">
+            <input v-model="month" type="month" aria-label="Month" :max="context.currentMonth" placeholder="YYYY-MM" pattern="\d{4}-\d{2}">
           </div>
         </div>
         <div v-if="shown.length" class="entry-surface">

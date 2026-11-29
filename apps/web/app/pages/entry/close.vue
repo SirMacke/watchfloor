@@ -63,7 +63,7 @@ async function correct() {
         </div>
         <form class="fields" @submit.prevent="closeMonth">
           <EntryField label="Month" for="c-month" hint="Any finished month, the oldest first if several are waiting.">
-            <input id="c-month" v-model="month" type="month" :max="context.currentMonth" required>
+            <input id="c-month" v-model="month" type="month" :max="context.currentMonth" required placeholder="YYYY-MM" pattern="\d{4}-\d{2}">
             <button type="submit" class="primary" :disabled="!!busy || closed.has(month)" :aria-busy="busy === 'close'">
               {{ busy === 'close' ? 'Closing…' : closed.has(month) ? 'Closed' : 'Close month' }}
             </button>
@@ -74,7 +74,7 @@ async function correct() {
         <p class="entry-copy">A value arrived late or was wrong? Enter the right value first, then update here. Every closed month whose figures changed gets a new version; the old one is kept.</p>
         <form class="fields" aria-labelledby="corrections-title" @submit.prevent="correct">
           <EntryField label="Reason" for="c-reason" hint="A few words on why, kept with the new version.">
-            <input id="c-reason" v-model="reason" class="grow" minlength="3" maxlength="300" required placeholder="e.g. late statement" autocomplete="off">
+            <input id="c-reason" v-model="reason" class="grow" minlength="3" maxlength="300" required placeholder="e.g. late statement" autocomplete="off" enterkeyhint="done">
             <button type="submit" class="secondary" :disabled="!!busy || reason.trim().length < 3 || !context.closes.length" :aria-busy="busy === 'correct'">
               {{ busy === 'correct' ? 'Updating…' : 'Update closed months' }}
             </button>

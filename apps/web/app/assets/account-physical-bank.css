@@ -19,7 +19,7 @@
 .account-secondary { padding-bottom: 3px; text-align: right; }
 .account-secondary dt { margin-bottom: 5px; }
 .account-secondary .number { font-size: clamp(23px, 3vw, 37px); }
-.account-secondary .unit { font-size: .43em; }
+.account-secondary .unit { font-size: max(11px, .43em); }
 .account-chart-controls {
   justify-content: start;
   gap: 13px;
@@ -101,7 +101,7 @@
 .event-title { display: block; font-size: 14px; font-weight: 600; }
 .event-item { display: block; color: var(--muted); font-size: 13px; }
 .event-amount { text-align: right; color: var(--ink); }
-.event-amount small { display: block; margin-top: 3px; font-size: 11px; }
+.event-amount small { display: block; margin-top: 3px; font-size: 12px; }
 
 @media (max-width: 960px) {
   .detail-grid { grid-template-columns: minmax(0, 1fr); }
@@ -112,11 +112,11 @@
 @media (max-width: 600px) {
   .detail-grid { gap: 17px; }
   .account-history { padding-inline: var(--pad); }
-  .account-chart-controls { gap: 8px; margin-top: 12px; }
+  .account-chart-controls { flex-wrap: wrap; gap: 4px 8px; margin-top: 12px; }
   .account-chart-controls h3 { font-size: 14px; }
   .account-chart-controls .series-key { gap: 7px; }
   .account-chart-controls .segments { gap: 0; }
-  .account-detail .consent { font-size: 11px; }
+  .account-detail .consent { font-size: 12px; }
   .account-table :is(th, td) { padding: 9px 10px; }
   .account-table-wrap:has(:is(.register-table, .movements-table)) { overflow: hidden; }
   :is(.register-table, .movements-table) { display: block; white-space: normal; }
@@ -159,7 +159,7 @@
   .register-table .field-label {
     display: block;
     color: var(--quiet);
-    font: 11px/1.35 var(--sans);
+    font: 12px/1.35 var(--sans);
   }
   .register-table td:last-child .field-label { display: inline; margin-right: 6px; }
   .movements-table :is(.movement-type, .native) { white-space: nowrap; }
@@ -169,4 +169,10 @@
 @media (max-width: 360px) {
   .account-history .chart-number { font-size: 39px; }
   .account-secondary .number { font-size: 21px; }
+}
+
+/* Touch: a link in a table cell is a 44 px (`--tap`) target; the row takes its height from it. */
+@media (pointer: coarse) {
+  .account-table .evidence { display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); margin-block: -10px; }
+  .account-chart-controls .segments { gap: 0; }
 }

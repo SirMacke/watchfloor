@@ -29,8 +29,11 @@
   --header-height: 58px;
   --top-space: 14px;
   --bottom-space: 14px;
-  --sans: "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
-  --mono: "Cascadia Mono", Consolas, monospace;
+  /* The Windows faces the design was drawn in, then each platform's own: San Francisco, Roboto. */
+  --sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
+  --mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, "Roboto Mono", Consolas, monospace;
+  /* The smallest side of anything a finger has to hit (used under `pointer: coarse`). */
+  --tap: 44px;
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -81,12 +84,27 @@ body {
 /*
  * Very slow drift and fade. Only transform and opacity change, in steps of about a pixel two or three times
  * a second: the compositor moves ready-made layers and nothing is repainted. No script is involved.
+ *
+ * Moving costs six screen-sized layers that are composited for as long as the page is open. So it moves by
+ * default only on a screen with a mouse; a phone or a touch screen starts with the still field (one painted
+ * layer) and moves when asked to (`.moving`, the switch in the top bar). All of it sits inside
+ * `no-preference`, so reduced motion leaves neither an animation nor a layer.
  */
-.dot-field:not(.still) .dot-cloud {
-  animation: dot-orbit var(--turn) steps(36) infinite, dot-breathe var(--breath) steps(48) var(--phase) infinite;
-  will-change: transform, opacity;
+@media (prefers-reduced-motion: no-preference) {
+  .dot-field.moving .dot-cloud {
+    animation: dot-orbit var(--turn) steps(36) infinite, dot-breathe var(--breath) steps(48) var(--phase) infinite;
+    will-change: transform, opacity;
+  }
+  .dot-field.moving .dot-cloud i { animation: dot-orbit var(--turn) steps(36) infinite; will-change: transform; }
+  /* Before the page script has read the stored choice, the default follows the device. */
+  @media (pointer: fine) and (min-width: 721px) {
+    .dot-field:not(.still) .dot-cloud {
+      animation: dot-orbit var(--turn) steps(36) infinite, dot-breathe var(--breath) steps(48) var(--phase) infinite;
+      will-change: transform, opacity;
+    }
+    .dot-field:not(.still) .dot-cloud i { animation: dot-orbit var(--turn) steps(36) infinite; will-change: transform; }
+  }
 }
-.dot-field:not(.still) .dot-cloud i { animation: dot-orbit var(--turn) steps(36) infinite; will-change: transform; }
 /* One slow lap around an ellipse that starts and ends at the resting position. */
 @keyframes dot-orbit {
   0%, 100% { transform: translate3d(0, 0, 0); }
@@ -101,9 +119,6 @@ body {
 @keyframes dot-breathe {
   0%, 100% { opacity: 1; }
   50% { opacity: .42; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dot-field .dot-cloud, .dot-field .dot-cloud i { animation: none !important; will-change: auto; }
 }
 a { color: inherit; text-decoration: none; }
 button, select { font: inherit; color: inherit; cursor: pointer; }
@@ -122,7 +137,8 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 
 .topbar .frame {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* The menu is centred on the page while both sides have room. A side is never narrower than what it holds. */
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   min-height: var(--header-height);
   gap: 12px;
@@ -148,10 +164,10 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   text-underline-offset: 6px;
 }
 .header-meta { justify-self: end; display: flex; align-items: center; gap: 13px; white-space: nowrap; }
-.demo { color: var(--quiet); font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; }
+.demo { color: var(--quiet); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .clock { display: flex; align-items: baseline; gap: 7px; line-height: 1; }
 .clock b { font-size: 19px; font-weight: 500; letter-spacing: -.045em; }
-.clock small { color: var(--quiet); font-size: 11px; }
+.clock small { color: var(--quiet); font-size: 12px; }
 .segments {
   display: inline-flex;
   align-items: center;
@@ -173,7 +189,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   display: grid;
   gap: 0;
   grid-template-rows: minmax(0, 1fr) auto;
-  min-height: 780px;
+  min-height: 640px;
   height: calc(100svh - var(--header-height) - var(--top-space) - var(--bottom-space));
   margin-block: var(--top-space) var(--bottom-space);
 }
@@ -189,7 +205,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 }
 .unit {
   color: var(--muted);
-  font-size: .26em;
+  font-size: max(11px, .26em);
   font-weight: 550;
   letter-spacing: .015em;
   margin-inline-start: .45em;
@@ -262,7 +278,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   content: "";
   position: absolute;
   right: 10px;
-  top: 12px;
+  top: calc(50% - 5px);
   width: 6px;
   height: 6px;
   border-right: 1px solid var(--muted);
@@ -289,7 +305,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .hatch { border: 1px solid #a7a7a7; background: repeating-linear-gradient(135deg, #191919 0 2px, #c3c3c3 2px 3px, #191919 3px 5px); }
 .plot { position: relative; min-width: 0; }
 .plot > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.wealth-plot { flex: 1; min-height: 340px; }
+.wealth-plot { flex: 1; min-height: 220px; }
 .axis-label {
   fill: var(--quiet);
   stroke: var(--panel-solid);
@@ -422,16 +438,8 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   .is-isolated .ranges { grid-area: 2 / 2; }
 }
 @media (max-width: 520px) {
-  /* Phone: the way back and the ranges share the first line; the class, its value and its page follow. */
-  .chart-head.is-isolated { grid-template-columns: minmax(0, 1fr) auto; }
-  .is-isolated .isolated-head { display: contents; }
-  .is-isolated .back-all { grid-area: 1 / 1; justify-self: start; }
-  .is-isolated .ranges { grid-area: 1 / 2; }
-  .is-isolated .isolated-head h2 { grid-area: 2 / 1; }
-  .is-isolated .isolated-value { grid-area: 2 / 2; justify-self: end; font-size: 12px; }
+  .is-isolated .isolated-value { font-size: 12px; }
   .is-isolated .isolated-value span { display: none; }
-  .is-isolated .isolated-link { grid-area: 3 / 1; min-height: 32px; }
-  .is-isolated .chart-key { grid-area: 3 / 2; justify-self: end; }
   .class-pick { margin-block: -7px; padding-block: 7px; }
 }
 .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--swatch); flex: none; }
@@ -455,7 +463,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .metric-copy { display: grid; gap: 6px; }
 /* Owner fix (D-0022): key figures are clearly secondary, about a third of the hero number at every width. */
 .metric .number { font-size: clamp(26px, 2.5vw, 45px); }
-.metric .unit { font-size: .3em; }
+.metric .unit { font-size: max(11px, .3em); }
 .metric-note { color: var(--quiet); font: 13px var(--mono); }
 .status-strip {
   min-height: 44px;
@@ -524,7 +532,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .chart-number { font-size: clamp(53px, 5.2vw, 84px); margin-top: 5px; }
 .chart-subhead { color: var(--muted); font-size: 13px; margin-block: 16px 1px; }
 .chart-subhead h3 { color: var(--ink); }
-.chart-subhead .mono { font-size: 11px; }
+.chart-subhead .mono { font-size: 12px; }
 .series-key { display: flex; align-items: center; gap: 11px; }
 .series-key span { display: inline-flex; align-items: center; gap: 5px; }
 .company-color { --swatch: var(--company); }
@@ -577,13 +585,59 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 @media (max-width: 840px) {
   .chart-pair { grid-template-columns: 1fr; }
 }
+@media (max-width: 860px) {
+  /*
+   * Narrow: the bar takes two rows, the brand with the clock and then the menu. The menu row stays at the top
+   * while the page scrolls (the bar sticks with its first row pushed out of view), so a long page keeps its way out.
+   */
+  :root { --bar-top: 8px; --bar-row: 32px; --bar-menu: 38px; }
+  html { scroll-padding-top: calc(var(--bar-menu) + 10px); }
+  .topbar { position: sticky; z-index: 3; top: calc(-1 * (var(--bar-top) + var(--bar-row))); background: var(--plane); }
+  /* What scrolls under the bar fades out instead of being cut. */
+  .topbar::after { content: ""; position: absolute; inset: 100% 0 auto; height: 10px; background: linear-gradient(var(--plane), transparent); pointer-events: none; }
+  .topbar .frame { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: var(--bar-row) var(--bar-menu); min-height: 0; gap: 0 12px; padding-top: var(--bar-top); }
+  .topbar .nav { grid-row: 2; grid-column: 1 / -1; justify-content: flex-start; align-self: stretch; }
+  .nav a { display: inline-flex; align-items: center; align-self: stretch; padding-block: 0; }
+  .register-group { scroll-margin-top: 0; }
+}
+/* A phone on its side has no height to give to a bar that stays. */
+@media (max-width: 860px) and (max-height: 519px) {
+  html { scroll-padding-top: 0; }
+  .topbar { position: static; }
+  .topbar::after { content: none; }
+}
 @media (max-width: 720px) {
   :root { --margin: 16px; }
-  .topbar .frame { grid-template-columns: 1fr auto; min-height: 0; gap: 7px; padding-top: 10px; }
-  .topbar .nav { grid-row: 2; grid-column: 1 / -1; justify-content: space-between; }
   .allocation-legend { grid-template-columns: repeat(min(3, var(--classes, 3)), minmax(0, 1fr)); }
   .status-strip { justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; }
   .updated { margin-left: 0; }
+}
+@media (max-width: 660px), (pointer: coarse) and (max-width: 760px) {
+  /*
+   * The History head in rows, because its controls do not fit one line below about 660 px (760 px at the
+   * size a finger needs): what is shown and the spending tag; then the forecast switch and the ranges, right
+   * above the plot. One class alone: the way back and the way to its page; its name and value; then the same
+   * last row.
+   */
+  .chart-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+  .chart-head::before, .chart-head.is-isolated::after { content: ""; flex-basis: 100%; }
+  .chart-key, .is-isolated .isolated-head { display: contents; }
+  .chart-head > h2, .is-isolated .back-all { order: 1; margin-right: auto; }
+  .chart-head .tag-control, .is-isolated .isolated-link { order: 2; }
+  .chart-head::before { order: 3; }
+  .is-isolated .isolated-head h2 { order: 4; margin-right: auto; }
+  .is-isolated .isolated-value { order: 5; }
+  .chart-head.is-isolated::after { order: 6; }
+  .key-toggle { order: 7; margin-right: auto; }
+  .chart-head .ranges { order: 8; margin-left: auto; }
+  .key-explain { order: 9; flex-basis: 100%; padding-bottom: 4px; }
+  /* The band is named in the plot and in each month's detail. */
+  .key-note { display: none; }
+  .chart-head .tag-control { border-left: 0; }
+  .chart-head .tag-control .hatch { left: 2px; }
+  .chart-head .tag-control select { padding-left: 23px; }
+  .change-table td, .change-table thead th + th { min-width: 0; padding-left: 12px; }
+  .change-net small { display: block; margin-left: 0; }
 }
 @media (max-width: 640px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -596,27 +650,21 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   .cloud-a { --w: 80cqw; --h: 53cqh; --y: 20.68cqh; --ox: 55px; --oy: 50px; }
   .cloud-b { --w: 85cqw; --h: 50cqh; --x: calc(15cqw + 117px); --ox: -60px; --oy: 45px; }
   .cloud-c { --w: 76cqw; --h: 43cqh; --x: 15.6cqw; --y: calc(57cqh + 58px); --ox: 50px; --oy: -55px; }
+  .topbar .nav { justify-content: space-between; }
   .nav { gap: 5px; }
   .nav a { font-size: 13px; }
   .header-meta { gap: 7px; }
   .brand { font-size: 17px; }
   .clock b { font-size: 16px; }
-  .clock small { font-size: 10px; }
   .brand svg { width: 17px; height: 17px; }
   .label { font-size: 13px; }
   .hero-number { font-size: clamp(43px, 13.65vw, 66px); margin-bottom: 8px; }
-  .chart-head {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px 8px;
-    margin-block: 10px 0;
-    padding-top: 7px;
-  }
-  .chart-key { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; }
+  .chart-head { margin-block: 10px 0; padding-top: 7px; }
   .chart-head h2, .allocation h2 { font-size: 14px; }
   .chart-controls { gap: 4px; }
   .ranges button { min-width: 30px; padding-inline: 5px; }
   .tag-control select { max-width: 160px; font-size: 12px; }
-  .chart-key { font-size: 12px; gap: 2px 10px; }
+  .chart-key { font-size: 12px; }
   .key-item { gap: 5px; }
   .key-item strong { font-size: 12px; }
   .key-toggle { font-size: 12px; }
@@ -624,23 +672,18 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   .tag-control .hatch { left: 2px; }
   .tag-control select { padding-left: 23px; }
   .wealth-plot { height: 300px; min-height: 0; }
-  .axis-label { font-size: 11px; }
   .change-table, .change-table th { font-size: 12px; }
-  .change-table td, .change-table thead th + th { min-width: 0; padding-left: 12px; }
   /* Two spans fit a phone; the five-year column is on wider screens. */
   .change-table :is(th, td):nth-child(4) { display: none; }
-  .change-net small { display: block; margin-left: 0; }
   .allocation { padding-top: 7px; }
   .allocation-liquid { font-size: 12px; gap: 6px; }
   .allocation-legend { gap: 4px 7px; }
   .allocation-legend li { font-size: 12px; gap: 4px; }
-  .allocation-legend .mono { font-size: 11px; }
+  .allocation-legend .mono { font-size: 12px; }
   .allocation-legend .swatch { width: 6px; height: 6px; }
-  /* A 32px hit area around each class link without moving the text. */
-  .allocation-legend a { margin-block: -9px; padding-block: 9px; }
   .metric { padding: 10px 12px; }
   .metric-copy { gap: 4px; }
-  .metric-note { font-size: 11px; }
+  .metric-note { font-size: 12px; }
   .status-summary { flex-basis: 100%; justify-content: space-between; }
   .status-item { gap: 4px; }
   .updated { justify-content: space-between; width: 100%; }
@@ -654,7 +697,6 @@ h2, h3 { font-size: inherit; font-weight: 600; }
     font-size: 12px;
   }
   .detail-status p { margin-bottom: 0; }
-  .detail-status time { font-size: 10px; }
   .chart-subhead { font-size: 12px; }
   .statement-head { flex-wrap: wrap; }
   .statement-head > .segments { order: 1; }
@@ -662,9 +704,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 @media (max-width: 360px) {
   .allocation-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chart-head h2 { font-size: 13px; }
-  .tag-control select { max-width: 140px; padding-left: 25px; }
-  .tag-control .hatch { left: 7px; }
-  .chart-key { flex-wrap: wrap; }
+  .tag-control select { max-width: 140px; }
 }
 
 /* App additions to the rev5 sheet. */
@@ -686,7 +726,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .basis-value { white-space: pre-line; }
 @media (max-width: 520px) {
   .metric .number { font-size: 24px; }
-  .metric .unit { font-size: .42em; }
+  .metric .unit { font-size: max(11px, .42em); }
 }
 
 /* The hero figure shrinks to fit its tile when the number is long (`--chars` set by the page). */
@@ -840,4 +880,70 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 /* Nothing to switch when the system already asks for no motion. */
 @media (prefers-reduced-motion: reduce) {
   .backdrop-toggle { display: none; }
+}
+
+/*
+ * Touch. A sideways drag over a plot walks its months (`usePlot`); up and down still scrolls the page.
+ * The detail of the month is docked to the edge of the screen away from the plot instead of floating
+ * at the finger, so it never covers what was touched.
+ */
+.plot[tabindex] { touch-action: pan-y pinch-zoom; -webkit-tap-highlight-color: transparent; }
+.tooltip.is-docked { right: 8px; left: 8px; width: auto; max-width: 460px; margin-inline: auto; }
+.is-docked .tooltip-value { margin-block: 1px 6px; }
+
+/*
+ * A finger needs 44 px (`--tap`). Under a coarse pointer every control gets that as its smallest side;
+ * a mouse keeps the dense layout. Controls drawn smaller than that (the round buttons of the top bar, the
+ * links of a trail) keep their drawn size inside a box of that size.
+ */
+@media (pointer: coarse) {
+  .plot[tabindex] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .brand { min-height: var(--tap); }
+  .nav a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); padding-block: 0; }
+  .header-meta .quick-button, .header-meta .backdrop-toggle { position: relative; width: var(--tap); height: var(--tap); border: 0; }
+  .quick-button::before, .backdrop-toggle::before { content: ""; position: absolute; inset: 8px; border: 1px solid transparent; border-radius: 50%; }
+  .quick-button[aria-expanded="true"]::before { border-color: var(--axis); }
+  /* The two round buttons stand side by side; their boxes reach over the gaps beside them, not over each other. */
+  .header-meta .quick { margin-inline: -8px 0; }
+  .header-meta .backdrop-toggle { margin-inline: -7px -8px; }
+  .quick-menu { top: calc(100% - 2px); right: 4px; min-width: 164px; }
+  .quick-menu a { display: flex; align-items: center; min-height: var(--tap); padding-inline: 14px; font-size: 15px; }
+  .segments { gap: 0; }
+  .segments button, .ranges button { min-width: var(--tap); min-height: var(--tap); }
+  .key-toggle, .back-all, .pill { min-height: var(--tap); }
+  .back-all { padding-inline: 12px 15px; }
+  .isolated-link { min-height: var(--tap); }
+  /* A field under 16 px makes an iPhone zoom the page when it gets focus. */
+  .tag-control select { min-height: var(--tap); max-width: 210px; font-size: 16px; }
+  .class-pick, .allocation-legend .class-pick { align-items: center; min-width: var(--tap); min-height: var(--tap); margin-block: 0; padding-block: 0; }
+  .allocation-legend { gap: 0 8px; }
+  .allocation-legend li { align-items: center; }
+  /* Links of a trail, and the one in the status line: the text stays where it is inside a taller box. */
+  .breadcrumb a, .status-strip h2 a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); margin: -13px -8px; padding-inline: 8px; }
+  .key-note { white-space: nowrap; }
+  .disclosure { min-width: var(--tap); min-height: var(--tap); }
+  .statement-table th:has(> .disclosure) { padding-block: 0; }
+  .empty-actions { gap: 10px 12px; }
+}
+@media (pointer: coarse) and (max-width: 960px) {
+  /* At finger size the controls of the History head fill their line without it. */
+  .key-note { display: none; }
+}
+@media (pointer: coarse) and (max-width: 860px) {
+  :root { --bar-top: 2px; --bar-row: var(--tap); --bar-menu: var(--tap); }
+  /* The menu links stand shoulder to shoulder: the space between two names is their padding. */
+  .topbar .nav { gap: 0; margin-inline: -9px; }
+  .nav a { padding-inline: 9px; }
+}
+@media (pointer: coarse) and (max-width: 520px) {
+  .topbar .nav { margin-inline: 0; }
+  .nav a { padding-inline: 0; }
+  .tag-control select { max-width: 190px; }
+  /* The time zone, then the clock, give way to the two buttons on a narrow phone. */
+  @media (max-width: 400px) { .clock small { display: none; } }
+  @media (max-width: 359px) {
+    .clock { display: none; }
+    /* Five ranges at finger size do not share a line with the forecast switch. */
+    .chart-head .ranges { flex-basis: 100%; justify-content: space-between; }
+  }
 }
