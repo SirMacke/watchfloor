@@ -11,7 +11,7 @@
 import type { Client, Snapshot } from '@watchfloor/db'
 import { dataFingerprint, isoInstant, loadSnapshot, loadValuationData } from '@watchfloor/db'
 import {
-  Num, addMonths, classifyImported, monthRange, normalizePolicy, valueMonth,
+  Num, addMonths, classifyImported, monthRange, normalizePolicy, valueMonth, withOwnRules,
   type AccountValuation, type ClosePolicy, type FlowType, type MonthValuation, type Movement, type ReportingPolicy,
   type SpendingCategory, type ValuationData,
 } from '@watchfloor/domain'
@@ -20,6 +20,7 @@ import { valuationPolicy } from '../write/close'
 import { closePolicy } from '../write/context'
 import { now as clock } from './clock'
 import { dataVersion, useDatabase } from './db'
+import { ownSpendingRules } from './rules'
 
 export type Row<K extends keyof Snapshot> = Snapshot[K][number]
 export type ClassKey = AssetClass | 'loan'
@@ -79,7 +80,8 @@ export interface Model {
   accounts: AccountInfo[]
   /** Every movement in engine form (splits, tags, categories), for cash flow and tags. */
   movements: Movement[]
-  movementRows: Map<string, Row<'movement'> & { tagIds: string[] }>
+  /** Movement rows as classified at read time; `ownRuleId` is the instance's own rule that decided (D-0031). */
+  movementRows: Map<string, Row<'movement'> & { tagIds: string[], ownRuleId?: string }>
   valuation(month: string): MonthValuation
   accountValuation(month: string, accountId: string): AccountValuation | undefined
 }
@@ -143,12 +145,16 @@ export async function buildModel(client: Client, builtAt = clock()): Promise<Mod
   for (const split of rows.movementSplit) splits.set(split.movementId, [...(splits.get(split.movementId) ?? []), split])
   const tagsOf = new Map<string, string[]>()
   for (const link of rows.movementTag) tagsOf.set(link.movementId, [...(tagsOf.get(link.movementId) ?? []), link.tagId])
-  // Imported rows take the built-in spending rules (category, or tax / own transfer / income) at read time, so rows
-  // stored before a rule existed are classified too. Rows set by hand, by a rule of the owner or by a transfer link are left alone.
-  const classified = (m: Row<'movement'>) => {
+  // Imported rows take the instance's own rules (D-0031), then the built-in spending rules (category, or tax / own
+  // transfer / income) at read time, so rows stored before a rule existed are classified too. Rows set by hand, by a
+  // rule when they were stored or by a transfer link are left alone.
+  const rules = withOwnRules(ownSpendingRules(rows.rule))
+  const own = new Set(rows.rule.map(r => r.id))
+  const classified = (m: Row<'movement'>): Row<'movement'> & { ownRuleId?: string } => {
     if (m.classification !== 'import' || m.transferGroup) return m
-    const c = classifyImported(m)
-    return { ...m, flowType: c.flowType as Row<'movement'>['flowType'], category: c.category as Row<'movement'>['category'] }
+    const c = classifyImported(m, rules)
+    return { ...m, flowType: c.flowType as Row<'movement'>['flowType'], category: c.category as Row<'movement'>['category'],
+      ...(c.ruleId && own.has(c.ruleId) ? { ownRuleId: c.ruleId } : {}) }
   }
   const movementRows = new Map(rows.movement.map(m => [m.id, { ...classified(m), tagIds: (tagsOf.get(m.id) ?? []).sort() }]))
   const movements = [...movementRows.values()].sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.id.localeCompare(b.id))

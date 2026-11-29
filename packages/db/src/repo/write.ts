@@ -4,7 +4,7 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'dr
 import type { Database } from '../client'
 import {
   account, accountSlugAlias, accountValuationMode, auditEvent, closeRevision, entity, institution, instrument, milestone, movement, movementTag, observation,
-  ownershipInterest, person, pocket, price, tag, type NewObservation,
+  ownershipInterest, person, pocket, price, rule, tag, type NewObservation,
 } from '../schema'
 import { slugify, uniqueSlug } from '../slug'
 import { monthEnd, monthStart } from './dates'
@@ -109,7 +109,8 @@ async function takenSlugs(db: Database, except?: string) {
 }
 
 /** The slug comes from the name (D-0025): `Demo Bank · Savings` → `demo-bank-savings`, with `-2`, `-3` on a clash. */
-export async function createAccount(db: Database, input: Omit<AccountRow, 'id' | 'slug'> & { mode: 'total' | 'components', currencies: string[] }) {
+export async function createAccount(db: Database,
+  input: Omit<AccountRow, 'id' | 'slug' | 'savingsOnly'> & { savingsOnly?: boolean, mode: 'total' | 'components', currencies: string[] }) {
   const { mode, currencies, ...row } = input
   return db.transaction(async tx => {
     const slug = uniqueSlug(slugify(row.name), await takenSlugs(tx))
@@ -280,3 +281,33 @@ export async function movementsInMonth(db: Database, month: string) {
 
 /** Every revision, oldest first per month. */
 export const allCloseRevisions = (db: Database) => db.select().from(closeRevision).orderBy(closeRevision.month, closeRevision.revisionNo)
+
+// ─── Own categorisation rules (D-0031) ──────────────────────────────────────
+
+export type RuleRow = typeof rule.$inferSelect
+export type RuleInput = Pick<typeof rule.$inferInsert, 'name' | 'matchers' | 'flowType' | 'category'> & { priority?: number, enabled?: boolean }
+
+/** The instance's own rules in the order they are tried: priority, then id. */
+export const listRules = (db: Database) => db.select().from(rule).orderBy(rule.priority, rule.id)
+export const getRule = async (db: Database, id: string) => (await db.select().from(rule).where(eq(rule.id, id)).limit(1))[0]
+
+/** A new rule after every rule there is, unless a priority is given. */
+export async function createRule(db: Database, input: RuleInput) {
+  const [last] = await db.select({ priority: sql<number>`coalesce(max(${rule.priority}), 0)::int` }).from(rule)
+  const [row] = await db.insert(rule).values({ ...input, priority: input.priority ?? Number(last?.priority ?? 0) + 10 }).returning()
+  return row!
+}
+
+export async function updateRule(db: Database, id: string, patch: Partial<RuleInput>) {
+  const [row] = await db.update(rule).set(patch).where(eq(rule.id, id)).returning()
+  return row
+}
+
+/** Deletes a rule; movements a rule classified when they were stored keep their category and lose the link. */
+export async function deleteRule(db: Database, id: string) {
+  return db.transaction(async tx => {
+    await tx.update(movement).set({ ruleId: null }).where(eq(movement.ruleId, id))
+    const rows = await tx.delete(rule).where(eq(rule.id, id)).returning({ id: rule.id })
+    return rows.length > 0
+  })
+}

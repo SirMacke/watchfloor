@@ -10,7 +10,7 @@ import * as s from '../schema'
 export async function loadSnapshot(db: Database) {
   return db.transaction(async tx => {
     const [
-      person, entity, institution, connection, account, accountSlugAlias, accountValuationMode, pocket, instrument, importFile, observation, price, fxRate, movement, movementSplit, tag, movementTag, milestone, coverageInterval, asset, ownershipInterest, assetEvent, companyStatementLine, shareholderContribution, loanBookStatement, loanBookEvent, closeRevision, plan, scenario, assumption, goal,
+      person, entity, institution, connection, account, accountSlugAlias, accountValuationMode, pocket, instrument, importFile, observation, price, fxRate, movement, movementSplit, tag, movementTag, milestone, coverageInterval, asset, ownershipInterest, assetEvent, companyStatementLine, shareholderContribution, loanBookStatement, loanBookEvent, closeRevision, plan, scenario, assumption, goal, rule,
     ] = await Promise.all([
       tx.select().from(s.person),
       tx.select().from(s.entity),
@@ -43,8 +43,9 @@ export async function loadSnapshot(db: Database) {
       tx.select().from(s.scenario),
       tx.select().from(s.assumption),
       tx.select().from(s.goal),
+      tx.select().from(s.rule),
     ])
-    return { person, entity, institution, connection, account, accountSlugAlias, accountValuationMode, pocket, instrument, importFile, observation, price, fxRate, movement, movementSplit, tag, movementTag, milestone, coverageInterval, asset, ownershipInterest, assetEvent, companyStatementLine, shareholderContribution, loanBookStatement, loanBookEvent, closeRevision, plan, scenario, assumption, goal }
+    return { person, entity, institution, connection, account, accountSlugAlias, accountValuationMode, pocket, instrument, importFile, observation, price, fxRate, movement, movementSplit, tag, movementTag, milestone, coverageInterval, asset, ownershipInterest, assetEvent, companyStatementLine, shareholderContribution, loanBookStatement, loanBookEvent, closeRevision, plan, scenario, assumption, goal, rule }
   })
 }
 export type Snapshot = Awaited<ReturnType<typeof loadSnapshot>>
@@ -58,7 +59,7 @@ export async function dataFingerprint(db: Database): Promise<string> {
   const counted = ['account', 'account_slug_alias', 'account_valuation_mode', 'pocket', 'instrument', 'observation', 'price', 'fx_rate', 'movement',
     'movement_split', 'movement_tag', 'tag', 'milestone', 'coverage_interval', 'asset', 'ownership_interest', 'asset_event',
     'company_statement_line', 'shareholder_contribution', 'loan_book_statement', 'loan_book_event', 'close_revision', 'plan',
-    'scenario', 'assumption', 'goal', 'connection', 'institution', 'entity']
+    'scenario', 'assumption', 'goal', 'connection', 'institution', 'entity', 'rule']
   const parts = counted.map(table => sql.raw(`(select count(*) from "${table}")::text`))
   const query = sql`select concat_ws(':', ${sql.join(parts, sql`, `)},
     (select max(recorded_at) from observation)::text, (select max(created_at) from close_revision)::text,

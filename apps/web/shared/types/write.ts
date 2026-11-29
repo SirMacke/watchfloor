@@ -49,6 +49,8 @@ export interface EntryAccount {
   maturityDate: string | null
   /** The company entity a `company` account holds shares in. */
   companyId: string | null
+  /** A cash account that never pays for anything: cash flow does not need its statements (D-0030). */
+  savingsOnly: boolean
   mode: ValuationMode
   pockets: EntryPocket[]
 }
@@ -258,3 +260,22 @@ export interface MovementsResponse { month: string; movements: EntryMovement[] }
 export interface TagInput { name: string }
 export interface MovementTagsInput { tagIds: string[] }
 export interface MilestoneInput { date: string; label: string; tagId?: string | null }
+
+/* ── Own categorisation rules (D-0031) ─────────────────────────────────── */
+
+/** `POST /api/rules`, `PATCH /api/rules/:id`: words to match and exactly one of a spending category and a flow. */
+export interface OwnRuleBody {
+  match?: string
+  category?: string | null
+  flow?: 'transfer' | 'tax' | 'income' | null
+  enabled?: boolean
+}
+export interface OwnRuleRow {
+  id: string
+  match: string
+  priority: number
+  enabled: boolean
+  category: string | null
+  flow: 'transfer' | 'tax' | 'income' | null
+}
+export interface OwnRulesResponse { rules: OwnRuleRow[] }

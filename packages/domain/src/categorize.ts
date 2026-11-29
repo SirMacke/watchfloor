@@ -1,7 +1,8 @@
 /**
  * Built-in spending rules: a movement's text (description and counterparty) → a spending category, or a flow that
  * takes it out of spending (tax, own transfers and investments, income). The rules are data
- * (`spending-rules.json`); this module only compiles and applies them.
+ * (`spending-rules.json`); this module only compiles and applies them. An instance's own rules (stored in its
+ * database, D-0031) are tried first (`withOwnRules`).
  *
  * Only imported movements are classified this way; a movement classified by hand or by a confirmed transfer link
  * is never touched.
@@ -48,15 +49,43 @@ function load(raw: unknown): CompiledRule[] {
 }
 
 const BUILT_IN = load(data)
+/** Rule lists already compiled (the built-in list and those from `withOwnRules`): matched without compiling again. */
+const COMPILED = new WeakSet<readonly SpendingRule[]>([BUILT_IN])
 
 /** The built-in rules, in the order they are tried. */
 export const spendingRules: readonly SpendingRule[] = BUILT_IN.map(({ pattern: _pattern, ...rule }) => rule)
+
+/**
+ * A pattern as rules match it: lower-case ASCII words, `*` kept (`Café  Exempel*` → `cafe exempel*`). Empty when the
+ * text has no letter or digit.
+ */
+export function foldPattern(text: string): string {
+  const words = text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9*]+/gu, ' ').trim()
+  return /[a-z0-9]/u.test(words) ? words : ''
+}
+
+/**
+ * The instance's own rules (D-0031) ahead of the built-in ones, compiled once: pass the result to `classifyImported`
+ * or `matchSpendingRule` for every movement. Own rules are tried in the order given; a rule without a usable pattern,
+ * or with neither or both of category and flow, is left out.
+ */
+export function withOwnRules(own: readonly SpendingRule[]): readonly SpendingRule[] {
+  const usable = own.flatMap((rule) => {
+    const match = rule.match.map(foldPattern).filter(Boolean)
+    if (!match.length || !rule.category === !rule.flow) return []
+    if (rule.category && !spendingCategories.includes(rule.category)) return []
+    return [compile({ ...rule, match, ...(rule.category ? { direction: 'out' as const } : {}) })]
+  })
+  const rules = [...usable, ...BUILT_IN]
+  COMPILED.add(rules)
+  return rules
+}
 
 /** The first rule matching the text for money going in the given direction. */
 export function matchSpendingRule(text: string, direction: 'in' | 'out', rules: readonly SpendingRule[] = BUILT_IN): SpendingRule | undefined {
   const folded = foldWords(text)
   if (!folded) return undefined
-  const compiled = rules === BUILT_IN ? BUILT_IN : rules.map((r) => ('pattern' in r ? r as CompiledRule : compile(r)))
+  const compiled = COMPILED.has(rules) ? rules as readonly CompiledRule[] : rules.map((r) => ('pattern' in r ? r as CompiledRule : compile(r)))
   return compiled.find((r) => (!r.direction || r.direction === direction) && r.pattern.test(folded))
 }
 

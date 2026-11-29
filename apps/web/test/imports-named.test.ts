@@ -146,7 +146,12 @@ describe('named imports', () => {
 
     const revolut = await account('Revolut', { mode: 'components', type: 'multi_currency', currencies: ['SEK', 'EUR'] })
     const vault = await account('Revolut vault')
-    const r = await importTwice([upload('revolut-SEK.csv'), upload('revolut-EUR.csv')], key => key === 'revolut:sparande|SEK' ? vault : revolut)
+    // Revolut names its files by the period asked for; that period counts as complete, months without rows too (D-0029).
+    const r = await importTwice([upload('revolut-SEK.csv', named, 'account-statement_2025-01-01_2025-06-30_sv-se_0a1b2c.csv'),
+      upload('revolut-EUR.csv', named, 'account-statement_2025-01-01_2025-06-30_sv-se_3d4e5f.csv')], key => key === 'revolut:sparande|SEK' ? vault : revolut)
+    const covered = (await client.db.select().from(schema.coverageInterval)).filter(c => c.accountId === revolut || c.accountId === vault)
+    expect(covered.map(c => [c.accountId === revolut ? 'revolut' : 'vault', c.from, c.to]).sort())
+      .toEqual([['revolut', '2025-01-01', '2025-06-30'], ['vault', '2025-01-01', '2025-06-30']])
     expect(r.inspected.ownNames).toEqual(['Test Person'])
     expect(r.inspected.sources.map(s => s.key)).toEqual(['revolut:aktuellt|EUR', 'revolut:aktuellt|SEK', 'revolut:sparande|SEK'])
     expect(r.preview.links).toMatchObject([{ account: 'Revolut', amount: '-100', other: { account: 'Revolut vault', stored: false } }])
@@ -387,6 +392,8 @@ describe('raw-file archive', () => {
     expect(dry.applied).toBe(false)
     expect(await recorded()).toEqual([])
     expect(dry.imports.find(i => i.label === 'PayPal')?.months).toContainEqual({ account: 'PayPal', from: '2025-02', to: '2025-02' })
+    // The archived file names still state their period (D-0029).
+    expect(dry.imports.find(i => i.label === 'Revolut')?.months).toContainEqual({ account: 'Revolut', from: '2025-01', to: '2025-06' })
     expect(dry.imports.every(i => !i.error)).toBe(true)
     const applied = await ok<ArchiveCoverageResponse>('POST', '/api/imports/archive/coverage', { apply: true })
     expect(applied.applied).toBe(true)

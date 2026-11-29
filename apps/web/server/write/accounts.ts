@@ -9,7 +9,7 @@ import { notFound, WriteError } from './errors'
 import * as v from './validate'
 
 const ACCOUNT_FIELDS = ['name', 'type', 'holderId', 'institutionId', 'institutionName', 'reportingClass', 'liquidityTier', 'freshnessDays',
-  'openedOn', 'maturityDate', 'mode', 'currencies', 'modeFrom', 'companyId'] as const
+  'openedOn', 'maturityDate', 'mode', 'currencies', 'modeFrom', 'companyId', 'savingsOnly'] as const
 
 /** The account a route names in its path: by id, by slug, or by a slug it had before a rename. */
 export async function accountOf(ctx: Parameters<WriteHandler>[0]) {
@@ -54,6 +54,17 @@ async function companyOf(ctx: Parameters<WriteHandler>[0], body: Record<string, 
   return id
 }
 
+/**
+ * `savingsOnly` (D-0030): a cash account that never pays for anything, so cash flow does not need its statements.
+ * Only a cash account has it; `false` is accepted for any class. Undefined when the body does not set it.
+ */
+function savingsOnlyOf(body: Record<string, unknown>, reportingClass: string): boolean | undefined {
+  if (body.savingsOnly === undefined) return undefined
+  const on = v.bool(body, 'savingsOnly')
+  if (on && reportingClass !== 'cash') throw new WriteError(400, 'invalid', 'Only a cash account can be savings only', 'savingsOnly')
+  return on
+}
+
 export const createAccount: WriteHandler<CreatedResponse> = async (ctx) => {
   const body = v.object(ctx.body, ACCOUNT_FIELDS)
   const currencies = v.list(body, 'currencies', { min: 1, max: 12 }).map((_, i, all) => v.currency(all as never, String(i)))
@@ -63,12 +74,13 @@ export const createAccount: WriteHandler<CreatedResponse> = async (ctx) => {
   const holderEntityId = await holderOf(ctx, body)
   const reportingClass = v.oneOf(body, 'reportingClass', REPORTING_CLASSES)
   const companyEntityId = await companyOf(ctx, body, reportingClass, holderEntityId)
+  const savingsOnly = savingsOnlyOf(body, reportingClass) ?? false
   const input = {
     name: v.text(body, 'name', { max: 120 }), type: v.text(body, 'type', { max: 60 }),
     holderEntityId, institutionId: await institutionOf(ctx, body),
     reportingClass, liquidityTier: v.oneOf(body, 'liquidityTier', LIQUIDITY_TIERS),
     freshnessDays: v.integer(body, 'freshnessDays', { min: 0, max: 3660 }), openedOn, maturityDate, companyEntityId,
-    mode: v.oneOf(body, 'mode', VALUATION_MODES), currencies,
+    mode: v.oneOf(body, 'mode', VALUATION_MODES), currencies, savingsOnly,
   }
   const row = await insertAccount(ctx.db, input)
   await audit(ctx, 'account.created', row.id)
@@ -95,6 +107,10 @@ export const updateAccount: WriteHandler<CreatedResponse> = async (ctx) => {
   if (body.companyId !== undefined) patch.companyEntityId = await companyOf(ctx, body, reportingClass, holderId)
   else if (current.companyEntityId && reportingClass !== 'company') patch.companyEntityId = null
   else if (current.companyEntityId === holderId) throw new WriteError(400, 'invalid', 'The holder cannot be the company itself', 'holderId')
+  // Savings only is a cash account's setting: it is dropped when the account stops being one.
+  const savingsOnly = savingsOnlyOf(body, reportingClass)
+  if (savingsOnly !== undefined) patch.savingsOnly = savingsOnly
+  else if (current.savingsOnly && reportingClass !== 'cash') patch.savingsOnly = false
   const opened = patch.openedOn ?? current.openedOn
   if (current.closedOn && current.closedOn < opened) throw new WriteError(400, 'invalid_date', 'After the closing date', 'openedOn')
   const mode = body.mode === undefined ? undefined : v.oneOf(body, 'mode', VALUATION_MODES)

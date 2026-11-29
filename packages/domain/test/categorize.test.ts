@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cashFlow, classifyImported, isSalaryText, matchSpendingRule, spendingCategories, spendingRules } from '../src'
+import { cashFlow, classifyImported, foldPattern, isSalaryText, matchSpendingRule, spendingCategories, spendingRules, withOwnRules } from '../src'
 import type { Movement } from '../src'
 
 const spend = (description: string, amount = '-100') => classifyImported({ flowType: 'spending', amount, description })
@@ -82,5 +82,36 @@ describe('built-in spending rules', () => {
     expect(month!.byCategory.groceries).toBe('400')
     expect(month!.byCategory.subscriptions).toBe('129')
     expect(month!.income).toBe('25000')
+  })
+})
+
+describe('own rules (D-0031)', () => {
+  const own = withOwnRules([
+    { id: 'r1', category: 'leisure', match: ['Swish till Exempel Klubb'] },
+    { id: 'r2', flow: 'transfer', match: ['exempel sparbolag'] },
+    // Takes precedence over the built-in grocery rule for this one shop.
+    { id: 'r3', category: 'restaurants', match: ['ICA Nara Exempelkiosk'] },
+    { id: 'r4', category: 'shopping', match: ['bg * * exempelbutik'] },
+    { id: 'bad', category: 'shopping', match: ['  —  '] },
+  ])
+
+  it('are tried before the built-in rules, on the same folded text', () => {
+    expect(classifyImported({ flowType: 'spending', amount: '-200', description: 'Swish till Exempel Klubb' }, own))
+      .toEqual({ flowType: 'spending', category: 'leisure', ruleId: 'r1' })
+    expect(classifyImported({ flowType: 'spending', amount: '-200', description: 'Överföring', counterparty: 'Exempel Sparbolag AB' }, own))
+      .toMatchObject({ flowType: 'transfer', category: null, ruleId: 'r2' })
+    expect(classifyImported({ flowType: 'spending', amount: '-50', description: 'ICA NÄRA EXEMPELKIOSK' }, own).category).toBe('restaurants')
+    expect(classifyImported({ flowType: 'spending', amount: '-50', description: 'ICA NÄRA ANNANSTAD' }, own).category).toBe('groceries')
+    expect(classifyImported({ flowType: 'spending', amount: '-75', description: 'BG 1234-5678 EXEMPELBUTIK' }, own).category).toBe('shopping')
+    // A category rule is for money going out; income is left alone.
+    expect(classifyImported({ flowType: 'income', amount: '200', description: 'Swish till Exempel Klubb' }, own).flowType).toBe('income')
+    // Without own rules nothing changes.
+    expect(classifyImported({ flowType: 'spending', amount: '-200', description: 'Swish till Exempel Klubb' }).category).toBe('unclassified')
+  })
+
+  it('skip a rule without a usable pattern, and fold patterns like the text', () => {
+    expect(own).toHaveLength(spendingRules.length + 4)
+    expect(foldPattern('  Café  Exempel*, AB ')).toBe('cafe exempel* ab')
+    expect(foldPattern(' — ')).toBe('')
   })
 })

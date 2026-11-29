@@ -4,8 +4,9 @@
  */
 import type {
   AccountGroup, AccountRow, AccountsResponse, AssetClass, AssetClassInfo, CashflowResponse, CoverageState, DataResponse,
-  MetaResponse, OverviewResponse, PlanningResponse, WealthMonth,
+  MetaResponse, OverviewResponse, OwnRule, PlanningResponse, UnclassifiedText, WealthMonth,
 } from '../../shared/types/dashboard'
+import { Num, movementFx, normalizePolicy } from '@watchfloor/domain'
 import { MON, MONTH } from '../../shared/utils/format'
 import { defaultAssumptions, loadAssumptions } from './assumptions'
 import { isoWithOffset, now } from './clock'
@@ -15,6 +16,7 @@ import { forecast, independence, type ForecastRow } from './forecast'
 import {
   CLASS_ORDER, accountWorth, amount, closedMonths, gapAccount, isClosed, monthTotals, splitMonth, type AccountInfo, type ClassKey, type Model,
 } from './model'
+import { OWN_RULE_FLOWS, textPattern } from './rules'
 import { liveSources, sourceInfos } from './sources'
 
 /** Fixed order = stack order, bottom → top. Colour follows the class, never its rank. */
@@ -255,6 +257,7 @@ export function cashflow(model: Model): CashflowResponse {
     averages: { income: amount(flows.income, 2), spending: amount(flows.spending, 2), saved: amount(flows.saved, 2), rate: flows.rate },
     categories: flows.categories.map(c => ({ label: c.label, monthly: amount(c.monthly, 2) })),
     tags: spendingTags(model, false),
+    ...ownRuleLists(model, new Set(window.map(m => m.month))),
     basis: [
       { label: 'Window', value: flows.open ? `${window.length} months · ${flows.open} not closed yet` : `${window.length} closed months` },
       { label: 'Spending', value: spendingBasis },
@@ -262,6 +265,42 @@ export function cashflow(model: Model): CashflowResponse {
       { label: 'Excluded', value: 'Own transfers, dividends,\ncontribution repayments' },
     ],
   }
+}
+
+/**
+ * The unclassified imported spending of the window by text, and the own rules with how many of the window's movements
+ * each decides (D-0031). Only imported rows: a rule never changes a movement set by hand.
+ */
+function ownRuleLists(model: Model, months: Set<string>): Pick<CashflowResponse, 'unclassified' | 'rules'> {
+  const cash = new Set(model.accounts.filter(a => a.cls === 'cash').map(a => a.row.id))
+  const engine = new Map(model.movements.map(m => [m.id, m]))
+  // The policy and rates cash flow converts with, so the totals add up to its Unclassified figure.
+  const policy = normalizePolicy(model.reportingPolicy)
+  const groups = new Map<string, { text: string, count: number, total: InstanceType<typeof Num>, last: string }>()
+  const matched = new Map<string, number>()
+  for (const m of model.movementRows.values()) {
+    if (!months.has(m.effectiveDate.slice(0, 7)) || m.classification !== 'import') continue
+    if (m.ownRuleId) matched.set(m.ownRuleId, (matched.get(m.ownRuleId) ?? 0) + 1)
+    if (!cash.has(m.accountId) || m.flowType !== 'spending' || m.category !== 'unclassified') continue
+    const pattern = textPattern(m.description)
+    const fx = movementFx(engine.get(m.id)!, model.data.fxRates ?? [], policy, Infinity)
+    if (!pattern || !fx) continue
+    const group = groups.get(pattern) ?? { text: m.description, count: 0, total: new Num(0), last: '' }
+    group.count += 1
+    group.total = group.total.minus(new Num(m.amount).times(fx.rate))
+    if (m.effectiveDate >= group.last) Object.assign(group, { last: m.effectiveDate, text: m.description })
+    groups.set(pattern, group)
+  }
+  const unclassified = [...groups].sort((a, b) => b[1].count - a[1].count || b[1].total.comparedTo(a[1].total) || a[0].localeCompare(b[0]))
+    .slice(0, 15).map(([pattern, g]): UnclassifiedText => ({ text: g.text, pattern, count: g.count, total: amount(g.total), last: g.last.slice(0, 10) }))
+  const rules = [...model.rows.rule].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id))
+    .filter(r => r.flowType === 'spending' || (OWN_RULE_FLOWS as readonly string[]).includes(r.flowType))
+    .map((r): OwnRule => ({
+      id: r.id, match: r.matchers.map(x => x.pattern).join(', '),
+      category: r.flowType === 'spending' ? r.category : null, flow: r.flowType === 'spending' ? null : r.flowType as OwnRule['flow'],
+      enabled: r.enabled, matched: matched.get(r.id) ?? 0,
+    }))
+  return { unclassified, rules }
 }
 
 /* ── Planning ─────────────────────────────────────────────────────────── */

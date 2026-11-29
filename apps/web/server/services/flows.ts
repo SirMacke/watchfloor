@@ -75,7 +75,7 @@ export function flowMonths(model: Model, cashIds: Set<string>): string[] {
 
 /**
  * Monthly flows for every month of `flowMonths`. The boundary is the personal cash accounts. A month is
- * complete when every cash account open in it has a complete statement for it (`coverage_interval`,
+ * complete when every cash account open in it, savings-only accounts aside (D-0030), has a complete statement for it (`coverage_interval`,
  * complete intervals only); partial when only some have, and then its spending is what the imported rows
  * add up to, marked partial (D-0027); unknown (`spending: null`) when none has. So a missing feed is never
  * read as low spending without saying so.
@@ -84,13 +84,15 @@ export function flowSummary(model: Model): FlowSummary {
   const cached = cache.get(model)
   if (cached) return cached
   const cashIds = new Set(model.accounts.filter(a => a.cls === 'cash').map(a => a.row.id))
+  // A savings-only account never pays for anything: its rows still count, but no month waits for its statement (D-0030).
+  const required = model.accounts.filter(a => a.cls === 'cash' && !a.row.savingsOnly).map(a => a.row.id)
   const range = flowMonths(model, cashIds)
   const coverage: CoverageInterval[] = model.rows.coverageInterval.filter(c => c.complete && cashIds.has(c.accountId))
     .map(c => ({ accountId: c.accountId, from: c.from.slice(0, 7), to: c.to.slice(0, 7) }))
   const engine = range.length ? cashFlow({
     movements: model.movements.filter(m => cashIds.has(m.accountId)), from: range[0]!, to: range.at(-1)!,
     accounts: model.data.accounts.filter(a => cashIds.has(a.id)), fxRates: model.data.fxRates, policy: model.reportingPolicy,
-    coverage, requiredAccountIds: [...cashIds],
+    coverage, requiredAccountIds: required,
   }) : []
   // Cash movement rows by month, in row order: one pass instead of a scan of every movement per month.
   const byMonth = new Map<string, (typeof model.movementRows extends Map<string, infer R> ? R : never)[]>()
