@@ -229,7 +229,7 @@ export interface BrokerDetail extends DetailBase {
 export interface CryptoDetail extends DetailBase {
   kind: 'crypto'
   unrealised: Amount
-  /** As on a broker page: the largest coins, "Other", "Cash" (money on an exchange) and "No breakdown". */
+  /** As on a broker page: the largest coins, "Other", "Cash" (money on an exchange) and "Not broken down". */
   series: SeriesKey[]
   history: SeriesMonth[]
   holdings: {

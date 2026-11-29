@@ -439,10 +439,11 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
       name, units: null, price: null, value: amount(figure), share: value ? figure / value : 0, change: null, rest: kind, ...(color ? { color } : {}),
     })
     const known = cashAt(current)
-    const cash = known === null ? 0 : whole(known)
-    const left = value - sum(holdings.map(h => Number(h.value))) - cash
-    if (known !== null) rest('Cash', 'cash', cash, split.cashColor)
-    if (left) rest(UNEXPLAINED, 'unexplained', left, split.restColor)
+    const left = value - sum(holdings.map(h => Number(h.value))) - (known === null ? 0 : whole(known))
+    // Each row is rounded on its own: a difference that small is rounding. The cash row carries it, when there is one.
+    const rounding = Math.abs(left) <= holdings.length
+    if (known !== null) rest('Cash', 'cash', whole(known) + (rounding ? left : 0), split.cashColor)
+    if (!rounding) rest(UNEXPLAINED, 'unexplained', left, split.restColor)
   }
   const priced = held.flatMap(h => h.priced ? [h.priced] : []).sort()
   const pricing: BrokerDetail['pricing'] = priced.length
@@ -814,10 +815,6 @@ function classStatus(model: Model, infos: AccountInfo[]): DetailStatus {
 }
 
 /**
- * A class page: the sum, each account's month-end values side by side (the chart stacks them) and the accounts
- * with links to their own pages. Accounts closed earlier stay in the history they were part of.
- */
-/**
  * The accounts of a class as its charts show them, on the class page and in the Overview's drill-down: ranked
  * by what they hold now (then by their peak), the largest named in shades of the class colour and the rest
  * summed as "Other accounts". A series leads to its account's page, "Other accounts" to the class page. Null
@@ -886,6 +883,10 @@ function classHistory(model: Model, cls: AssetClass): ClassHistory | null {
   }
 }
 
+/**
+ * A class page: the sum, each account's month-end values side by side (the chart stacks them) and the accounts
+ * with links to their own pages. Accounts closed earlier stay in the history they were part of.
+ */
 function classDetail(model: Model, cls: ClassKey): ClassDetail | null {
   const found = classAccounts(model, cls)
   if (!found) return null
