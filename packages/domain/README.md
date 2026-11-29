@@ -141,6 +141,28 @@ the payout lands as cash and the receivable falls by the same amount.
   adds that cumulative cost back to net worth for the hatched chart segment (D-0019). A milestone links to a tag
   through `spendingTagId`.
 
+## Spending categories (`categorize.ts`, `spending-rules.json`)
+
+Categories: housing, groceries, restaurants, transport, subscriptions, shopping, utilities, health, travel,
+leisure, fees, other and unclassified (the `spending_category` enum, migration 0003).
+
+- The rules are data: `spending-rules.json`, tried in order, first match wins. A pattern is matched against the
+  movement's description and counterparty folded to lower-case ASCII words (`ICA NÄRA` → `ica nara`,
+  `WWW.NETFLIX.COM` → `www netflix com`); it must cover whole words, and `*` stands for letters or digits inside a
+  word (`apotek*`, `*trafikskola`).
+- A rule has either a `category` (money out only) or a `flow`: `tax` (the tax agency, both ways), `transfer` (own
+  brokers, savings banks, investment platforms, fund savings, shareholder contributions: both ways) or `income`
+  (salary, student aid; money in). Tax, own transfers, investments and income are never spending.
+- `classifyImported(movement)` applies them to an imported `spending`, `income` or `fee` movement; fees are
+  `fees`; unmatched spending is `unclassified`. Other flows are returned unchanged.
+- The web app applies the rules when an import is committed and again when the read model is built, for rows
+  whose classification is `import` and that are not in a transfer group, so rule changes reach rows stored
+  earlier. Rows classified by hand, by an owner rule or by a transfer link are never reclassified.
+- `isSalaryText` is the salary rule, used to split salary from other income on the Cash flow page.
+
+Extend the list with generic merchants only (chains, platforms, public bodies), never personal names or accounts;
+`test/categorize.test.ts` holds one example per category.
+
 ## Projection (`projection.ts`)
 
 The projection starts from a `MonthValuation` or a `CloseRevision`. `startComplete` reports whether that close was

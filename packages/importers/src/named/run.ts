@@ -168,6 +168,8 @@ export interface NamedRun {
   parserVersion: string
   result: NamedParseResult
   sources: NamedSource[]
+  /** Whole months a statement lists completely, per source account ref (PDF bank statements). */
+  coverage?: { accountRef: string; from: string; to: string }[]
 }
 
 /** Sources split by currency for formats whose balances are per currency inside one account. */
@@ -192,6 +194,7 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
   let result: NamedParseResult
   let avanzaAccounts: AvanzaAccountSummary[] = []
   let montroseAccounts: MontroseAccountSummary[] = []
+  let coverage: NamedRun['coverage']
   const labels = new Map<string, string>()
   switch (format) {
     case AVANZA_PARSER_ID: {
@@ -262,6 +265,7 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
           : format === LANSFORSAKRINGAR_PARSER_ID ? parseLansforsakringarStatements(texts, own)
             : parseFrodaStatements(texts, format)
       for (const s of parsed.statements) labels.set(s.accountRef, s.label)
+      coverage = parsed.coverage
       result = parsed
       break
     }
@@ -296,5 +300,6 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
   return {
     format, parserId: format, parserVersion: result.parserVersion, result,
     sources: [...sources.values()].sort((a, b) => a.key.localeCompare(b.key)),
+    ...(coverage ? { coverage } : {}),
   }
 }

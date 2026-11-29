@@ -2,7 +2,27 @@
 // Validation and authorisation happen in the caller; these functions only touch the database.
 import { and, desc, eq, gte, inArray, isNull, like, lte, min, ne, or, sql } from 'drizzle-orm'
 import type { Database } from '../client'
-import { account, entity, fxRate, importFile, institution, instrument, movement, observation, pocket, price } from '../schema'
+import { account, coverageInterval, entity, fxRate, importFile, institution, instrument, movement, observation, pocket, price } from '../schema'
+
+// ─── Coverage ────────────────────────────────────────────────────────────────
+
+/**
+ * Records that an account's transactions are complete for a period (a bank statement lists every row). An
+ * interval already stored for the same account and dates is left alone, so re-importing changes nothing.
+ * Returns the number of intervals added.
+ */
+export async function recordCoverage(db: Database, rows: readonly { accountId: string, from: string, to: string, evidence: string }[]) {
+  let added = 0
+  for (const row of rows) {
+    const existing = await db.select({ id: coverageInterval.id }).from(coverageInterval)
+      .where(and(eq(coverageInterval.accountId, row.accountId), eq(coverageInterval.from, row.from), eq(coverageInterval.to, row.to),
+        eq(coverageInterval.complete, true))).limit(1)
+    if (existing.length) continue
+    await db.insert(coverageInterval).values({ accountId: row.accountId, from: row.from, to: row.to, complete: true, evidence: row.evidence.slice(0, 200) })
+    added += 1
+  }
+  return added
+}
 
 // ─── Import files and the archive ────────────────────────────────────────────
 

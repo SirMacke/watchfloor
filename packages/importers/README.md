@@ -546,9 +546,56 @@ Callers with rows already extracted pass that object to `parseEtoroStatement`.
 separate exports and are not parsed; the transfer leg on the current account is
 hinted only.
 
+### PDF bank statements (`src/named/pdf.ts`, `bank-pdf.ts`)
+
+Text comes from pdf.js through `unpdf` (pure JavaScript; no fonts, scripts or network are loaded; at most
+32 MiB, 500 pages, 400 000 text items; password-protected files are refused with a clear message).
+`readPdfText` groups items on one baseline into lines and touching items into cells (`linesFromItems`).
+
+- **Rows** (`statementRows`): a line whose first cell is a `YYYY-MM-DD` date (one or two date columns) and whose
+  last two cells are amounts: the amount and the running balance. Amounts are Swedish (`-24 999,33`,
+  `−1 234,50 kr`, `9000,00kr`); an amount and balance in one cell are split. Other lines (headers, page footers,
+  `Referens …` continuation lines) are ignored, so the column positions never matter.
+- **One run of text**: when a row comes out as one string (reading-order extraction), the balance is taken from
+  the end and every way of reading the amount before it is kept (`Swish 3 12 450,00` → `12 450,00` or `450,00`);
+  `settleRows` picks the one the running balance confirms (`ambiguous-amount` warning when only the first row is
+  unsettled).
+- **Order** (`settleRows`): newest-first statements are reversed by their dates; same-date files are ordered by
+  the balance chain. A row whose balance does not follow from the previous one gives `balance-break`.
+- **Identity** (`assembleStatements`): a movement's fingerprint is the booking date, amount and running balance
+  (plus an ordinal), not its text, so the same row read from two layouts or two overlapping statements is
+  imported once (`overlap` warning with the count).
+- **Balances**: end-of-day pocket balances from the running balance; the header balance as an extra value only
+  after the last row (or for a statement without rows), dated as the bank prints it.
+- **Flows** (`swedishBankFlow`) for statements without a type column: `Ränta…` interest, `Skatt…`/`Skatteverket`
+  tax, `Återbet…`/`Cashback` refund, `Avgift…` fee, `Överföring`/`Överf.`/an account number a probable own
+  transfer (medium hint), a text naming one of `ownNames` an own transfer (high), every non-interest/tax/fee row
+  of a savings account an own transfer, everything else `payment`. Merchant categories are decided later by the
+  domain's spending rules.
+
+| Format | Id | Layout | Account ref | Printed balance |
+|---|---|---|---|---|
+| Skandia Kontoutdrag | `skandia-statement` | `Bokf.datum · Beskrivning · Belopp · Saldo`, newest first; empty period prints `Det finns inga transaktioner` | `skandia:<konto digits>` from the Innehavare table | `Saldo` on the print date (checked against later statements) |
+| Northmill Kontoutdrag | `northmill-statement` | `Datum · Transaktion · Belopp · Saldo`, `kr` suffix, U+2212 minus, newest first; savings statement has no bank name in its text | `northmill:<kontonummer digits>` | Only without rows (it can include a booking of the next day) |
+| Länsförsäkringar Kontoutdrag | `lansforsakringar-statement` | Two dates, `Beskrivning`, `Insättning / Uttag`, `Saldo på kontot`, oldest first, `Ingående saldo` row checked | `lansforsakringar:<kontonummer>` | `Saldo på kontot <period end>` |
+| Länsförsäkringar Transaktionshistorik | same id | Two dates, `Transaktionstyp`, `Meddelande`, `Belopp`, `Saldo`, newest first | same | none (undated) |
+| Froda / Fedelta Kontoutdrag | `froda-statement`, `fedelta-statement` | `Datum · Transaktionstyp · Meddelande · Belopp · Saldo` under `Kontohändelser under perioden`; Fedelta splits words (`K ontoutdrag`) | `froda:<kontonummer>`, `fedelta:<kontonummer>` | `Saldo` on the `Skapat` date |
+
+Froda/Fedelta type labels: `Insättning`/`Uttag`/`Överföring` own transfers (high hint), `Ränta` and variants
+interest, `Skatt` tax, `Avgift` fee, others `other` with `unknown-type`.
+
+Fixtures: `test/named/fixtures/generate-pdf.ts` draws every layout with `pdf-lib` (invented data, deterministic
+bytes): multi-page, twin rows, a misaligned amount, an amount and balance in one run, an invalid date, rows as
+one run of text with an ambiguous amount, empty statements, the two LF layouts overlapping.
+
+**Known gaps:** scanned (image-only) PDFs have no text and are not read; Skandia and LF statements without a
+type column rely on the text, so an `Överföring` to another person reads as an own transfer until changed;
+other banks' PDF layouts are not recognised (the generic CSV mapper or a value by hand still works).
+
 ### Running a named import (`src/named/run.ts`)
 
-- `detectNamedFile({ fileName, bytes })` sniffs a file: an xlsx with an eToro Account
+- `detectNamedFile({ fileName, bytes })` sniffs a file: a PDF whose first page matches a PDF statement
+  layout (`container: 'pdf'`), an xlsx with an eToro Account
   Activity sheet or a FundingPartner sheet (header in the first ten rows), or a CSV whose
   header row (`;`, `,` or tab) matches a named parser. `format: null` means the generic
   CSV mapper (or SIE4).

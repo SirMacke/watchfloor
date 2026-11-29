@@ -38,6 +38,43 @@ export interface BankStatement {
 
 export interface BankStatementResult extends NamedParseResult {
   statements: { accountRef: string; label: string; period?: { from: string; to: string }; rows: number }[]
+  /**
+   * Whole calendar months each statement lists completely: inside its period and not after its print date. A
+   * statement is the bank's full list for the period, so these months have every transaction of the account.
+   */
+  coverage: StatementCoverage[]
+}
+
+export interface StatementCoverage { accountRef: string; from: string; to: string }
+
+const lastDay = (month: string) => {
+  const [y, m] = month.split('-').map(Number) as [number, number]
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
+}
+const nextMonth = (month: string) => {
+  const [y, m] = month.split('-').map(Number) as [number, number]
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
+const previousMonth = (month: string) => {
+  const [y, m] = month.split('-').map(Number) as [number, number]
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+}
+
+/** The whole months inside `from`–`to` (dates), as a first-day to last-day range; undefined when there is none. */
+export function wholeMonths(from: string, to: string): { from: string; to: string } | undefined {
+  const first = from.endsWith('-01') ? from.slice(0, 7) : nextMonth(from.slice(0, 7))
+  const last = to === lastDay(to.slice(0, 7)) ? to.slice(0, 7) : previousMonth(to.slice(0, 7))
+  return first <= last ? { from: `${first}-01`, to: lastDay(last) } : undefined
+}
+
+function coverageOf(s: BankStatement): StatementCoverage | undefined {
+  const from = s.period?.from ?? s.rows[0]?.date
+  let to = s.period?.to ?? s.rows.at(-1)?.date
+  if (!from || !to) return undefined
+  // A statement printed before its period ends lists only what had happened by then.
+  if (s.closing && s.closing.date < to) to = s.closing.date
+  const months = wholeMonths(from, to)
+  return months ? { accountRef: s.accountRef, ...months } : undefined
 }
 
 /** Reads PDF statements, refusing other files with a clear message. */
@@ -106,6 +143,7 @@ export function assembleStatements(
   return {
     parserId, parserVersion, candidates, warnings,
     statements: statements.map((s) => ({ accountRef: s.accountRef, label: s.label, ...(s.period ? { period: s.period } : {}), rows: s.rows.length })),
+    coverage: statements.map(coverageOf).filter((c): c is StatementCoverage => !!c),
     summary: summarize(candidates, rowCount, duplicates),
   }
 }

@@ -6,6 +6,7 @@ import type { DecimalString, ImportFileInput, ImportPreview, ImportResult } from
 
 export type NamedFormatId = 'avanza-transactions' | 'savelend-transactions' | 'wise-statement' | 'paypal-activity' | 'etoro-statement'
   | 'montrose-transactions' | 'kameo-transactions' | 'fundingpartner-transactions' | 'revolut-statement'
+  | 'skandia-statement' | 'northmill-statement' | 'lansforsakringar-statement' | 'froda-statement' | 'fedelta-statement'
 
 /** A named format the wizard recognises without column mapping (from the importer registry). */
 export interface ImportFormatInfo {

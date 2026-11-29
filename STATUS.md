@@ -93,6 +93,26 @@ Known gaps: SaveLend "Forward flow" rows import as other; Avanza AF account
 has no CSV rows; "Parts" value entry is plain; detail-page heroes don't
 auto-shrink; worker process and PSD2/API connectors are M4.
 
+## PDF bank statements and spending categories (2026-11-29, branch `feat/bank-pdf-statements`, draft PR)
+
+- Named importers for PDF account statements (`packages/importers/src/named/pdf.ts`, `bank-pdf.ts`): Skandia,
+  Northmill (Personkonto, Rörligt sparkonto), Länsförsäkringar (Kontoutdrag and the internet bank's
+  Transaktionshistorik), Froda and Fedelta. Text through `unpdf` (pure JS). Rows are read from the end of each
+  line (amount, running balance), settled against the balance chain, fingerprinted by booking date, amount and
+  balance, so overlapping statements and both LF layouts import once. Synthetic PDFs from
+  `test/named/fixtures/generate-pdf.ts`; also checked locally against real statements of each layout (nothing
+  from them is committed): every transaction statement detected, no balance breaks.
+- A committed PDF statement records coverage (`coverage_interval`, whole months inside its period and not after
+  its print date). Without coverage Cash flow marks every month incomplete, so before this no import could fill
+  spending or the categories table.
+- Spending categories: `packages/domain/src/spending-rules.json` (generic Swedish merchants) and
+  `classifyImported`; categories restaurants, subscriptions, shopping, utilities, travel and fees added
+  (migration 0003). Applied at import and again at read time for imported rows; tax, own transfers,
+  investments and salary never count as spending. Salary on Cash flow is found by the same rules (`Lön`, CSN).
+- Follow-ups: the import picker's `accept` list lacks `.pdf` (drag and drop works; UI file, for the design
+  agent); the month-end balance step in the preview asks for a starting balance even when the file has running
+  balances (as for Wise and Revolut); an `Överföring` to another person reads as an own transfer until changed.
+
 ## Public onboarding (2026-11-29, branch `feat/public-onboarding`, draft PR)
 
 - Audit: `research/2026-11-29-public-readiness.md` (gitleaks over the full history: clean; owner decisions

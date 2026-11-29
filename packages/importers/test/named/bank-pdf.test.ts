@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ImportParseError, NAMED_FORMATS, NAMED_FORMAT_INFO, detectNamedFile, linesFromItems, looksLikePdf, readPdfText, runNamedImport,
-  settleRows, statementRows, swedishAmount, swedishBankFlow,
+  settleRows, statementRows, swedishAmount, swedishBankFlow, wholeMonths,
 } from '../../src/index.js'
 import type { ImportWarning, NamedMovementCandidate, NamedRun } from '../../src/index.js'
 import { fixture, movements, observations } from './helpers.js'
@@ -126,6 +126,18 @@ describe('Skandia statement', () => {
     expect(observations(r.result).filter((o) => o.accountRef === 'skandia:91500000003')).toEqual([
       expect.objectContaining({ effectiveDate: '2025-04-02', amount: '0' }),
     ])
+  })
+
+  it('lists the whole months each statement covers', async () => {
+    const r = await run('skandia-statement', ['skandia-statement.pdf', 'skandia-empty.pdf'])
+    expect(r.coverage).toEqual([
+      { accountRef: 'skandia:91500000001', from: '2025-01-01', to: '2025-03-31' },
+      { accountRef: 'skandia:91500000003', from: '2025-01-01', to: '2025-03-31' },
+    ])
+    expect(wholeMonths('2025-01-15', '2025-03-31')).toEqual({ from: '2025-02-01', to: '2025-03-31' })
+    expect(wholeMonths('2024-01-01', '2024-02-28')).toEqual({ from: '2024-01-01', to: '2024-01-31' })
+    expect(wholeMonths('2024-01-01', '2024-02-29')).toEqual({ from: '2024-01-01', to: '2024-02-29' })
+    expect(wholeMonths('2025-11-01', '2025-11-29')).toBeUndefined()
   })
 
   it('imports a row once when two statements overlap', async () => {

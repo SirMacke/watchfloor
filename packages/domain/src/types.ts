@@ -123,7 +123,10 @@ export type FlowType =
   | 'income' | 'spending' | 'transfer' | 'investmentReallocation' | 'debtPrincipal'
   | 'interest' | 'fee' | 'tax' | 'dividend' | 'refund' | 'contributionRepayment' | 'revaluation'
 
-export const spendingCategories = ['housing', 'groceries', 'transport', 'health', 'leisure', 'other', 'unclassified'] as const
+export const spendingCategories = [
+  'housing', 'groceries', 'transport', 'health', 'leisure', 'restaurants', 'subscriptions', 'shopping', 'utilities', 'travel', 'fees',
+  'other', 'unclassified',
+] as const
 export type SpendingCategory = typeof spendingCategories[number]
 
 export interface MovementSplit {
