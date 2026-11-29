@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ImportParseError, avanzaMonthEndPositions, avanzaParser, detectNamedFormat, inferAvanzaAccountType,
+  ImportParseError, avanzaMonthEndHoldings, avanzaMonthEndPositions, avanzaParser, detectNamedFormat, inferAvanzaAccountType,
   parseAvanzaTransactions, reconstructMonthEndBalances,
 } from '../../src/index.js'
+import { AVANZA_HOLDINGS } from './holdings-files.js'
 import { fixture, fixtureText, movements } from './helpers.js'
 
 describe('Avanza transactions', () => {
@@ -98,5 +99,34 @@ describe('Avanza transactions', () => {
 
   it('rejects other files', () => {
     expect(() => parseAvanzaTransactions('a;b;c\n1;2;3\n')).toThrow(ImportParseError)
+  })
+})
+
+describe('Avanza month-end holdings', () => {
+  const [holdings, ...others] = avanzaMonthEndHoldings(parseAvanzaTransactions(AVANZA_HOLDINGS))
+
+  it('rebuilds positions with fractional fund units; a full sale reaches zero once', () => {
+    expect(others).toEqual([])
+    expect(holdings!.accountRef).toBe('avanza:5550001')
+    expect(holdings!.positions.map((p) => [p.effectiveDate, p.unit, p.quantity])).toEqual([
+      ['2025-05-31', 'SE0000000801', '3.2105'],
+      ['2025-05-31', 'US0000000901', '4'],
+      ['2025-06-30', 'SE0000000801', '3.2105'],
+      ['2025-06-30', 'US0000000901', '0'],
+      ['2025-07-31', 'SE0000000801', '5'],
+    ])
+  })
+
+  it('describes the instruments and prices them in the instrument currency; brokerage rows are ignored', () => {
+    expect(holdings!.instruments).toEqual([
+      { key: 'SE0000000801', name: 'Testfond Sverige', isin: 'SE0000000801', currency: 'SEK', kind: 'fund' },
+      { key: 'US0000000901', name: 'Exempel Bolag B', isin: 'US0000000901', currency: 'USD', kind: 'security' },
+    ])
+    expect(holdings!.prices.map((p) => [p.date, p.key, p.price, p.currency])).toEqual([
+      ['2025-05-05', 'SE0000000801', '155.75', 'SEK'],
+      ['2025-05-20', 'US0000000901', '25', 'USD'],
+      ['2025-06-12', 'US0000000901', '27.5', 'USD'],
+      ['2025-07-01', 'SE0000000801', '160', 'SEK'],
+    ])
   })
 })

@@ -64,6 +64,14 @@ Rules:
   that already has a non-reconstructed value for that account and currency is left alone. Account totals are
   rebuilt only for cash and P2P accounts (P2P lending moves cash into principal at cost, so it is excluded);
   components accounts get the cash pocket; eToro is never walked (its own summary anchors are total equity).
+- **Holdings** (Avanza, Montrose; `monthEndHoldings` in `@watchfloor/importers`): month-end positions per ISIN
+  from the first trade to the file's last row are stored as `scope = position` rows (`source_kind = reconstructed`,
+  `confidence = estimated`, `source_scope = holdings:<format>`, unit = ISIN, instrument by ISIN and quote currency,
+  kind `fund` for fractional units or a fund name), and the last trade price per instrument and month as a price
+  (provider `trade:<format>`). This does not depend on `named.reconstruct`; `named.holdings: false` turns it off.
+  Month ends still to come and months outside the account's life are left out. The preview counts new rows
+  (`holdings`) and file prices (`prices`); the commit returns what it inserted. A re-import inserts only new months.
+  On a total-mode account the positions only fill the account page's holdings list; the total stays the value.
 - Browser check: `test/import-named-flows.mjs` (dev server) or `test/import-named-prod.mjs` (production build
   behind a synthetic Access assertion) drives the named wizard, re-import and archive re-parse.
 - SIE4: statement lines per company and month in the natural sign convention (`packages/db` README), replacing

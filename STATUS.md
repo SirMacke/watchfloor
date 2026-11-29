@@ -88,6 +88,14 @@ Instance details: the owner's homelab repo and `watchfloor-private/deploy/`.
 - Next: follow-up export downloads with a preparation delay; owner review;
   first month closes. The wizard's "recognised" text and archive labels now
   come from the importer registry (see "UI audit" below).
+- Broker holdings from named imports (2026-11-29): Avanza and Montrose imports
+  store month-end positions per ISIN rebuilt from the trades (reconstructed,
+  estimated) and the last trade price per instrument and month, whether or not
+  the "Month ends" cash rebuild is on (`named.holdings: false` turns it off).
+  A total-mode account's page lists them; its value stays the total. The API
+  preview and result carry `holdings` and `prices` counts; the wizard does not
+  show them yet (UI follow-up). No provider prices funds or ETPs by ISIN
+  (`packages/market` has FX and Kraken only), so holdings use trade prices.
 
 Known gaps: SaveLend "Forward flow" rows import as other; Avanza AF account
 has no CSV rows; "Parts" value entry is plain; detail-page heroes don't
