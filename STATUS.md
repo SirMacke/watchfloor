@@ -129,7 +129,47 @@ owner reviews before merge):
   (`FirstRun.vue`). Navigation shows a progress line; primary buttons name
   what they are doing.
 
-Open from the audit: B (U13–U28) and C (U29–U35), not started.
+Open from the audit: C (U29–U35), and the parts of B listed under "Owner round 2" below.
+
+## Owner round 2: Overview and Accounts (2026-11-29, branch `ui/round-2`, draft PR stacked on `ui/fix-before-public`)
+
+The owner listed nine points on the live Overview and one on Accounts. Built (owner reviews before merge):
+
+- History chart: about a third taller (the KPI rail's height), a labelled value grid at round steps
+  (`niceScale`, labels `200k`, `2M`), columns that fill the width at every range, closed months as one quiet
+  strip under the baseline (open months have none), month or year labels chosen by the room there is.
+  A range too long for one column per month is drawn from quarter-, half-year- or year-ends
+  (`StackedColumns` `stride`) and says so.
+- Ranges follow the data span: each of 1Y, 3Y, 5Y, 10Y, 20Y, 30Y that the history is longer than, then All
+  (`?range=all`). The default stays 5Y when there is that much history.
+- Tooltip: a colour square per class in stack order (top segment first); classes and liabilities that hold
+  nothing that month are left out. `fmt` and friends never print a signed zero.
+- Beside the net worth: change over 1 month, 12 months and 5 years, in total and per class. Liquid sits on the
+  Allocation line. Runway and Independence are gone from the Overview; Financial independence stays on
+  Planning. The API still returns the unused KPI fields.
+- The forecast is a legend toggle named "Forecast" (`?forecast=0`), its band edges are named. The tag control
+  reads "Show the cost of…", explains the hatched caps, and is hidden when there are no tags. Milestone flags
+  nearest to today are named on the chart.
+- Accounts: accounts at 0 (closed or emptied) fold into one line per group; a closed account reads
+  "Closed · Jun 2019" (`AccountRow.closed`), never "Stale". Closed accounts no longer make a source stale,
+  are left out of the source lists and class pages, and are not waited for by the month close. Statuses say
+  "Login needed" / "1 d ago" with a hint; ages roll over to months and years; "Add account" is on the page.
+- Audit B items done on the way: U13 (one number style: space thousands, decimal point, `k`/`M`), U19, parts
+  of U15, U16, U23 and U24 on these two pages.
+- Demo seed: 107 earlier month-ends (Jan 2013 to Nov 2021, `packages/db/src/demo/prelude.ts`) and seven
+  closed or emptied accounts, so long ranges and the fold can be shown. `apps/web/test/overview-captures.mjs`
+  captures the states for review.
+
+Owner choices still open (each shown side by side in the review image; the first is what is built):
+O2 KPI row (a none · b a row with Liquid, month, 12 months, 5 years), O6 spending tags (a renamed with help ·
+b only on Cash flow), O8 forecast (a named toggle · b Planning only), O9 space beside the net worth
+(a change breakdown · b allocation · c key figures). Log the answers in `02-DECISIONS.md`.
+
+Left for later: negative net worth is not drawn (columns need a value above zero); Data coverage lists closed
+accounts for every year; Planning inputs still show ungrouped figures with a decimal comma (U13 remainder);
+U14 dates, U17, U18, U20–U22, U25–U28 and the rest of U15/U16/U23/U24 on other pages; the README screenshots in
+`design/app-screenshots/` predate this round (retake after the choices); `Metric`/`MetricRow` are unused
+unless O2b or O9c is picked.
 
 ## Design status (2026-11-27)
 

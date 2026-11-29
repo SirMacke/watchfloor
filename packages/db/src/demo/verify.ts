@@ -10,7 +10,7 @@ import { account, accountValuationMode, fxRate, observation, price } from '../sc
 
 export async function demoClassTotals(db: Database, month: string) {
   const cutoff = monthEnd(month)
-  const accounts = await db.select().from(account).where(lte(account.openedOn, cutoff))
+  const accounts = (await db.select().from(account).where(lte(account.openedOn, cutoff))).filter(a => !a.closedOn || a.closedOn > cutoff)
   const modes = await db.select().from(accountValuationMode).where(lte(accountValuationMode.effectiveFrom, cutoff))
     .orderBy(desc(accountValuationMode.effectiveFrom))
   const observations = await db.select().from(observation).where(lte(observation.effectiveDate, cutoff))
@@ -31,14 +31,14 @@ export async function demoClassTotals(db: Database, month: string) {
   const totals: Record<string, Decimal> = {}
   for (const a of accounts) {
     const mode = modes.find(m => m.accountId === a.id)?.mode ?? 'total'
-    const own = observations.filter(o => o.accountId === a.id && o.status === 'value')
+    const own = observations.filter(o => o.accountId === a.id)
     let value = new Decimal(0)
     if (mode === 'total') {
       const latest = own.find(o => o.scope === 'account_total')
-      if (latest) value = new Decimal(latest.amount!).times(await fx(latest.unit))
+      if (latest?.status === 'value') value = new Decimal(latest.amount!).times(await fx(latest.unit))
     } else {
       const latestSet = own.find(o => o.scope !== 'account_total' && o.complete)?.snapshotSetId
-      for (const o of own.filter(o => o.snapshotSetId === latestSet)) {
+      for (const o of own.filter(o => o.snapshotSetId === latestSet && o.status === 'value')) {
         value = value.plus(o.scope === 'position'
           ? new Decimal(o.quantity!).times(await quote(o.instrumentId!))
           : new Decimal(o.amount!).times(await fx(o.unit)))

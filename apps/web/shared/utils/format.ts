@@ -7,22 +7,28 @@ const ZONE = 'Europe/Stockholm'
 const whole = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 })
 const twoDecimals = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const rate = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 3 })
-const coin = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 })
-const unit = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 8 })
+const coin = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 4 })
+const unit = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 8 })
 
 type Numeric = number | string
-export const fmt = (value: Numeric) => whole.format(Number(value))
+/**
+ * One number style everywhere: a space between thousands, a point before decimals ("1 234.50"), a true
+ * minus sign, and never a signed zero ("−0").
+ */
+const plain = (formatter: Intl.NumberFormat) => (value: Numeric) =>
+  formatter.format(Number(value)).replace(',', '.').replace(/^[−-](?=0(?:\.0+)?$)/, '')
+export const fmt = plain(whole)
 export const money = (value: Numeric, currency = 'SEK') => fmt(value) + ' ' + currency
 export const signed = (value: Numeric) => (Number(value) > 0 ? '+' : '') + fmt(value)
-export const decimal = (value: Numeric) => twoDecimals.format(Number(value))
-export const fxRate = (value: Numeric) => rate.format(Number(value))
-export const coins = (value: Numeric) => coin.format(Number(value))
-export const units = (value: Numeric) => unit.format(Number(value))
+export const decimal = plain(twoDecimals)
+export const fxRate = plain(rate)
+export const coins = plain(coin)
+export const units = plain(unit)
 export const percent = (value: number, digits = 0, showSign = false) =>
   (value < 0 ? '−' : showSign ? '+' : '') + (Math.abs(value) * 100).toFixed(digits) + '%'
-/** Axis label: 0, 250K, 1.5M. */
+/** Axis label: 0, 250k, 1.5M. */
 export const compact = (value: number) =>
-  Math.abs(value) >= 1e6 ? value / 1e6 + 'M' : Math.abs(value) >= 1e3 ? value / 1e3 + 'K' : fmt(value)
+  Math.abs(value) >= 1e6 ? value / 1e6 + 'M' : Math.abs(value) >= 1e3 ? value / 1e3 + 'k' : fmt(value)
 
 export interface MonthRef { year: number; month: number }
 export const monthKey = ({ year, month }: MonthRef) => year + '-' + String(month).padStart(2, '0')

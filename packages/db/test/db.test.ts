@@ -94,7 +94,7 @@ describe('demo seed', () => {
 
   it('loads and is idempotent', async () => {
     expect(counts.observation).toBeGreaterThan(1000)
-    expect(counts.close_revision).toBe(60) // 59 closed months, one of them revised
+    expect(counts.close_revision).toBe(167) // 107 earlier months and 59 closed persona months, one of them revised
     const again = await seedDemo(client.db)
     expect(Object.values(again).reduce((a, b) => a + b, 0)).toBe(0)
   })
@@ -108,7 +108,7 @@ describe('demo seed', () => {
   it('serves the repo functions', async () => {
     const db = client.db
     const accounts = await listAccountsWithLatest(db, '2026-11')
-    expect(accounts).toHaveLength(16)
+    expect(accounts).toHaveLength(23)
     const isk = accounts.find(a => a.account.id === 'acc_isk')!
     expect(Number(isk.latest!.amount)).toBe(1728600)
     expect(accounts.find(a => a.account.id === 'acc_btc_wallet')!.mode).toBe('components')

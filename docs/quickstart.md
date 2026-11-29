@@ -28,7 +28,7 @@ Node 22.13 or later is required (`.node-version` pins the version CI uses).
 pnpm demo
 ```
 
-Open <http://localhost:3000>. A synthetic persona with five years of history across cash, brokerage,
+Open <http://localhost:3000>. A synthetic persona with history from 2013 across cash, brokerage,
 companies, P2P lending, physical assets and crypto is loaded into `data/demo/` on first start. The header shows
 `DEMO`. Nothing you do here touches your own data, and deleting `data/demo/` resets it.
 

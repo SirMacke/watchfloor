@@ -152,10 +152,20 @@ try {
     // The app writes range and tag to the URL after the state change: wait for it.
     const inUrl = await tab.waitForFunction(() => { const q = new URLSearchParams(location.search); return Boolean(q.get('tag')) && q.get('range') === '36' }, null, { timeout: 10000 }).then(() => true, () => false)
     check('range and tag are in the URL', inUrl, true)
-    const hero = await tab.locator('.hero-number').evaluate(node => parseFloat(getComputedStyle(node).fontSize))
-    const kpi = await tab.locator('.metric .number').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize))
-    // Owner: KPI figures are clearly secondary to the hero (about a third of its size).
-    check('key figures are 25–45% of the hero number', kpi / hero >= .25 && kpi / hero <= .45, true)
+    // Owner (round 2): ranges follow the data span and end in All; the tooltip keys each class to its colour;
+    // the change beside the hero replaces the KPI rail.
+    check('ranges end in All', await tab.locator('.ranges button').allInnerTexts().then(labels => labels.at(-1)), 'All')
+    await tab.getByRole('button', { name: 'All', exact: true }).click()
+    check('All draws the first year of the history', await tab.locator('.wealth-plot .hit[data-month^="2013"]').count() > 0, true)
+    await tab.getByRole('button', { name: '1Y' }).click()
+    await tab.locator('.wealth-plot .hit[data-month="2026-07"]').hover()
+    check('tooltip rows carry colour swatches', await tab.locator('.wealth-plot .tooltip dt .swatch').count() >= 6, true)
+    check('no signed zero anywhere on the overview', await tab.locator('main').innerText().then(text => /[−-]0(?![\d.,])/.test(text)), false)
+    await tab.locator('.wealth-plot').press('Escape')
+    check('change is broken down beside the hero', await tab.locator('.change-table tbody tr').count() > 2, true)
+    check('the KPI rail is gone', await tab.locator('.metrics').count(), 0)
+    await tab.getByRole('button', { name: /^Forecast/ }).click()
+    check('the forecast can be switched off', await tab.locator('.wealth-plot .scenario-band').count(), 0)
 
     await tab.getByRole('link', { name: 'Accounts', exact: true }).click()
     await tab.getByRole('link', { name: /Demo Konsult AB/ }).click()

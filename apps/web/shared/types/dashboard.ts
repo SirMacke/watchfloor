@@ -114,6 +114,8 @@ export interface AccountRow {
   freshness: Freshness
   age: string
   native?: { currency: string; amount: Amount }
+  /** Month the account was closed (`YYYY-MM`). A closed account holds nothing and is never stale. */
+  closed?: string
   /** Month-end values, oldest first. `null` = no value for that month. */
   history: (Amount | null)[]
 }
@@ -362,7 +364,7 @@ export interface DataResponse {
     month: string | null
     /** The latest closed month, if any. */
     latest: string | null
-    /** Accounts with a value for `month` (for the open month when `month` is null), out of `total`. */
+    /** Accounts with a value for `month` (for the open month when `month` is null), out of the `total` open that month. */
     valued: number
     total: number
     /** Ids of the accounts still without a value for that month. */

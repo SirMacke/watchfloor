@@ -2,23 +2,27 @@
 import type { AssetClass, AssetClassInfo, Milestone, MonthState, SpendingTag, WealthMonth } from '#shared/types/dashboard'
 
 /**
- * Monthly net worth as columns stacked by asset class, with the projection after a
- * "Today" line, the scenario range, milestone flags, spending-tag caps and a
- * month-state track under the baseline. Debt is deducted at the base so the
- * silhouette is net worth.
+ * Net worth over time as columns stacked by asset class, on a labelled value grid. Optional layers: the
+ * forecast after a "Today" line with its downside-to-upside band, milestone flags, the cost of a spending
+ * tag as hatched caps, and a strip under the baseline for closed months. Debt is deducted at the base so
+ * the silhouette is net worth.
+ *
+ * The columns always fill the width: a short range gets wide columns, and a range too long for one column
+ * per month is drawn from quarter-, half-year- or year-ends instead.
  */
 const props = withDefaults(defineProps<{
   history: WealthMonth[]
-  forecast: WealthMonth[]
+  /** Projected months; empty hides the forecast. */
+  forecast?: WealthMonth[]
   /** Net worth per forecast month in the upside and downside scenarios. */
-  upside: number[]
-  downside: number[]
+  upside?: number[]
+  downside?: number[]
   classes: AssetClassInfo[]
   milestones: Milestone[]
   tag?: SpendingTag | null
   stateTrack?: boolean
   label: string
-}>(), { tag: null, stateTrack: true })
+}>(), { forecast: () => [], upside: () => [], downside: () => [], tag: null, stateTrack: true })
 
 interface Column {
   key: string
@@ -36,85 +40,101 @@ interface Column {
 const STATUS: Record<MonthState, string> = {
   open: 'Open', closed: 'Closed', backfill: 'Backfilled', unknown: 'Partial', incomplete: 'Incomplete', plan: 'Forecast',
 }
+const STRIDE_NAME: Record<number, string> = { 3: 'Quarter-end values', 6: 'Half-year values', 12: 'Year-end values' }
 const toColumn = (d: WealthMonth, projected: boolean, step: number): Column => ({
   key: monthKey(d), year: d.year, month: d.month, state: d.state, net: Number(d.net), debt: Number(d.debt),
   assets: Object.fromEntries(Object.entries(d.assets).map(([key, value]) => [key, Number(value)])) as Column['assets'],
   gap: d.gap, projected, step,
 })
-const series = computed(() => [
-  ...props.history.map(d => toColumn(d, false, 0)),
-  ...props.forecast.map((d, index) => toColumn(d, true, index + 1)),
-])
-const past = computed(() => props.history.length)
-const current = computed(() => series.value[past.value - 1])
-const yearly = computed(() => past.value > 12)
 
-const tagEntries = computed(() => (props.tag?.entries ?? []).map(entry => ({ ...entry, cost: Number(entry.amount) })))
-const tagStart = computed(() => tagEntries.value[0]?.month)
-const tagTotal = computed(() => tagEntries.value.reduce((sum, entry) => sum + entry.cost, 0))
-const costTo = (month: string) => tagEntries.value.reduce((sum, entry) => month >= entry.month ? sum + entry.cost : sum, 0)
-const flags = computed(() => new Map(props.milestones.map(event => [event.month, event])))
-
-const { host, width, height, ready, viewBox, selected, anchor, select, hit, listeners } = usePlot({
+const { host, width, height, ready, viewBox, selected, anchor, hit, listeners } = usePlot({
   count: () => series.value.length,
   center: index => layout.value.x(index),
   start: () => past.value - 1,
 })
-const onFlag = ref(false)
-const hatch = 'tag-hatch'
+const compactPlot = computed(() => width.value < 520)
 
-const layout = computed(() => {
-  const compactPlot = width.value < 520
-  const left = compactPlot ? 25 : 38, right = width.value - 5
-  const top = compactPlot ? 24 : 32, bottom = height.value - 23
-  const count = Math.max(1, series.value.length)
-  const maxValue = Math.max(
-    1,
-    ...series.value.map(d => d.net + costTo(d.key)),
-    ...props.upside.slice(0, props.forecast.length),
-  )
-  const ceiling = Math.ceil(maxValue / 500000) * 500000
-  const y = (value: number) => bottom - value * (bottom - top) / ceiling
-  const slot = (right - left) / count
-  const barWidth = Math.min(24, slot * (compactPlot ? .78 : .75))
-  const x = (index: number) => left + (index + .5) * slot
-  const todayX = Math.round(left + past.value * slot) + .5
-  return { compactPlot, left, right, top, bottom, ceiling, y, slot, barWidth, x, todayX }
+/** Months per column: the smallest step that leaves each column a readable width. */
+const stride = computed(() => {
+  const room = Math.max(1, width.value - 50), slot = compactPlot.value ? 6.5 : 10
+  const months = props.history.length + props.forecast.length
+  return [1, 3, 6, 12].find(step => months / step * slot <= room) ?? 12
+})
+const series = computed(() => {
+  const step = stride.value
+  // The latest actual month and the last projected one are always drawn, whatever the step.
+  const keep = (d: WealthMonth, index: number, all: WealthMonth[]) => step === 1 || index === all.length - 1 || d.month % step === 0
+  return [
+    ...props.history.filter(keep).map(d => toColumn(d, false, 0)),
+    ...props.forecast.flatMap((d, index, all) => keep(d, index, all) ? [toColumn(d, true, index + 1)] : []),
+  ]
+})
+const past = computed(() => series.value.filter(d => !d.projected).length)
+const current = computed(() => series.value[past.value - 1])
+const projected = computed(() => series.value.slice(past.value))
+/** Index of the column that covers a month: the first one ending in or after it. */
+const columnOf = (month: string) => series.value.findIndex(d => d.key >= month)
+/** The month before a column's period starts, so `after < month <= key` picks what the column covers. */
+const after = (index: number) => series.value[index - 1]?.key ?? ''
+
+const tagEntries = computed(() => (props.tag?.entries ?? []).map(entry => ({ ...entry, cost: Number(entry.amount) })))
+const tagStart = computed(() => tagEntries.value.length ? columnOf(tagEntries.value[0]!.month) : -1)
+const tagTotal = computed(() => tagEntries.value.reduce((sum, entry) => sum + entry.cost, 0))
+const costTo = (month: string) => tagEntries.value.reduce((sum, entry) => month >= entry.month ? sum + entry.cost : sum, 0)
+const flags = computed(() => {
+  const byColumn = new Map<number, Milestone[]>()
+  for (const event of props.milestones) {
+    const index = columnOf(event.month)
+    // A flag before the first column belongs to none of them.
+    if (index > 0 || (index === 0 && event.month === series.value[0]!.key)) byColumn.set(index, [...(byColumn.get(index) ?? []), event])
+  }
+  return byColumn
 })
 
-const guides = computed(() => {
-  const { ceiling, y, left, right } = layout.value
-  const marks = []
-  for (let mark = 0; mark <= ceiling; mark += 2e6) {
-    marks.push({ mark, y: crisp(y(mark)), left, right, label: mark ? mark / 1e6 + 'M' : '0' })
-  }
-  return marks
+const onFlag = ref(false)
+const hatch = 'tag-hatch'
+const shade = (key: AssetClass, dimmed: boolean) => dimmed ? `color-mix(in srgb, var(--${key}) 54%, #171717)` : `var(--${key})`
+
+const layout = computed(() => {
+  const small = compactPlot.value
+  const peak = Math.max(1, ...series.value.map(d => d.net + costTo(d.key)), ...projected.value.map(d => props.upside[d.step - 1] ?? 0))
+  // A little headroom, so the tallest column and its flag never touch the top line.
+  const scale = niceScale(peak * 1.04, small || height.value < 300 ? 4 : 5)
+  const labels = scale.marks.map(mark => compact(mark))
+  const left = Math.max(...labels.map(text => text.length)) * (small ? 6.1 : 7.3) + (small ? 9 : 12)
+  const right = width.value - 5
+  const top = small ? 26 : 36, bottom = height.value - 27
+  const count = Math.max(1, series.value.length)
+  const y = (value: number) => bottom - value * (bottom - top) / scale.ceiling
+  const slot = (right - left) / count
+  const barWidth = Math.max(1, Math.min(64, slot * (slot < 9 ? .8 : .74)))
+  const x = (index: number) => left + (index + .5) * slot
+  const todayX = Math.round(left + past.value * slot) + .5
+  return { small, left, right, top, bottom, y, slot, barWidth, x, todayX, gap: barWidth < 7 ? 1 : 2,
+    guides: scale.marks.map((mark, index) => ({ mark, y: crisp(y(mark)), label: labels[index]! })) }
 })
 
 const columns = computed(() => {
-  const { x, y, barWidth } = layout.value
+  const { x, y, barWidth, gap } = layout.value
   return series.value.map((d, index) => {
     const left = x(index) - barWidth / 2
     const tagCost = costTo(d.key)
     // Deduct debt from the first classes so the column height equals net worth.
     let debt = d.debt
-    const parts = props.classes.map(({ key }) => {
+    const parts = d.net > 0 ? props.classes.map(({ key }) => {
       const offset = Math.min(debt, d.assets[key])
       debt -= offset
       return [key, d.assets[key] - offset] as const
-    }).filter(([, value]) => value > 0)
-    const available = y(0) - y(d.net) - 2 * (parts.length - 1 + Number(tagCost > 0))
+    }).filter(([, value]) => value > 0) : []
+    const available = Math.max(0, y(0) - y(d.net) - gap * (parts.length - 1 + Number(tagCost > 0)))
     let bottom = y(0)
     const segments = parts.map(([key, value], position) => {
       const segmentHeight = Math.max(0, available * value / d.net)
       const top = bottom - segmentHeight
-      bottom = top - 2
-      return {
-        key, x: left, y: top, height: segmentHeight, rounded: position === parts.length - 1,
-        fill: d.projected ? `color-mix(in srgb, var(--${key}) 54%, #171717)` : `var(--${key})`,
-      }
+      bottom = top - gap
+      return { key, x: left, y: top, height: segmentHeight, rounded: position === parts.length - 1, fill: shade(key, d.projected) }
     })
-    const cap = tagCost > 0 ? { path: topBar(left + .5, y(d.net + tagCost), barWidth - 1, y(d.net) - y(d.net + tagCost)), cost: tagCost } : null
+    const cap = tagCost > 0 ? { path: topBar(left + .5, y(d.net + tagCost), Math.max(1, barWidth - 1), y(d.net) - y(d.net + tagCost)), cost: tagCost } : null
     const gapY = d.gap ? y(d.net) + (tagCost ? 2 : 0) - 3 : null
     return { d, left, segments, cap, gapY }
   })
@@ -123,82 +143,138 @@ const columns = computed(() => {
 const scenario = computed(() => {
   const { x, y, todayX } = layout.value
   const start = [todayX, y(current.value?.net ?? 0)] as const
-  const edge = (cases: number[]) => [start, ...props.forecast.map((_, index) => [x(past.value + index), y(cases[index] ?? 0)] as const)]
+  const edge = (cases: number[]) => [start, ...projected.value.map((d, index) => [x(past.value + index), y(cases[d.step - 1] ?? 0)] as const)]
   const hi = edge(props.upside), lo = edge(props.downside)
-  return { band: points(hi.concat(lo.slice().reverse())), edges: [points(hi), points(lo)] }
+  const last = projected.value.at(-1)
+  const ends = last ? [y(props.upside[last.step - 1] ?? 0), y(props.downside[last.step - 1] ?? 0)] as const : null
+  return {
+    band: points(hi.concat(lo.slice().reverse())), edges: [points(hi), points(lo)],
+    // The two edges are named where they end, when the zone is wide enough for the words and the band has opened up.
+    names: ends && layout.value.right - todayX > 150 && ends[1] - ends[0] > 12 ? [
+      { text: 'Upside', y: ends[0] - 6 },
+      { text: 'Downside', y: ends[1] + 14 },
+    ] : [],
+  }
 })
 
 const markers = computed(() => {
   const { x, y } = layout.value
-  return series.value.flatMap((d, index) => {
-    const starts = d.key === tagStart.value
-    const milestone = flags.value.get(d.key)
-    if (!starts && !milestone) return []
+  // Boxes already holding text: the names of the forecast edges, then each flag name as it is placed.
+  const taken = scenario.value.names.map(name => ({ left: layout.value.right - 76, right: layout.value.right, y: name.y + 19 }))
+  const place = (cx: number, top: number, name: string) => {
+    const textWidth = name.length * 7.4 + 9
+    const labelLeft = Math.min(width.value - textWidth - 2, Math.max(layout.value.left, cx - textWidth / 2))
+    const box = { left: labelLeft - 4, right: labelLeft + textWidth + 4, y: top }
+    if (taken.some(other => box.left < other.right && other.left < box.right && Math.abs(other.y - box.y) < 20)) return null
+    taken.push(box)
+    return { name, textWidth, labelLeft }
+  }
+  const drawn = [...new Set([...flags.value.keys(), ...(tagStart.value >= 0 ? [tagStart.value] : [])])].map((index) => {
+    const d = series.value[index]!
+    const starts = index === tagStart.value
+    const events = flags.value.get(index) ?? []
     const cx = x(index), top = y(d.net + costTo(d.key)) - 10
     const reach = starts ? 12 : 8, notch = starts ? 9 : 6
-    const name = starts && width.value >= 600 ? props.tag!.label : ''
-    const textWidth = name.length * 7.4 + 9
-    return [{
+    return {
       index, x: cx, y: top, starts,
       path: ['M', cx, top + 2, 'V', top - 9, 'H', cx + reach, 'L', cx + notch, top - 5, 'L', cx + reach, top - 1, 'H', cx, 'Z'].join(' '),
-      fill: milestone?.planned && !starts ? '#151515' : starts ? '#f3f3f3' : '#acacac',
+      fill: events.every(event => event.planned) && events.length && !starts ? '#151515' : starts ? '#f3f3f3' : '#acacac',
       stroke: starts ? '#f3f3f3' : '#acacac',
-      name, textWidth, labelLeft: Math.min(width.value - textWidth - 2, Math.max(0, cx - textWidth / 2)),
-    }]
+      text: starts ? props.tag!.label : events.map(event => event.label).join(' · '),
+      label: null as ReturnType<typeof place>,
+    }
   })
+  // Names: the selected tag first, then the flags nearest to today, as long as they do not collide.
+  const tagged = drawn.find(marker => marker.starts)
+  if (tagged && width.value >= 600) tagged.label = place(tagged.x, tagged.y, tagged.text)
+  if (width.value >= 900) {
+    const nearest = drawn.filter(marker => !marker.starts).sort((a, b) => Math.abs(a.index - past.value) - Math.abs(b.index - past.value))
+    for (const marker of nearest.slice(0, 4)) marker.label = place(marker.x, marker.y, marker.text)
+  }
+  return drawn
 })
 
 const axis = computed(() => {
-  const { x, left, right, compactPlot } = layout.value
-  let previous = -Infinity
-  return series.value.flatMap((d, index) => {
-    const january = d.month === 1
-    const eligible = yearly.value ? january : index === 0 || (d.month - 1) % 3 === 0
-    if (!eligible) return []
-    const position = Math.min(right - 13, Math.max(left + 10, x(index)))
-    if (position - previous < (compactPlot ? 36 : 51)) return []
-    previous = position
-    const label = yearly.value ? String(d.year) : monthShort(d) + (index === 0 || january ? ' ’' + String(d.year).slice(2) : '')
-    return [{ x: position, label }]
-  })
+  const { x, left, right, slot, small } = layout.value
+  const cols = series.value, step = stride.value
+  const room = small ? 38 : 58
+  const labels: { x: number; text: string; anchor: 'middle' | 'start' }[] = []
+  const ticks: number[] = []
+  // Months between labels: the densest calendar rhythm that leaves each label its room.
+  const every = [1, 3, 6, 12, 24, 60, 120].find(months => months >= step && months / step * slot >= room) ?? 120
+  if (step === 1 && every < 12) {
+    cols.forEach((d, index) => {
+      if ((d.month - 1) % every) return
+      labels.push({ x: Math.min(right - 16, Math.max(left + 14, x(index))), anchor: 'middle',
+        text: monthShort(d) + (d.month === 1 || !labels.length ? ' ’' + String(d.year).slice(2) : '') })
+    })
+  } else if (step === 12) {
+    // One column per year: the year sits under its column.
+    let previous = -Infinity
+    cols.forEach((d, index) => {
+      if (d.year % (every / 12) || x(index) - previous < room * .7) return
+      previous = x(index)
+      labels.push({ x: x(index), anchor: 'middle', text: String(d.year) })
+    })
+  } else {
+    // Years start at a tick between December and January; the label follows the tick.
+    let previous = -Infinity
+    cols.forEach((d, index) => {
+      if (!index || d.year === cols[index - 1]!.year) return
+      const edge = left + index * slot
+      ticks.push(crisp(edge))
+      if (d.year % (every / 12) || edge - previous < room || edge + 34 > right) return
+      previous = edge
+      labels.push({ x: edge + 5, anchor: 'start', text: String(d.year) })
+    })
+    const first = labels[0]?.x ?? right
+    if (cols.length && first - left > room + 6) labels.unshift({ x: left + 3, anchor: 'start', text: String(cols[0]!.year) })
+  }
+  return { labels, ticks }
 })
 
+/** Closed months as one strip under the baseline; months still open, or without evidence, leave it empty. */
 const track = computed(() => {
-  const { x, barWidth, bottom } = layout.value
-  // Months without evidence leave a gap in the track.
-  return series.value.flatMap((d, index) => d.projected || d.state === 'unknown' ? [] : [{
-    key: d.key, state: d.state, x: x(index) - barWidth / 2, y: bottom + 3, width: barWidth,
-  }])
+  const { left, slot, bottom } = layout.value
+  const runs: { key: string; state: MonthState; x: number; width: number; y: number }[] = []
+  series.value.forEach((d, index) => {
+    if (d.projected || d.state === 'unknown' || d.state === 'open') return
+    const start = left + index * slot, last = runs.at(-1)
+    if (last && last.state === d.state && Math.abs(last.x + last.width - start) < .01) last.width += slot
+    else runs.push({ key: d.key, state: d.state, x: start, width: slot, y: bottom + 3 })
+  })
+  return runs.map(run => ({ ...run, x: run.x + .5, width: Math.max(1, run.width - 1) }))
 })
 
 const tip = computed(() => {
   const index = selected.value
   const d = index === null ? undefined : series.value[index]
-  if (!d) return null
+  if (!d || index === null) return null
   const tag = props.tag
   const tagRows: (readonly [string, string])[] = []
-  if (tag && tagStart.value && d.key >= tagStart.value) {
+  if (tag && tagStart.value >= 0 && index >= tagStart.value) {
     const cost = costTo(d.key)
     tagRows.push(['Cost to date', money(cost)], ['Without spend', money(d.net + cost)], ['Tag total', money(tagTotal.value)])
-    const purchase = tagEntries.value.find(entry => entry.month === d.key)
-    if (purchase) tagRows.push([purchase.label, money(purchase.cost)])
-    if (d.key === tagStart.value && current.value && tagEntries.value.at(-1)!.month > current.value.key) {
+    for (const purchase of tagEntries.value.filter(entry => entry.month > after(index) && entry.month <= d.key)) tagRows.push([purchase.label, money(purchase.cost)])
+    if (index === tagStart.value && current.value && tagEntries.value.at(-1)!.month > current.value.key) {
       tagRows.push(['Includes planned', money(tagTotal.value - costTo(current.value.key))])
     }
   }
-  const values: (readonly [string, string])[] = onFlag.value ? [] : [
-    ...props.classes.map(asset => [asset.label,
-      d.gap?.asset === asset.key && !d.assets[asset.key] ? 'Unknown' : fmt(d.assets[asset.key])] as const),
-    ['Liabilities', fmt(-d.debt)],
+  // Rows read like the column: the top segment first, each keyed with its colour. Classes that hold nothing stay out.
+  const values: (readonly [string, string, string?])[] = onFlag.value ? [] : [
+    ...props.classes.slice().reverse().flatMap((asset) => {
+      const unknown = d.gap?.asset === asset.key && !d.assets[asset.key]
+      return unknown || d.assets[asset.key] ? [[asset.label, unknown ? 'Unknown' : fmt(d.assets[asset.key]), shade(asset.key, d.projected)] as const] : []
+    }),
+    ...(d.debt ? [['Liabilities', fmt(-d.debt), 'outline'] as const] : []),
   ]
   const range: (readonly [string, string])[] = d.projected
-    ? [['Downside', money(props.downside[d.step - 1] ?? 0)], ['Upside', money(props.upside[d.step - 1] ?? 0)]]
+    ? [['Upside', money(props.upside[d.step - 1] ?? 0)], ['Downside', money(props.downside[d.step - 1] ?? 0)]]
     : []
-  const event = flags.value.get(d.key)
-  const note = event && event.label !== tag?.label && !(tag && event.tagId === tag.id) && d.key !== tagStart.value ? event.label : ''
+  const notes = (flags.value.get(index) ?? []).filter(event => event.label !== tag?.label && !(tag && event.tagId === tag.id) && index !== tagStart.value)
   return {
     title: monthName(d, true), status: STATUS[d.state], value: money(d.net),
-    tagName: tagRows.length ? tag!.label : '', tagRows, values, range, note,
+    tagName: tagRows.length ? tag!.label : '', tagRows, values, range, note: notes.map(event => event.label).join(' · '),
     gap: d.gap ? d.gap.source + ' · ' + d.gap.reason : '',
   }
 })
@@ -224,15 +300,15 @@ const tagFlag = computed(() => markers.value.find(marker => marker.starts))
             <path d="M-1 1L1 -1 M0 5L5 0 M4 6L6 4" stroke="#d5d5d5" stroke-width="1" />
           </pattern>
         </defs>
-        <rect class="forecast-field" :x="layout.todayX" :y="layout.top - 8"
+        <rect v-if="projected.length" class="forecast-field" :x="layout.todayX" :y="layout.top - 8"
           :width="Math.max(0, layout.right - layout.todayX)" :height="layout.bottom - layout.top + 8" />
         <rect class="cursor" :width="layout.slot" :y="layout.top - 8" :height="layout.bottom - layout.top + 8"
           :x="selected === null ? 0 : layout.x(selected) - layout.slot / 2" :visibility="selected === null ? 'hidden' : 'visible'" />
-        <template v-for="guide in guides" :key="guide.mark">
-          <line :x1="guide.left" :y1="guide.y" :x2="guide.right" :y2="guide.y" :class="guide.mark ? 'grid-line' : 'zero-line'" stroke-width="1" />
-          <text class="axis-label" :x="guide.left - 6" :y="guide.y + 4" text-anchor="end">{{ guide.label }}</text>
+        <template v-for="guide in layout.guides" :key="guide.mark">
+          <line :x1="layout.left" :y1="guide.y" :x2="layout.right" :y2="guide.y" :class="guide.mark ? 'grid-line' : 'zero-line'" stroke-width="1" />
+          <text class="axis-label" :x="layout.left - 7" :y="guide.y + 4" text-anchor="end">{{ guide.label }}</text>
         </template>
-        <polygon v-if="forecast.length" class="scenario-band" :points="scenario.band" />
+        <polygon v-if="projected.length" class="scenario-band" :points="scenario.band" />
 
         <g v-for="column in columns" :key="column.d.key">
           <template v-for="segment in column.segments" :key="segment.key">
@@ -245,12 +321,14 @@ const tagFlag = computed(() => markers.value.find(marker => marker.starts))
           <path v-if="column.cap" class="tag-cap" :d="column.cap.path" :data-month="column.d.key" :data-cost="column.cap.cost" />
         </g>
 
-        <template v-if="forecast.length">
+        <template v-if="projected.length">
           <polyline v-for="edge in scenario.edges" :key="edge" class="scenario-edge" :points="edge" />
+          <text v-for="name in scenario.names" :key="name.text" class="axis-label" :x="layout.right - 5" :y="name.y" text-anchor="end">{{ name.text }}</text>
+          <line class="today-line" :x1="layout.todayX" :y1="layout.top - 8" :x2="layout.todayX" :y2="layout.bottom" stroke-width="1" />
+          <text class="axis-label plot-name" :x="layout.todayX - 7" :y="layout.top - 14" text-anchor="end">Today</text>
+          <text v-if="layout.right - layout.todayX > 70" class="axis-label plot-name" :x="layout.todayX + 7" :y="layout.top - 14" text-anchor="start">Forecast</text>
         </template>
-        <line class="today-line" :x1="layout.todayX" :y1="layout.top - 8" :x2="layout.todayX" :y2="layout.bottom" stroke-width="1" />
-        <text class="axis-label plot-name" :x="layout.todayX + 7" :y="layout.top - 13" text-anchor="start">Today</text>
-        <text v-if="layout.right - layout.todayX > 105" class="axis-label" :x="layout.right" :y="layout.top - 13" text-anchor="end">Forecast</text>
+        <text v-if="STRIDE_NAME[stride]" class="axis-label" :x="layout.left + 2" :y="layout.top - 14" text-anchor="start">{{ STRIDE_NAME[stride] }}</text>
 
         <g v-if="stateTrack" class="state-track">
           <rect v-for="mark in track" :key="mark.key" :class="'state-' + mark.state" :x="mark.x" :y="mark.y" :width="mark.width" height="2" rx="1" />
@@ -259,13 +337,14 @@ const tagFlag = computed(() => markers.value.find(marker => marker.starts))
         <g v-for="marker in markers" :key="marker.index">
           <line class="milestone-stem" :x1="marker.x" :y1="marker.y + 2" :x2="marker.x" :y2="marker.y + 10" stroke-width="1" />
           <path :d="marker.path" :fill="marker.fill" :stroke="marker.stroke" />
-          <template v-if="marker.name">
-            <rect class="flag-label-bg" :x="marker.labelLeft" :y="marker.y - 31" :width="marker.textWidth" height="17" rx="3" />
-            <text class="axis-label plot-name" :x="marker.labelLeft + marker.textWidth / 2" :y="marker.y - 19" text-anchor="middle">{{ marker.name }}</text>
+          <template v-if="marker.label">
+            <rect class="flag-label-bg" :x="marker.label.labelLeft" :y="marker.y - 31" :width="marker.label.textWidth" height="17" rx="3" />
+            <text class="axis-label" :class="{ 'plot-name': marker.starts }" :x="marker.label.labelLeft + marker.label.textWidth / 2" :y="marker.y - 19" text-anchor="middle">{{ marker.label.name }}</text>
           </template>
         </g>
 
-        <text v-for="tick in axis" :key="tick.label + tick.x" class="axis-label" :x="tick.x" :y="height - 5" text-anchor="middle">{{ tick.label }}</text>
+        <line v-for="tick in axis.ticks" :key="tick" class="year-tick" :x1="tick" :y1="layout.bottom + 7" :x2="tick" :y2="height - 4" stroke-width="1" />
+        <text v-for="tick in axis.labels" :key="tick.text + tick.x" class="axis-label" :x="tick.x" :y="height - 6" :text-anchor="tick.anchor">{{ tick.text }}</text>
 
         <rect v-for="(column, index) in columns" :key="'hit-' + column.d.key" class="hit" :data-month="column.d.key"
           :x="layout.x(index) - layout.slot / 2" y="0" :width="layout.slot" :height="height" v-on="inspect(index, false)" />

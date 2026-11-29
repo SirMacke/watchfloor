@@ -1,4 +1,6 @@
 .accounts-head { align-items: baseline; }
+.accounts-side { display: flex; align-items: center; gap: clamp(14px, 2vw, 28px); }
+.accounts-side .pill { padding-block: 7px; font-size: 13px; }
 .accounts-total { display: flex; align-items: baseline; gap: 10px; }
 .accounts-total .number { font-size: clamp(22px, 2.5vw, 38px); }
 .accounts-total .unit { font-size: .38em; }
@@ -38,11 +40,33 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 .account-value, .account-share { font-size: 13px; text-align: right; white-space: nowrap; }
 .account-value { line-height: 1.1; }
 .account-share { color: var(--muted); }
-.account-native { display: block; color: var(--quiet); font-size: 10px; line-height: 1.2; }
+.account-native { display: block; color: var(--quiet); font-size: 11px; line-height: 1.2; }
 .account-unit { display: none; }
 .account-trend { display: block; width: min(94px, 100%); height: 20px; color: color-mix(in srgb, var(--swatch), white 22%); }
 .account-status { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .account-status.manual { --lamp: var(--quiet); }
+/* A closed account is finished, not waiting for data: a hollow lamp, never a warning colour. */
+.account-status.closed { color: var(--quiet); }
+.account-status.closed .lamp { border: 1px solid var(--quiet); background: none; }
+/* Accounts that hold nothing: one line per group, opened on request. */
+.zero-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--register-pad);
+  border: 0;
+  background: none;
+  color: var(--quiet);
+  font-size: 13px;
+  text-align: left;
+}
+.zero-toggle b { color: var(--muted); font-weight: 550; text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 4px; }
+.zero-toggle:hover, .zero-toggle:hover b { color: var(--ink); }
+.zero-toggle:focus-visible { outline-offset: -2px; }
+.is-zero .account-row > :not(.account-status, .account-arrow) { color: var(--quiet); }
+.is-zero .account-name { font-weight: 500; }
 .account-status .lamp { width: 6px; height: 6px; }
 .account-arrow {
   width: 6px;
@@ -114,6 +138,8 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
   .broker-holdings .statement-table th:first-child { min-width: 0; white-space: normal; }
   .accounts-head { padding-bottom: 0; }
   .accounts-total { gap: 6px; }
+  .accounts-side { gap: 10px; }
+  .accounts-side .pill { padding: 6px 12px 6px 9px; font-size: 12px; }
   .accounts-total .label { font-size: 11px; }
   .accounts-total .unit { font-size: .42em; }
   .register-labels, .account-row {
@@ -136,11 +162,12 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
   .account-name { grid-area: 1 / 1; font-size: 13px; }
   .account-institution { grid-area: 2 / 1; font-size: 11px; }
   .account-value { grid-area: 1 / 3; font-size: 12px; }
-  .account-unit { display: inline; color: var(--quiet); font-size: 9px; }
+  .account-unit { display: inline; color: var(--quiet); font-size: 11px; }
   .account-share { grid-area: 2 / 3; font-size: 11px; }
-  .account-native { font-size: 10px; }
+  .account-native { font-size: 11px; }
+  .zero-toggle { min-height: 40px; font-size: 12px; justify-content: space-between; }
   .account-trend { grid-area: 1 / 2; height: 16px; }
-  .account-status { grid-area: 2 / 2; gap: 4px; font-size: 10px; }
+  .account-status { grid-area: 2 / 2; gap: 4px; font-size: 11px; }
   .account-status .lamp { width: 5px; height: 5px; }
   .account-status .status-age { display: none; }
   .account-arrow { grid-area: 1 / 4 / 3; width: 5px; height: 5px; }

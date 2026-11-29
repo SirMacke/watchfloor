@@ -5,6 +5,7 @@ import Decimal from 'decimal.js'
 import type * as s from '../schema'
 import { buildCompanies, CONTRIBUTIONS, REPAYMENTS } from './companies'
 import { buildPersona, CRYPTO_INDEX, LATEST_QUOTES, splitClass, type ClassKey, type PersonaMonth } from './persona'
+import { buildPrelude, PRELUDE_CRYPTO_INDEX } from './prelude'
 
 type Insert<T extends { $inferInsert: unknown }> = T['$inferInsert']
 export interface DemoDataset {
@@ -69,6 +70,8 @@ interface AccountSpec {
   id: string, key: string, cls: ClassKey | 'liability', name: string, type: string, holder: string, institution: string,
   connection?: string, tier: string, freshness: number, opened: string, mode: 'total' | 'components', unit: string,
   sourceKind: Insert<typeof s.observation>['sourceKind'], maturity?: string,
+  /** Closing date of an account that no longer exists. */
+  closed?: string
   /** Company entity whose shares the account holds (`company` accounts only). */
   company?: string
 }
@@ -88,17 +91,26 @@ const ACCOUNTS: AccountSpec[] = [
   { id: 'acc_exchange', key: 'exchange', cls: 'crypto', name: 'Demo Exchange · Spot & staking', type: 'crypto_exchange', holder: 'ent_person', institution: 'inst_exchange', connection: 'conn_exchange', tier: 'immediate', freshness: 7, opened: '2019-11-01', mode: 'components', unit: SEK, sourceKind: 'api' },
   { id: 'acc_btc_wallet', key: 'btc_wallet', cls: 'crypto', name: 'Cold wallet · BTC', type: 'crypto_wallet', holder: 'ent_person', institution: 'inst_chain', tier: 'days', freshness: 7, opened: '2020-01-01', mode: 'components', unit: SEK, sourceKind: 'api' },
   { id: 'acc_eth_wallet', key: 'eth_wallet', cls: 'crypto', name: 'Cold wallet · ETH', type: 'crypto_wallet', holder: 'ent_person', institution: 'inst_chain', tier: 'days', freshness: 7, opened: '2020-01-01', mode: 'components', unit: SEK, sourceKind: 'api' },
+  // Earlier years (prelude.ts): accounts that were closed, and accounts that were emptied but still exist.
+  { id: 'acc_youth', key: 'youth', cls: 'cash', name: 'Demo Bank · Youth account', type: 'savings', holder: 'ent_person', institution: 'inst_bank', tier: 'immediate', freshness: 45, opened: '2013-01-01', closed: '2017-03-31', mode: 'total', unit: SEK, sourceKind: 'import' },
+  { id: 'acc_travel', key: 'travel', cls: 'cash', name: 'Demo Bank · Travel account', type: 'current', holder: 'ent_person', institution: 'inst_bank', connection: 'conn_bank', tier: 'immediate', freshness: 45, opened: '2018-04-01', mode: 'total', unit: SEK, sourceKind: 'import' },
+  { id: 'acc_old_savings', key: 'old_savings', cls: 'cash', name: 'Old Bank · Savings', type: 'savings', holder: 'ent_person', institution: 'inst_old_bank', tier: 'immediate', freshness: 45, opened: '2013-01-01', closed: '2019-06-30', mode: 'total', unit: SEK, sourceKind: 'import' },
+  { id: 'acc_old_funds', key: 'old_funds', cls: 'broker', name: 'Old Bank · Fund account', type: 'brokerage', holder: 'ent_person', institution: 'inst_old_bank', tier: 'days', freshness: 7, opened: '2014-03-01', closed: '2018-12-31', mode: 'total', unit: SEK, sourceKind: 'import' },
+  { id: 'acc_depot', key: 'depot', cls: 'broker', name: 'Demo Broker · Share depot', type: 'brokerage', holder: 'ent_person', institution: 'inst_broker', connection: 'conn_broker', tier: 'days', freshness: 7, opened: '2017-05-01', mode: 'total', unit: SEK, sourceKind: 'import' },
+  { id: 'acc_old_p2p', key: 'old_p2p', cls: 'p2p', name: 'Old P2P · Loan book', type: 'p2p_loan_book', holder: 'ent_person', institution: 'inst_old_p2p', tier: 'months', freshness: 45, opened: '2018-05-01', closed: '2021-06-30', mode: 'total', unit: SEK, sourceKind: 'import' },
+  { id: 'acc_futures', key: 'futures', cls: 'crypto', name: 'Demo Exchange · Futures', type: 'crypto_exchange', holder: 'ent_person', institution: 'inst_exchange', connection: 'conn_exchange', tier: 'immediate', freshness: 7, opened: '2020-06-01', mode: 'total', unit: SEK, sourceKind: 'import' },
   { id: 'acc_student_loan', key: 'student_loan', cls: 'liability', name: 'Demo Lender · Student loan', type: 'student_loan', holder: 'ent_person', institution: 'inst_lender', tier: 'n/a', freshness: 400, opened: '2015-09-01', mode: 'total', unit: SEK, sourceKind: 'statement', maturity: '2031-12-31' },
 ]
 const accountId = (key: string) => ACCOUNTS.find(a => a.key === key)!.id
 
-/** Deterministic reference rates at each month-end, anchored on the latest REFERENCE quotes. */
+/** Deterministic reference rates at each month-end, anchored on the latest REFERENCE quotes. Negative `i` is the prelude. */
 function quotes(i: number) {
+  const crypto = i >= 0 ? CRYPTO_INDEX[i]! : PRELUDE_CRYPTO_INDEX.at(i) ?? PRELUDE_CRYPTO_INDEX[0]!
   return {
     EUR: new Decimal(LATEST_QUOTES.EUR + 0.38 * (Math.sin(i / 6.5) - Math.sin(59 / 6.5))).toDecimalPlaces(4).toNumber(),
     USD: new Decimal(LATEST_QUOTES.USD + 0.75 * (Math.cos(i / 8) - Math.cos(59 / 8))).toDecimalPlaces(4).toNumber(),
-    BTC: Math.round(LATEST_QUOTES.BTC * CRYPTO_INDEX[i]! / CRYPTO_INDEX[59]!),
-    ETH: round2(LATEST_QUOTES.ETH * CRYPTO_INDEX[i]! / CRYPTO_INDEX[59]! * (1 + 0.08 * (Math.sin(i / 4) - Math.sin(59 / 4)))),
+    BTC: Math.round(LATEST_QUOTES.BTC * crypto / CRYPTO_INDEX[59]!),
+    ETH: round2(LATEST_QUOTES.ETH * crypto / CRYPTO_INDEX[59]! * (1 + 0.08 * (Math.sin(i / 4) - Math.sin(59 / 4)))),
   }
 }
 
@@ -137,7 +149,7 @@ export function buildDemoDataset(): DemoDataset {
   )
   for (const [id, name] of [['inst_bank', 'Demo Bank'], ['inst_broker', 'Demo Broker'], ['inst_social', 'Social trading'],
     ['inst_books', 'Company books'], ['inst_p2p', 'Demo P2P'], ['inst_register', 'Physical assets'], ['inst_exchange', 'Demo Exchange'],
-    ['inst_chain', 'Cold wallets (on-chain)'], ['inst_lender', 'Demo Lender']] as const) d.institution.push({ id, name })
+    ['inst_chain', 'Cold wallets (on-chain)'], ['inst_lender', 'Demo Lender'], ['inst_old_bank', 'Old Bank'], ['inst_old_p2p', 'Old P2P']] as const) d.institution.push({ id, name })
   d.connection.push(
     { id: 'conn_bank', institutionId: 'inst_bank', name: 'Demo Bank via PSD2 (demo)', authState: 'consent_expired', consentExpiry: at('2026-11-17', '09:00:00'), verifiedReadOnly: true },
     { id: 'conn_broker', institutionId: 'inst_broker', name: 'Demo Broker read-only API (demo)', authState: 'ok', verifiedReadOnly: true },
@@ -145,7 +157,7 @@ export function buildDemoDataset(): DemoDataset {
   )
   for (const a of ACCOUNTS) {
     d.account.push({ id: a.id, name: a.name, type: a.type, holderEntityId: a.holder, institutionId: a.institution, connectionId: a.connection ?? null,
-      reportingClass: a.cls, liquidityTier: a.tier, freshnessDays: a.freshness, openedOn: a.opened, maturityDate: a.maturity ?? null,
+      reportingClass: a.cls, liquidityTier: a.tier, freshnessDays: a.freshness, openedOn: a.opened, closedOn: a.closed ?? null, maturityDate: a.maturity ?? null,
       companyEntityId: a.company ?? null })
     d.accountValuationMode.push({ id: `mode_${a.key}`, accountId: a.id, mode: a.mode, effectiveFrom: a.opened })
   }
@@ -248,6 +260,63 @@ export function buildDemoDataset(): DemoDataset {
     }
     // Liability: outstanding principal, positive.
     observe(p, 'student_loan', { amount: money(p.loan), unit: SEK })
+  }
+
+  // ─── Earlier years, Jan 2013 – Nov 2021 (prelude.ts) ─────────────────────────
+  // Month-end balances from old statements: backfilled totals per account, rates and prices from the
+  // month the first foreign or priced holding appears, and a recorded zero where an account was emptied.
+  const prelude = buildPrelude()
+  const earlyObs = new Map<string, string[]>()
+  const earlyQuotes = new Map<string, { fx: string[], prices: string[] }>()
+  for (const m of prelude) {
+    const date = monthEnd(m.key), q = quotes(m.i), recorded = at(nextDay(date), '05:00:00')
+    const ids = { fx: [] as string[], prices: [] as string[] }
+    if (m.key >= '2020-04') {
+      for (const currency of ['EUR', 'USD'] as const) {
+        ids.fx.push(hashId('fx', currency, date))
+        d.fxRate.push({ id: ids.fx.at(-1)!, base: currency, quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q[currency], 10), recordedAt: recorded })
+      }
+    }
+    if (m.key >= '2019-11') {
+      for (const coin of ['BTC', 'ETH'] as const) {
+        ids.prices.push(hashId('px', coin, date))
+        d.price.push({ id: ids.prices.at(-1)!, instrumentId: coin === 'BTC' ? 'ins_btc' : 'ins_eth', effectiveDate: date, provider: 'demo-market-data', unit: SEK, amount: dec(q[coin], 10), recordedAt: recorded })
+      }
+    }
+    earlyQuotes.set(m.key, ids)
+    const record = (key: string, o: Partial<Insert<typeof s.observation>> & { unit: string }, part = 'total') => {
+      const id = accountId(key), fingerprint = `${id}:${m.key}:${part}`
+      const row: Insert<typeof s.observation> = { id: hashId('obs', fingerprint, ''), accountId: id, scope: 'account_total', effectiveDate: date,
+        recordedAt: at(nextDay(date)), sourceKind: 'import', sourceScope: DEMO_SOURCE_SCOPE, sourceFingerprint: fingerprint, parserVersion: '1.0.0',
+        confidence: 'backfilled', ...o }
+      d.observation.push(row)
+      earlyObs.set(m.key, [...(earlyObs.get(m.key) ?? []), row.id!])
+    }
+    for (const [key, value] of Object.entries(m.values)) {
+      // The register values physical assets from their purchase events; no statement is needed.
+      if (key === 'camera' || key === 'resale') continue
+      if (value === 0) {
+        if (m.emptied.includes(key)) record(key, { status: 'explicit_zero', unit: SEK, reason: 'Balance moved out' })
+      } else if (key === 'fx_buffer') {
+        const eur = round2(value * .76 / q.EUR), usd = round2(value * .21 / q.USD)
+        const sek = new Decimal(value).minus(new Decimal(eur).times(q.EUR)).minus(new Decimal(usd).times(q.USD)).toDecimalPlaces(2)
+        for (const [currency, amount] of [['SEK', sek], ['EUR', eur], ['USD', usd]] as const) {
+          record(key, { scope: 'pocket', pocketId: `pocket_fx_${currency.toLowerCase()}`, amount: dec(amount), unit: currency,
+            snapshotSetId: `snap:acc_fx_buffer:${m.key}`, complete: true }, `pocket:${currency}`)
+        }
+      } else if (key === 'exchange' || key === 'btc_wallet' || key === 'eth_wallet') {
+        const coins: ['BTC' | 'ETH', number][] = key === 'exchange' ? [['BTC', value * .7], ['ETH', value * .3]] : [[key === 'btc_wallet' ? 'BTC' : 'ETH', value]]
+        for (const [coin, part] of coins) {
+          record(key, { scope: 'position', instrumentId: coin === 'BTC' ? 'ins_btc' : 'ins_eth', amount: null,
+            quantity: new Decimal(part).dividedBy(q[coin]).toDecimalPlaces(10).toFixed(), unit: coin,
+            snapshotSetId: `snap:${accountId(key)}:${m.key}`, complete: true }, `position:${coin}`)
+        }
+      } else if (key === 'social') {
+        record(key, { amount: dec(round2(value / q.USD)), unit: 'USD' })
+      } else {
+        record(key, { amount: money(value), unit: SEK })
+      }
+    }
   }
 
   // ─── ISK holdings (design/rev5/account-broker.js) ────────────────────────────
@@ -447,6 +516,14 @@ export function buildDemoDataset(): DemoDataset {
   )
 
   // ─── Close revisions (every month except the open one) ───────────────────────
+  for (const m of prelude) {
+    const end = monthEnd(m.key), ids = earlyQuotes.get(m.key)!
+    const assets = Object.values(m.v).reduce((a, b) => a + b, 0)
+    d.closeRevision.push({ id: `close_${m.key}_1`, month: m.key, policyVersion: DEMO_POLICY_VERSION, createdAt: at(nextDay(nextDay(nextDay(end))), '18:00:00'),
+      reason: 'Backfill from historical evidence',
+      inputs: { observations: (earlyObs.get(m.key) ?? []).slice().sort(), fx: ids.fx, prices: ids.prices, cutoff: `${end}T23:59:59+01:00` },
+      results: { classes: { ...m.v }, assets, liabilities: m.loan, net: m.net, state: 'backfill', gaps: [] } })
+  }
   for (const p of persona.slice(0, -1)) {
     const end = monthEnd(p.key), ids = quoteRows.get(p.i)!
     const observations = (monthObs.get(p.i) ?? []).slice().sort()
