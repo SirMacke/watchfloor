@@ -24,10 +24,12 @@ export function isoWithOffset(date: Date, timezone: string): string {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}${offset}`
 }
 
-/** Short age for status lines: "4 min", "3 h", "9 d". */
+/** Short age for status lines: "4 min", "3 h", "9 d", "5 mo", "7 y". */
 export function age(from: Date | string, to: Date): string {
   const minutes = Math.max(0, Math.round((to.getTime() - new Date(from).getTime()) / 60000))
   if (minutes < 60) return `${minutes} min`
   if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h`
-  return `${Math.round(minutes / 1440)} d`
+  const days = Math.round(minutes / 1440)
+  if (days < 60) return `${days} d`
+  return days < 730 ? `${Math.round(days / 30.44)} mo` : `${Math.round(days / 365.25)} y`
 }

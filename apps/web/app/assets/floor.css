@@ -131,11 +131,11 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   display: grid;
   gap: 0;
   grid-template-rows: minmax(0, 1fr) auto;
-  min-height: 765px;
+  min-height: 780px;
   height: calc(100svh - var(--header-height) - var(--top-space) - var(--bottom-space));
   margin-block: var(--top-space) var(--bottom-space);
 }
-.board { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--gap); }
+.board { display: grid; grid-template-rows: minmax(0, 1fr); gap: var(--gap); }
 .wealth { display: flex; flex-direction: column; padding: var(--pad); min-height: 0; }
 .number {
   color: var(--ink);
@@ -152,8 +152,20 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   letter-spacing: .015em;
   margin-inline-start: .45em;
 }
-.hero-number { margin-block: 4px 9px; font-size: clamp(76px, 7vw, 128px); }
+.hero-number { margin-block: 4px 6px; font-size: clamp(76px, 7vw, 128px); }
 .change { display: flex; align-items: center; gap: 10px; font: 13px var(--mono); color: var(--muted); }
+/* Net worth on the left; what changed, per asset class, in the space to its right. */
+.wealth-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px clamp(20px, 3vw, 56px); }
+.change-table { border-collapse: collapse; margin-bottom: 4px; color: var(--muted); font: 12px/1.3 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.change-table th { padding: 1px 0; font: 400 13px/1.25 var(--sans); text-align: left; }
+.change-table td, .change-table thead th + th { min-width: 92px; padding: 1px 0 1px clamp(16px, 2.2vw, 36px); text-align: right; }
+.change-table thead th { padding-bottom: 4px; color: var(--quiet); font-size: 12px; }
+.change-table tbody th .swatch { margin-right: 8px; }
+.change-net > * { padding-bottom: 6px; color: var(--ink); }
+.change-net th { font-weight: 600; }
+.change-net .delta { font-size: 14px; }
+.change-net small { margin-left: 8px; color: var(--muted); font-size: 12px; }
+.change-net + tr > * { padding-top: 6px; border-top: 1px solid var(--edge); }
 .delta { color: var(--positive); font-weight: 600; }
 .delta[data-direction="down"] { color: var(--action); }
 .chart-head {
@@ -161,13 +173,30 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 20px;
-  margin-block: 15px 9px;
+  margin-block: 12px 6px;
   border-top: 1px solid var(--edge);
   padding-top: 9px;
 }
 .chart-head h2 { font-size: 17px; }
 .chart-controls { display: flex; gap: 7px; align-items: center; }
 .ranges button { min-width: 34px; padding-inline: 8px; }
+/* A legend entry that switches its layer on and off. */
+.key-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.key-toggle[aria-pressed="true"], .key-toggle:hover { color: var(--ink); }
+.key-toggle[aria-pressed="false"] .band-key { border-color: var(--axis); background: none; }
+.key-note { color: var(--quiet); font-size: 12px; }
+.key-toggle[aria-pressed="false"] .key-note { display: none; }
+.key-explain span { color: var(--quiet); }
 .tag-control {
   position: relative;
   display: flex;
@@ -177,9 +206,11 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .tag-control .hatch { position: absolute; left: 10px; pointer-events: none; }
 .tag-control select {
   appearance: none;
-  width: 143px;
+  width: auto;
+  max-width: 190px;
   min-height: 32px;
-  padding: 4px 23px 5px 29px;
+  padding: 4px 25px 5px 31px;
+  text-overflow: ellipsis;
   background: transparent;
   border: 0;
   color: var(--muted);
@@ -203,7 +234,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   display: flex;
   grid-row: 1;
   grid-column: 2;
-  gap: 18px;
+  gap: 6px 16px;
   align-items: center;
   min-height: 24px;
   font-size: 12px;
@@ -216,7 +247,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .hatch { border: 1px solid #a7a7a7; background: repeating-linear-gradient(135deg, #191919 0 2px, #c3c3c3 2px 3px, #191919 3px 5px); }
 .plot { position: relative; min-width: 0; }
 .plot > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.wealth-plot { flex: 1; min-height: 235px; }
+.wealth-plot { flex: 1; min-height: 340px; }
 .axis-label {
   fill: var(--quiet);
   stroke: var(--panel-solid);
@@ -231,6 +262,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .grid-line { stroke: var(--grid); }
 .zero-line { stroke: var(--axis); }
 .today-line { stroke: #939393; }
+.year-tick { stroke: var(--axis); }
 .forecast-field { fill: var(--raised); rx: calc(var(--radius) / 2); }
 .scenario-band { fill: #242424; }
 .scenario-edge { stroke: #989898; stroke-width: 1; fill: none; }
@@ -256,18 +288,20 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 .tooltip-head { color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
 .tooltip-value { display: block; font-size: 22px; letter-spacing: -.035em; margin-block: 3px 8px; }
 .tooltip dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
-.tooltip dt { color: var(--muted); }
+.tooltip dt { display: flex; align-items: center; gap: 7px; color: var(--muted); }
 .tooltip dd { text-align: right; }
 .tooltip-note { border-top: 1px solid var(--edge); padding-top: 6px; margin-top: 7px; color: var(--muted); }
 .tooltip-note strong { color: var(--ink); }
 .allocation { border-top: 1px solid var(--edge); margin-top: 7px; padding-top: 11px; }
 .allocation-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.allocation-head .label { font: 12px var(--mono); }
+.allocation-liquid { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: 13px; }
+.allocation-liquid b { color: var(--ink); font-weight: 600; }
+.allocation-liquid span { color: var(--quiet); font-size: 12px; }
 .allocation-bar { display: flex; height: 6px; gap: 2px; margin-block: 9px 9px; }
 .allocation-bar i { min-width: 2px; border-radius: 2px; background: var(--swatch); }
 .allocation-legend {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--classes, 6), minmax(0, 1fr));
   gap: 6px 8px;
   list-style: none;
   padding: 0;
@@ -280,9 +314,12 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   font-size: 13px;
   white-space: nowrap;
 }
-.allocation-legend .mono { color: var(--quiet); font-size: 11px; }
+.allocation-legend .mono { color: var(--quiet); font-size: 12px; }
 .allocation-legend a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--swatch); flex: none; }
+/* A figure with no mark of its own (liabilities are deducted at the base of each column). */
+.swatch-outline { border: 1px solid var(--quiet); background: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .metric {
@@ -413,9 +450,11 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 
 @media (max-width: 960px) {
   .overview { height: auto; min-height: 0; }
-  .board { grid-template-rows: auto auto; }
+  .board { grid-template-rows: auto; }
   .hero-number { font-size: clamp(60px, 11vw, 97px); }
-  .wealth-plot { flex: none; height: clamp(252px, 43vw, 425px); }
+  .wealth-top { grid-template-columns: minmax(0, 1fr); }
+  .change-table { width: 100%; max-width: 560px; }
+  .wealth-plot { flex: none; height: clamp(320px, 52vw, 480px); min-height: 0; }
 }
 @media (max-width: 840px) {
   .chart-pair { grid-template-columns: 1fr; }
@@ -424,7 +463,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
   :root { --margin: 16px; }
   .topbar .frame { grid-template-columns: 1fr auto; min-height: 0; gap: 7px; padding-top: 10px; }
   .topbar .nav { grid-row: 2; grid-column: 1 / -1; justify-content: space-between; }
-  .allocation-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .allocation-legend { grid-template-columns: repeat(min(3, var(--classes, 3)), minmax(0, 1fr)); }
   .status-strip { justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; }
   .updated { margin-left: 0; }
 }
@@ -451,21 +490,33 @@ h2, h3 { font-size: inherit; font-weight: 600; }
     margin-block: 10px 0;
     padding-top: 7px;
   }
-  .chart-key { grid-row: 2; grid-column: 1 / -1; }
+  .chart-key { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; }
   .chart-head h2, .allocation h2 { font-size: 14px; }
   .chart-controls { gap: 4px; }
-  .ranges button { min-width: 28px; padding-inline: 4px; }
-  .tag-control select { width: 130px; font-size: 12px; }
-  .chart-key { font-size: 11px; gap: 9px; }
+  .ranges button { min-width: 30px; padding-inline: 5px; }
+  .tag-control select { max-width: 160px; font-size: 12px; }
+  .chart-key { font-size: 12px; gap: 2px 10px; }
   .key-item { gap: 5px; }
-  .key-item strong { font-size: 11px; }
-  .wealth-plot { height: 245px; min-height: 0; }
-  .axis-label { font-size: 10px; }
+  .key-item strong { font-size: 12px; }
+  .key-toggle { font-size: 12px; }
+  .tag-control { border-left: 0; }
+  .tag-control .hatch { left: 2px; }
+  .tag-control select { padding-left: 23px; }
+  .wealth-plot { height: 300px; min-height: 0; }
+  .axis-label { font-size: 11px; }
+  .change-table, .change-table th { font-size: 12px; }
+  .change-table td, .change-table thead th + th { min-width: 0; padding-left: 12px; }
+  /* Two spans fit a phone; the five-year column is on wider screens. */
+  .change-table :is(th, td):nth-child(4) { display: none; }
+  .change-net small { display: block; margin-left: 0; }
   .allocation { padding-top: 7px; }
+  .allocation-liquid { font-size: 12px; gap: 6px; }
   .allocation-legend { gap: 4px 7px; }
-  .allocation-legend li { font-size: 11px; gap: 4px; }
-  .allocation-legend .mono { font-size: 10px; }
+  .allocation-legend li { font-size: 12px; gap: 4px; }
+  .allocation-legend .mono { font-size: 11px; }
   .allocation-legend .swatch { width: 6px; height: 6px; }
+  /* A 32px hit area around each class link without moving the text. */
+  .allocation-legend a { margin-block: -9px; padding-block: 9px; }
   .metric { padding: 10px 12px; }
   .metric-copy { gap: 4px; }
   .metric-note { font-size: 11px; }
@@ -490,7 +541,7 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 @media (max-width: 360px) {
   .allocation-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chart-head h2 { font-size: 13px; }
-  .tag-control select { width: 118px; padding-left: 25px; }
+  .tag-control select { max-width: 140px; padding-left: 25px; }
   .tag-control .hatch { left: 7px; }
   .chart-key { flex-wrap: wrap; }
 }
@@ -498,9 +549,8 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 /* App additions to the rev5 sheet. */
 .status-strip h2 a:hover { color: var(--ink); }
 /* Month-state track under the baseline of the net-worth chart. */
-.state-track rect { fill: #3f3f3f; }
-.state-track .state-backfill { fill: #2a2a2a; }
-.state-track .state-open { fill: var(--ink); }
+.state-track rect { fill: #454545; }
+.state-track .state-backfill { fill: #303030; }
 .state-track .state-incomplete { fill: var(--stale); }
 /* StatementTable `compact`: no sticky labels, no forced width, no shaded final column. */
 .statement-compact { min-width: 0; }
