@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import Decimal from 'decimal.js'
 import type * as s from '../schema'
+import { assignSlugs } from '../slug'
 import { buildCompanies, CONTRIBUTIONS, REPAYMENTS } from './companies'
 import { buildPersona, CRYPTO_INDEX, LATEST_QUOTES, splitClass, type ClassKey, type PersonaMonth } from './persona'
 import { buildPrelude, PRELUDE_CRYPTO_INDEX } from './prelude'
@@ -157,8 +158,9 @@ export function buildDemoDataset(): DemoDataset {
     { id: 'conn_broker', institutionId: 'inst_broker', name: 'Demo Broker read-only API (demo)', authState: 'ok', verifiedReadOnly: true },
     { id: 'conn_exchange', institutionId: 'inst_exchange', name: 'Demo Exchange view-only key (demo)', authState: 'ok', verifiedReadOnly: true },
   )
-  for (const a of ACCOUNTS) {
-    d.account.push({ id: a.id, name: a.name, type: a.type, holderEntityId: a.holder, institutionId: a.institution, connectionId: a.connection ?? null,
+  const slugs = assignSlugs(ACCOUNTS.map(a => a.name))
+  for (const [index, a] of ACCOUNTS.entries()) {
+    d.account.push({ id: a.id, name: a.name, slug: slugs[index]!, type: a.type, holderEntityId: a.holder, institutionId: a.institution, connectionId: a.connection ?? null,
       reportingClass: a.cls, liquidityTier: a.tier, freshnessDays: a.freshness, openedOn: a.opened, closedOn: a.closed ?? null, maturityDate: a.maturity ?? null,
       companyEntityId: a.company ?? null })
     d.accountValuationMode.push({ id: `mode_${a.key}`, accountId: a.id, mode: a.mode, effectiveFrom: a.opened })
@@ -211,6 +213,7 @@ export function buildDemoDataset(): DemoDataset {
   }
   const money = (n: number) => dec(n)
   let physicalBefore = 0
+  const iskValue = new Map<number, number>()
   for (const p of persona) {
     const latest = p.i === 59
     const q = quotes(p.i)
@@ -229,6 +232,7 @@ export function buildDemoDataset(): DemoDataset {
     // Brokerage: ISK and KF in SEK, the social-trading portfolio in USD.
     const [isk, kf, social] = splitClass('broker', p, latest, p.brokerFull)
     observe(p, 'isk', { amount: money(isk!), unit: SEK })
+    iskValue.set(p.i, isk!)
     observe(p, 'kf', { amount: money(kf!), unit: SEK })
     observe(p, 'social', { amount: dec(round2(social! / q.USD)), unit: 'USD', importRef: latest ? 'imp_social_csv' : null })
     // Companies: equity mode, book equity from the monthly statements.
@@ -346,6 +350,48 @@ export function buildDemoDataset(): DemoDataset {
     d.observation.push({ id: hashId('obs', fingerprint, ''), accountId: 'acc_isk', scope: 'position', instrumentId: id, effectiveDate: LATEST_DATE,
       recordedAt: at(LATEST_DATE), quantity: dec(units, 10), unit: symbol, sourceKind: 'api', sourceScope: DEMO_SOURCE_SCOPE,
       sourceFingerprint: fingerprint, snapshotSetId: 'snap:acc_isk:2026-11', complete: true })
+  }
+  // Month-end positions from June 2023, when the broker's API was connected: the account page stacks its history by
+  // holding from there, and shows the undivided total before. Some holdings were bought along the way (`from`),
+  // one was weighted down (`past`), and Demo Skog AB was sold in 2025 and is in no later snapshot.
+  const ISK_FIRST = 18
+  const ISK_PAST: Record<string, { from?: number, past?: number }> = {
+    ins_demo_health: { from: 40 }, ins_short_bond: { from: 30 }, ins_nordtech: { past: 1.7 }, ins_emerging: { from: 24 },
+  }
+  const SKOG = { id: 'ins_demo_skog', symbol: 'DSKG', price: 132.4, change: .09, until: 44, weight: 150_000 }
+  d.instrument.push({ id: SKOG.id, name: 'Demo Skog AB', kind: 'stock', symbol: SKOG.symbol, quoteUnit: SEK })
+  const iskPrice = (price: number, change: number, i: number, wobble: number) =>
+    price * (1 + change) ** ((i - 59) / 12) * (1 + .035 * Math.sin(i * wobble) - .035 * Math.sin(59 * wobble))
+  for (const p of persona) {
+    if (p.i < ISK_FIRST || p.i === 59) continue
+    const date = monthEnd(p.key), usd = quotes(p.i).USD
+    const lots = [
+      ...ISK_POSITIONS.map(([id, , , symbol, units, price, change, currency], n) => {
+        const { from = 0, past = 1 } = ISK_PAST[id] ?? {}
+        // Weight: today's value, faded in over the half year after the purchase, or heavier in the past.
+        const weight = p.i < from ? 0 : units * price * (currency === 'USD' ? LATEST_QUOTES.USD : 1)
+          * Math.min(1, (p.i - from + 1) / 6) * (1 + (past - 1) * (59 - p.i) / (59 - ISK_FIRST))
+        return { id, symbol, currency, weight, price: iskPrice(price, change, p.i, .9 + n * .23) }
+      }),
+      { id: SKOG.id, symbol: SKOG.symbol, currency: SEK, weight: p.i > SKOG.until ? 0 : SKOG.weight * Math.min(1, (SKOG.until - p.i + 1) / 4),
+        price: iskPrice(SKOG.price, SKOG.change, p.i, 1.7) },
+    ]
+    const invested = iskValue.get(p.i)! * (.955 + .02 * Math.sin(p.i / 3))
+    const weights = lots.reduce((total, lot) => total + lot.weight, 0)
+    for (const lot of lots) {
+      // November 2025 keeps its one price from the 28th: the holdings' one-year return is measured from it.
+      if (p.key !== '2025-11' && (lot.weight || p.i <= SKOG.until + 1 || lot.id !== SKOG.id)) {
+        d.price.push({ id: hashId('px', lot.symbol, date), instrumentId: lot.id, effectiveDate: date, provider: 'demo-market-data', unit: lot.currency,
+          amount: dec(lot.price, 4), recordedAt: at(nextDay(date), '05:00:00') })
+      }
+      if (!lot.weight) continue
+      const fingerprint = `acc_isk:${p.key}:position:${lot.symbol}`
+      const priced = p.key === '2025-11' && lot.id !== SKOG.id ? ISK_POSITIONS.find(([id]) => id === lot.id)![5] / (1 + ISK_POSITIONS.find(([id]) => id === lot.id)![6]) : lot.price
+      const quantity = invested * lot.weight / weights / (priced * (lot.currency === 'USD' ? usd : 1))
+      d.observation.push({ id: hashId('obs', fingerprint, ''), accountId: 'acc_isk', scope: 'position', instrumentId: lot.id, effectiveDate: date,
+        recordedAt: at(nextDay(date)), quantity: dec(quantity, 4), unit: lot.symbol, sourceKind: 'api', sourceScope: DEMO_SOURCE_SCOPE,
+        sourceFingerprint: fingerprint, snapshotSetId: `snap:acc_isk:${p.key}`, complete: true })
+    }
   }
 
   // ─── P2P loan book ───────────────────────────────────────────────────────────
