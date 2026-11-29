@@ -49,8 +49,9 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   pinned the server for minutes (an FX scan per movement).
 - **Cash flow coverage (D-0027):** a month is complete when every cash account open in it has a complete
   statement, partial (spending shown, with the accounts it lacks) when some have, unknown when none has. The
-  chart outlines a partial month's spending column, its tooltip names the accounts without a complete statement and
-  a note under the chart counts the partial months (`test/cashflow-partial-captures.mjs` captures it). PDF
+  chart outlines a partial month's spending column, its detail (floating by mouse, docked by touch) gives the share
+  of accounts covered and names the others, and a note under the chart counts the partial months
+  (`apps/web/test/cashflow-partial-check.mjs` checks it in a browser at 1440 and 390 px). PDF
   statements and every named export record the months they list completely; `POST /api/imports/archive/coverage`
   (`{"apply": true}`) records them for imports from before.
 - **Speed:** previews and inspections no longer drop the read model, a write rebuilds it in the background straight

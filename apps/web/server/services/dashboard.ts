@@ -240,7 +240,7 @@ export function cashflow(model: Model): CashflowResponse {
   const spendingBasis = !window.length ? '—'
     : !flows.partial && !flows.unknown ? `${window.length} complete months`
       : [`${known - flows.partial} complete · ${flows.partial} partial${flows.unknown ? ` · ${flows.unknown} unknown` : ''}`,
-        `No full statement: ${gapNames.slice(0, 3).join(', ')}${gapNames.length > 3 ? ` +${gapNames.length - 3}` : ''}`].join('\n')
+        `No complete statement: ${gapNames.slice(0, 3).join(', ')}${gapNames.length > 3 ? ` +${gapNames.length - 3}` : ''}`].join('\n')
   return {
     history: months.map(m => ({
       ...splitMonth(m.month), state: m.spending === null ? 'incomplete' : m.closed ? 'closed' : 'open',
