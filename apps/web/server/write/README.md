@@ -12,14 +12,15 @@ runs them through the real gate decision (`authorize`) on in-memory PGlite.
 | `PUT /api/entities/:id/ownership` | A holder's share of a company: `{ holderId, percent }`, 0 < percent ≤ 100 |
 | `POST /api/accounts`, `PATCH /api/accounts/:id` | Create/edit; a mode change is effective-dated (`modeFrom`); `companyId` links a company account to its company (or `null`). Both answer `{ id, slug }`: the slug comes from the name, and a rename moves it while the old slug keeps working (D-0025). `:id` in every account route is the id or the slug |
 | `POST /api/accounts/:id/close`, `/reopen`, `/pockets` | Lifecycle; currency pockets |
-| `POST /api/accounts/:id/values` | Manual value for a month: balance (mode total) or pockets + holdings (mode components) |
+| `POST /api/accounts/:id/values` | Manual value for a month: balance (mode total) or pockets + holdings (mode components). A cash account in mode total may add `accrued`: interest not paid out yet, beside the balance (D-0030) |
+| `POST /api/values/accrued-notes` | Values whose note says "incl. accrued interest Y": lists them (dry run), or with `{"apply": true}` stores each again with the accrued part named |
 | `POST /api/imports/inspect`, `/preview`, `POST /api/imports` | CSV header sniff (returns the detected `encoding`; a file with no header columns or binary content is refused with 422 `unreadable`); parse + compare; commit with the preview token. Without `csv.encoding` the file is read as UTF-8, else Windows-1252 |
 | `POST /api/imports/named/inspect`, `/named/preview`, `POST /api/imports/named` | Named formats (`NAMED_FORMATS` in `@watchfloor/importers`): detect + source accounts; map + compare; commit (`imports-named.ts`) |
 | `GET /api/imports/archive`, `POST /api/imports/archive/reparse` | Recent imports with archive state and a display `label` from the registry; decrypt an archived import and preview it again |
 | `GET /api/jobs`, `POST /api/jobs/fx-backfill`, `/fx-refresh`, `/kraken` | Market-data jobs (`server/jobs/README.md`) |
 | `POST /api/closes`, `POST /api/closes/corrections` | Close a month; superseding revisions with a reason |
 | `POST /api/tags`, `PUT /api/movements/:id/tags`, `POST /api/milestones`, `DELETE /api/milestones/:id` | Tags and milestones |
-| `GET /api/rules`, `POST /api/rules`, `PATCH /api/rules/:id`, `DELETE /api/rules/:id` | Own categorisation rules (D-0032): `{ match, category }` or `{ match, flow }`, `enabled` |
+| `GET /api/rules`, `POST /api/rules`, `PATCH /api/rules/:id`, `DELETE /api/rules/:id` | Own categorisation rules (D-0033): `{ match, category }` or `{ match, flow }`, `enabled` |
 
 Rules:
 
@@ -35,6 +36,13 @@ Rules:
 - Manual values are observations with `source_kind = statement`, `source_scope = manual` and a deterministic
   fingerprint: re-submitting is a no-op, a new value for the same date is a new row with `revision_of`. A
   components entry is a complete snapshot set by default (missing components are retired).
+- **Accrued interest** (D-0030, `values.ts`, `accrued.ts`): with `accrued`, `balance` is what can be withdrawn and
+  the stored amount is `balance + accrued`, with `observation.accrued` naming the part. Without it nothing differs,
+  the fingerprint included. `POST /api/values/accrued-notes` is for values stored before the field existed, as one
+  total with a note such as "Statement balance 10150.00 incl. accrued interest 150.00": it reads the accrued part
+  (and the balance, when stated) from the note and answers `found` (value, accrued part, what is left) and
+  `skipped` with a reason. Nothing is written without `{"apply": true}`; then each found value is inserted again
+  as a revision of the original with the same amount, so no total moves, and a second run finds nothing.
 - Imports are stateless: preview and commit both re-parse the uploaded bytes; the commit must carry the preview
   token (hash of checksum and options). Re-importing inserts nothing (source identity per row; `import_file` by
   checksum is reused).

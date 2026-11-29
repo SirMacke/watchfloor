@@ -29,4 +29,5 @@ transfers.
 
 ## Quirks
 
-- Interest that has accrued but not been paid is not on the statement.
+- Interest that has accrued but not been paid is not on the statement. Enter it by hand with the month's value
+  (Enter value → Accrued interest).

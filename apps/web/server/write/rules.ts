@@ -1,5 +1,5 @@
 /**
- * The instance's own categorisation rules (D-0032): words in a movement's text → a spending category, or a flow that
+ * The instance's own categorisation rules (D-0033): words in a movement's text → a spending category, or a flow that
  * takes it out of spending. They live in this instance's database, never in the public rule list, and are tried before
  * the built-in rules when imported movements are classified at read time.
  */

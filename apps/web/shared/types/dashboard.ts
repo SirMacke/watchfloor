@@ -77,13 +77,20 @@ export interface Milestone {
 export interface OverviewKpis {
   net: Amount
   yearChange: number
+  /** Cash, brokerage and crypto, less interest that has accrued but is not paid out yet (`accrued`). */
   liquid: Amount
   liquidShare: number
+  /**
+   * The part of assets that is accrued and not yet paid out (D-0030): counted in `net` and the class totals,
+   * left out of `liquid`, `cash` and the runway. "0" when there is none.
+   */
+  accrued: Amount
   monthLabel: string
   monthChange: Amount
   monthChangeRate: number
-  /** Cash divided by trailing average monthly spending. */
+  /** `cash` divided by trailing average monthly spending. */
   runwayMonths: number
+  /** Cash that can be withdrawn: the cash class less its accrued interest. */
   cash: Amount
   independence: number
   independenceYear: number | null
@@ -114,6 +121,8 @@ export interface AccountRow {
   freshness: Freshness
   age: string
   native?: { currency: string; amount: Amount }
+  /** The part of the latest value that is accrued interest not yet paid out (D-0030). Absent when there is none. */
+  accrued?: Amount
   /** Month the account was closed (`YYYY-MM`). A closed account holds nothing and is never stale. */
   closed?: string
   /** Month-end values, oldest first. `null` = no value for that month. */
@@ -165,6 +174,11 @@ interface DetailBase {
 
 export interface SeriesMonth extends Period {
   values: Amount[]
+  /**
+   * Bank histories: the part of the month's total that is accrued interest not yet paid out
+   * (D-0030). It is inside `values`. Absent when there is none.
+   */
+  accrued?: Amount
 }
 export interface SeriesKey {
   label: string
@@ -298,6 +312,12 @@ export interface BankDetail extends DetailBase {
   kind: 'bank'
   /** A loan: `value` and the history are what is owed, as positive figures. */
   liability?: true
+  /**
+   * Interest that has accrued but is not paid out yet (D-0030). `value` includes `amount`; `available` is the rest,
+   * which can be withdrawn. `paidOn` is when the bank is expected to pay it out: the next 31 December. Absent
+   * when nothing is accrued.
+   */
+  accrued?: { amount: Amount; available: Amount; paidOn: string }
   interestYtd: Amount
   heldAt: string
   /** Currencies held now. A currency the account can hold but holds nothing of is left out. */
@@ -341,6 +361,8 @@ export interface ClassAccount {
   /** `/accounts/<slug>`. */
   href: string
   value: Amount
+  /** The part of `value` that is accrued interest not yet paid out (D-0030). Absent when there is none. */
+  accrued?: Amount
   /** Share of the class total; 0 when the class holds nothing. */
   share: number
   /** Value twelve months ago; null when it had none then. */
@@ -359,6 +381,8 @@ export interface ClassDetail extends DetailBase {
   asset: AssetClass | 'loan'
   /** Class value twelve months ago; null when the history is shorter. */
   yearAgo: Amount | null
+  /** The part of `value` that is accrued interest not yet paid out (D-0030). Absent when there is none. */
+  accrued?: Amount
   /** One series per account, largest first (bottom of the stack); the smallest are summed as "Other accounts". */
   series: SeriesKey[]
   /** From the first month the class held anything. */
@@ -427,7 +451,7 @@ export interface CashflowResponse {
    * 15). `pattern` is the text as a rule would match it, numbers as `*`; a rule made from it categorises the group.
    */
   unclassified: UnclassifiedText[]
-  /** The instance's own categorisation rules, tried before the built-in ones (D-0032), in the order they are tried. */
+  /** The instance's own categorisation rules, tried before the built-in ones (D-0033), in the order they are tried. */
   rules: OwnRule[]
 }
 

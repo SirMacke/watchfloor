@@ -45,8 +45,8 @@ import preview or as a value by hand. Months before the earliest value stay "no 
 **Complete months.** Cash flow counts a month as complete only when every cash account open in it has a file
 that lists all of that month's transactions; otherwise its spending is shown as partial, naming the accounts
 without one. A cash account marked **Savings only** in its settings (it never pays for anything) is not waited for
-(D-0031). A file counts over the period it states, every whole calendar month of it, also months without a single
-row (D-0030); a file that states none counts over the whole months between its first and last row. Keep the file
+(D-0032). A file counts over the period it states, every whole calendar month of it, also months without a single
+row (D-0031); a file that states none counts over the whole months between its first and last row. Keep the file
 names the provider gives: for most exports the name is what states the period.
 
 | Format | Period it states |
@@ -78,7 +78,7 @@ your own brokers, savings banks and investment platforms as own-account transfer
 of them is spending. Anything the list does not know is "Unclassified". The list is a data file
 (`packages/domain/src/spending-rules.json`) that anyone can extend with more generic merchants. Your own rules (a
 person, a local shop, your own company) are kept in your instance's database, never in the list: on the Cash flow
-page, pick a text under "Unclassified" and give it a category or mark it as an own transfer (D-0032). They are tried
+page, pick a text under "Unclassified" and give it a category or mark it as an own transfer (D-0033). They are tried
 before the built-in list and apply to rows imported earlier too.
 
 **Menus change.** Provider menu paths below were checked in late 2026; if one has moved, look for

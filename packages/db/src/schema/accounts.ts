@@ -40,7 +40,7 @@ export const account = pgTable('account', {
   companyEntityId: text('company_entity_id').references(() => entity.id),
   /**
    * A cash account that never pays for anything (a savings account money only moves into and out of from own
-   * accounts): cash flow does not need its statements for a month to be complete (D-0031).
+   * accounts): cash flow does not need its statements for a month to be complete (D-0032).
    */
   savingsOnly: boolean('savings_only').notNull().default(false),
 }, t => [check('freshness_nonnegative', sql`${t.freshnessDays} >= 0`),

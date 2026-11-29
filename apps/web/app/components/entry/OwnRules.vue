@@ -2,7 +2,7 @@
 import type { OwnRule, OwnRuleFlow, UnclassifiedText } from '#shared/types/dashboard'
 
 /**
- * Cash flow's own categorisation rules (D-0032): the window's unclassified imported texts, each with a way to make a
+ * Cash flow's own categorisation rules (D-0033): the window's unclassified imported texts, each with a way to make a
  * rule from it, and the rules with what they decide. Both lists are rows of the same shape, and the form opens in
  * its row. After a change the page reads its figures again (`refresh`).
  */

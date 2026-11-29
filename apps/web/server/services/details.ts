@@ -20,7 +20,8 @@ import { MON, MONTH } from '../../shared/utils/format'
 import { isoWithOffset, now } from './clock'
 import { accountHref, classHref, companyEntityOf, primaryAccount, wealthMonth } from './dashboard'
 import {
-  accountWorth, amount, isClosed, monthInputs, monthTotals, num, splitMonth, whole, type AccountInfo, type ClassKey, type Model, type Row,
+  accountAccrued, accountWorth, amount, isClosed, monthInputs, monthTotals, num, splitMonth, whole, type AccountInfo, type ClassKey, type Model,
+  type Row,
 } from './model'
 import { sourceInfos } from './sources'
 
@@ -735,6 +736,11 @@ function physical(model: Model, infos: AccountInfo[]): PhysicalDetail {
 }
 
 /* ── Bank ─────────────────────────────────────────────────────────────── */
+/**
+ * When interest accrued by a day is paid out: Swedish savings accounts credit the year's interest on
+ * 31 December, so that day of the same year (D-0030; the account has no setting for another date yet).
+ */
+const nextPayout = (day: string) => `${day.slice(0, 4)}-12-31`
 const POCKET_COLORS = ['var(--cash)', '#608d80', '#a8bfb7', '#7f9d94', '#c4d3ce']
 const MOVEMENT_TYPE: Record<string, string> = {
   spending: 'Card', transfer: 'Transfer', interest: 'Interest', income: 'Income', refund: 'Credit', tax: 'Tax', dividend: 'Dividend',
@@ -781,14 +787,22 @@ function bank(model: Model, infos: AccountInfo[]): BankDetail {
   // One account: its latest movements. Several (the cash class split): this month's.
   const recent = infos.length === 1 ? latestMovements(model, infos)
     : { rows: movementsIn(model, infos, current).slice(0, 6), label: MONTH[Number(current.slice(5, 7)) - 1]! }
+  // Interest the bank has added up and not paid out (D-0030): inside the value, apart from what can be withdrawn.
+  const accruedAt = (month: string) => sum(infos.map(info => accountAccrued(model, month, info.row.id)))
+  const accrued = accruedAt(current)
   return {
     ...base(model, infos), kind: 'bank', value: amount(value), ...(liability ? { liability } : {}),
+    ...(accrued ? { accrued: { amount: amount(accrued), available: amount(value - accrued), paidOn: nextPayout(heldAt) } } : {}),
     interestYtd: amount(sum(interest.map(m => Number(m.amount)))), heldAt,
     pockets,
     series: currencies.map(currency => ({ label: currency, color: liability ? 'var(--quiet)' : colorOf(currency) })),
-    history: months.map(month => ({
-      ...period(model, month), values: currencies.map(currency => amount(natives.get(month)!.get(currency)?.base ?? 0)),
-    })),
+    history: months.map((month) => {
+      const part = accruedAt(month)
+      return {
+        ...period(model, month), values: currencies.map(currency => amount(natives.get(month)!.get(currency)?.base ?? 0)),
+        ...(part ? { accrued: amount(part) } : {}),
+      }
+    }),
     movementsPeriod: recent.label,
     movements: recent.rows.map(m => ({
       date: m.effectiveDate, name: m.flowType === 'transfer' ? counterpart(model, m) : m.counterparty ?? m.description,
@@ -903,9 +917,11 @@ function classDetail(model: Model, cls: ClassKey): ClassDetail | null {
   const accounts: ClassAccount[] = ranked.map((info) => {
     const source = sources.find(s => s.accounts.includes(info))
     const at = named.indexOf(info)
+    const part = accountAccrued(model, current, info.row.id)
     return {
       id: info.row.id, name: label(info), institution: info.institution.name, href: accountHref(info),
-      value: amount(held.get(info)!), share: total ? held.get(info)! / total : 0, yearAgo: yearAgoOf(info),
+      value: amount(held.get(info)!), ...(part ? { accrued: amount(part) } : {}),
+      share: total ? held.get(info)! / total : 0, yearAgo: yearAgoOf(info),
       freshness: source?.state ?? 'ok', age: source?.age ?? '—',
       ...(isClosed(model, info) ? { closed: info.row.closedOn!.slice(0, 7) } : {}),
       ...(at >= 0 ? { color: shades[at]! } : rest.includes(info) ? { color: OTHER_COLOR } : {}),
@@ -914,10 +930,12 @@ function classDetail(model: Model, cls: ClassKey): ClassDetail | null {
   const open = members.filter(info => !isClosed(model, info))
   const currencies = cls === 'cash' && open.length ? bank(model, open).pockets : []
   const coins = cls === 'crypto' && open.length ? crypto(model, open) : null
+  const classPart = sum(accounts.map(row => Number(row.accrued ?? 0)))
   return {
     id: GROUP[cls].anchor, path: classHref(cls), kind: 'class', asset: cls, title: GROUP[cls].label, group: GROUP[cls], status: classStatus(model, members),
     value: amount(total),
     yearAgo: months.includes(before) ? amount(sum(members.map(info => valueAt(info, before)))) : null,
+    ...(classPart ? { accrued: amount(classPart) } : {}),
     series,
     history: months.map(month => ({ ...period(model, month), values: valuesAt(month).map(value => amount(value)) })),
     accounts,

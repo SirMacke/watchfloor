@@ -77,7 +77,7 @@ describe('named format detection and runs', () => {
     expect(avanza.coverage?.map((c) => c.accountRef)).toEqual(['avanza:1111111', 'avanza:2222222', 'avanza:3333333'])
   })
 
-  it('reads the period an export states from its file name (D-0030)', () => {
+  it('reads the period an export states from its file name (D-0031)', () => {
     expect(periodFromFileName('account-statement_2025-01-01_2026-11-28_sv-se_0a1b2c.csv'))
       .toEqual({ from: '2025-01-01', to: '2026-11-28', evidence: 'file name' })
     expect(periodFromFileName('C:\\exports\\transaktioner_20240101_20241231_x.csv')).toMatchObject({ from: '2024-01-01', to: '2024-12-31' })
@@ -92,7 +92,7 @@ describe('named format detection and runs', () => {
     expect(periodFromFileName('x_2025-02-30_2025-03-31.csv')).toBeUndefined()
   })
 
-  it('export coverage: a stated period counts its months without rows, cut at the import date (D-0030)', () => {
+  it('export coverage: a stated period counts its months without rows, cut at the import date (D-0031)', () => {
     const mv = (accountRef: string, date: string) => ({ kind: 'movement', accountRef, date, amount: '-1', currency: 'SEK' }) as NamedMovementCandidate
     const fileOf = (...moves: NamedMovementCandidate[]) => ({ candidates: moves, warnings: [] }) as unknown as NamedParseResult
     const period = (from: string, to: string) => ({ from, to, evidence: 'file name' as const })

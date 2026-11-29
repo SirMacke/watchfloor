@@ -7,7 +7,7 @@ import { buildModel } from '../server/services/model'
 import { textPattern } from '../server/services/rules'
 import { harness } from './harness'
 
-// Cash flow coverage of savings-only accounts (D-0031) and the instance's own categorisation rules (D-0032), on
+// Cash flow coverage of savings-only accounts (D-0032) and the instance's own categorisation rules (D-0033), on
 // in-memory PGlite with synthetic accounts and merchants.
 let client: Client
 const { call, ok } = harness(() => client)
@@ -45,7 +45,7 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(() => client?.close())
 
-describe('savings-only accounts (D-0031)', () => {
+describe('savings-only accounts (D-0032)', () => {
   it('a savings-only account without statements, P2P and broker accounts leave a month complete', async () => {
     const flows = flowSummary(await model())
     const march = flows.months.find(m => m.month === '2025-03')!
@@ -76,7 +76,7 @@ describe('savings-only accounts (D-0031)', () => {
   })
 })
 
-describe('own categorisation rules (D-0032)', () => {
+describe('own categorisation rules (D-0033)', () => {
   it('lists unclassified imported spending by text, numbers as *', async () => {
     expect(textPattern('BG 1234-5601 EXEMPELBUTIK')).toBe('bg * * exempelbutik')
     expect(textPattern('2025-01-05 12345')).toBe('')

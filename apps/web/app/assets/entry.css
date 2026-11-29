@@ -100,6 +100,17 @@
 }
 .entry .figure select.figure-unit:is(:hover, :focus-visible) { border-color: var(--muted); color: var(--ink); }
 .figure-text { font-size: clamp(40px, 4.2vw, 68px); margin-top: 4px; }
+/* Interest that is not paid out yet, entered beside the balance (D-0030): one plain row under the figure. */
+.accrued-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--edge); }
+.accrued-entry label { color: var(--muted); font-size: 14px; }
+.accrued-entry label small { margin-left: 6px; color: var(--quiet); font-size: 12px; }
+.accrued-entry-input { display: flex; align-items: center; gap: 8px; }
+.accrued-entry-input input { width: 150px; }
+.accrued-entry-input span { min-width: 30px; color: var(--muted); font-size: 13px; }
+.accrued-entry .micro { grid-column: 1 / -1; max-width: 62ch; line-height: 1.4; }
+.accrued-entry .micro b { display: block; margin-top: 4px; color: var(--ink); font: 600 13px var(--mono); }
+.accrued-entry.invalid label { color: var(--action); }
+.accrued-entry.invalid input { border-color: var(--action); }
 
 /* Toggle groups read as the unboxed segments used above every chart. */
 .choice { display: inline-flex; align-items: center; gap: 4px; }

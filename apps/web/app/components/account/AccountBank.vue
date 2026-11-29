@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BankDetail } from '#shared/types/dashboard'
+import type { ColumnMonth } from '~/components/charts/MonthlyColumns.vue'
 
 /** One bank account or loan: balance over time (by currency when it holds several), what it holds now and its transactions. */
 const props = defineProps<{ detail: BankDetail }>()
@@ -8,9 +9,24 @@ const { ranges, range, months: shown, note } = useHistoryRange(() => props.detai
 /** Only the currencies that held something in the months on screen. */
 const kept = computed(() => props.detail.series.map((_, index) => index).filter(index => shown.value.some(month => Number(month.values[index]) !== 0)))
 const series = computed(() => kept.value.map(index => props.detail.series[index]!))
-const months = computed(() => shown.value.map(month => ({
-  year: month.year, month: month.month, state: month.state, values: kept.value.map(index => Number(month.values[index])),
-})))
+/** The accrued part of a column and of the breakdown: a lighter step of the top currency's colour (`.column-cap`). */
+const heldColor = computed(() => `color-mix(in srgb, ${series.value.at(-1)?.color ?? 'var(--cash)'} 50%, #fff)`)
+const months = computed(() => shown.value.map((month) => {
+  const values = kept.value.map(index => Number(month.values[index]))
+  const part = Number(month.accrued ?? 0)
+  return {
+    year: month.year, month: month.month, state: month.state, values,
+    // Interest that is not paid out yet: the top of the column, and two lines in the month's detail.
+    ...(part ? {
+      cap: part,
+      rows: [['Available', money(values.reduce((sum, value) => sum + value, 0) - part)], ['Accrued', money(part), heldColor.value]] satisfies ColumnMonth['rows'],
+    } : {}),
+  }
+}))
+const accrued = computed(() => props.detail.accrued)
+/** "31 Dec": the year is the one on screen. */
+const paidOn = computed(() => accrued.value ? dayOfMonth(accrued.value.paidOn) : '')
+const ACCRUED_HELP = 'Interest the bank has added up but not paid out. It counts in the value and in net worth, and cannot be withdrawn until it is paid.'
 const guides = computed(() => niceScale(Math.max(1, ...months.value.map(month => month.values.reduce((sum, value) => sum + value, 0))), 4).marks)
 const native = (currency: string, value: string) => currency === 'SEK' ? fmt(value) : decimal(value)
 const foreign = computed(() => props.detail.pockets.some(pocket => pocket.currency !== 'SEK'))
@@ -25,8 +41,18 @@ const foreignMoves = computed(() => props.detail.movements.some(movement => move
         <section class="tile chart-tile account-history" aria-labelledby="balance-title">
           <div class="chart-tile-head">
             <div>
-              <h2 id="balance-title" class="label">{{ detail.liability ? 'Owed' : 'Balance' }}</h2>
+              <h2 id="balance-title" class="label">{{ detail.liability ? 'Owed' : accrued ? 'Value' : 'Balance' }}</h2>
               <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
+              <dl v-if="accrued" class="value-parts" aria-label="What the value is made of">
+                <div>
+                  <dt>Available</dt>
+                  <dd><b class="mono">{{ fmt(accrued.available) }}</b> SEK</dd>
+                </div>
+                <div :title="ACCRUED_HELP">
+                  <dt><i class="swatch" aria-hidden="true" :style="{ '--swatch': heldColor }" />Accrued interest</dt>
+                  <dd><b class="mono">{{ fmt(accrued.amount) }}</b> SEK<span class="value-parts-note">paid <time :datetime="accrued.paidOn">{{ paidOn }}</time></span></dd>
+                </div>
+              </dl>
             </div>
             <dl v-if="!detail.liability && Number(detail.interestYtd)" class="account-secondary">
               <dt class="label">Interest · this year</dt>
@@ -103,8 +129,14 @@ const foreignMoves = computed(() => props.detail.movements.some(movement => move
                   <td>{{ fmt(pocket.sek) }}</td>
                 </tr>
               </tbody>
-              <tfoot v-if="detail.pockets.length > 1">
-                <tr><th scope="row" :colspan="foreign ? 3 : 1">Total</th><td>{{ fmt(detail.value) }}</td></tr>
+              <tfoot v-if="detail.pockets.length > 1 || accrued">
+                <tr v-if="detail.pockets.length > 1"><th scope="row" :colspan="foreign ? 3 : 1">Total</th><td>{{ fmt(detail.value) }}</td></tr>
+                <template v-if="accrued">
+                  <tr class="of-which" :title="ACCRUED_HELP">
+                    <th scope="row" :colspan="foreign ? 3 : 1">Accrued interest <small>not paid yet</small></th><td>{{ fmt(accrued.amount) }}</td>
+                  </tr>
+                  <tr class="of-which"><th scope="row" :colspan="foreign ? 3 : 1">Available</th><td>{{ fmt(accrued.available) }}</td></tr>
+                </template>
               </tfoot>
             </table>
           </div>

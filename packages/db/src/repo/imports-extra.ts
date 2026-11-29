@@ -221,3 +221,41 @@ export const personNames = async (db: Database) =>
 export const openAccountsWithInstitution = async (db: Database) =>
   db.select({ id: account.id, name: account.name, institution: institution.name }).from(account)
     .innerJoin(institution, eq(institution.id, account.institutionId)).where(isNull(account.closedOn))
+
+// ─── Accrued interest written into notes (D-0030) ────────────────────────────
+
+/**
+ * Account totals whose note mentions accrued interest, with their account, oldest first, and for each the
+ * value that replaced it (`revision_of`), if any. The caller reads the figures out of the note.
+ */
+export async function accruedNoteValues(db: Database) {
+  const rows = await db.select({ observation, account: account.name, slug: account.slug, reportingClass: account.reportingClass })
+    .from(observation).innerJoin(account, eq(observation.accountId, account.id))
+    .where(and(eq(observation.scope, 'account_total'), eq(observation.status, 'value'), sql`${observation.reason} ilike '%accrued interest%'`))
+    .orderBy(observation.effectiveDate, observation.accountId, observation.recordedAt, observation.id)
+  const ids = rows.map(r => r.observation.id)
+  const later = ids.length ? await db.select({ of: observation.revisionOf, accrued: observation.accrued }).from(observation)
+    .where(inArray(observation.revisionOf, ids)) : []
+  return rows.map(r => ({ ...r, replacedBy: later.filter(l => l.of === r.observation.id).map(l => ({ accrued: l.accrued })) }))
+}
+
+/**
+ * Stores each value again with its accrued part named: a new row with the same account, date, amount and source
+ * that revises the original (`revision_of`), so nothing is edited and the original stays as evidence. The
+ * fingerprint is the original's plus `:accrued`, so a second run inserts nothing. Returns the number inserted.
+ */
+export async function insertAccruedRevisions(db: Database, rows: readonly { observationId: string, accrued: string }[], recordedAt: string) {
+  return db.transaction(async (tx) => {
+    let inserted = 0
+    for (const row of rows) {
+      const [original] = await tx.select().from(observation).where(eq(observation.id, row.observationId)).limit(1)
+      if (!original || original.accrued !== null || original.amount === null) continue
+      const { id: _id, revisionOf: _revisionOf, ...copy } = original
+      const done = await tx.insert(observation).values({
+        ...copy, accrued: row.accrued, recordedAt, sourceFingerprint: original.sourceFingerprint + ':accrued', revisionOf: original.id,
+      }).onConflictDoNothing().returning({ id: observation.id })
+      inserted += done.length
+    }
+    return inserted
+  })
+}

@@ -1,5 +1,5 @@
-// Checks the savings-only setting of a cash account (D-0031) and the own categorisation rules on the Cash flow page
-// (D-0032), by mouse at 1440 px and by touch at 390 px: the list of unclassified texts, a rule made from one, an
+// Checks the savings-only setting of a cash account (D-0032) and the own categorisation rules on the Cash flow page
+// (D-0033), by mouse at 1440 px and by touch at 390 px: the list of unclassified texts, a rule made from one, an
 // error from the server, editing, and deleting with a second click (never a browser dialog).
 // Synthetic demo data only.
 //

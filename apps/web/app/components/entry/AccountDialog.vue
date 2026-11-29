@@ -41,7 +41,7 @@ const form = reactive({
   name: '', holderId: '', newHolder: '', newHolderKind: 'person' as 'person' | 'company', institution: '', reportingClass: 'cash' as ReportingClass,
   type: 'current', currencies: 'SEK', mode: 'total' as 'total' | 'components', liquidityTier: 'immediate', freshnessDays: 45,
   openedOn: '', maturityDate: '', closedOn: '',
-  // Cash accounts: never pays for anything, so cash flow does not wait for its statements (D-0031).
+  // Cash accounts: never pays for anything, so cash flow does not wait for its statements (D-0032).
   savingsOnly: false,
   // Company accounts: the company whose shares the account holds ('' none, 'new' a new one) and the holder's share of it.
   companyId: '', newCompany: '', share: '100' as string | number,

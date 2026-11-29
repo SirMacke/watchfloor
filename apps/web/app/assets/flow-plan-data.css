@@ -65,7 +65,7 @@
 .basis-list > div, .dialog-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-block: 7px; border-top: 1px solid var(--edge); font-size: 14px; }
 .basis-list dt { color: var(--muted); }
 .basis-list dd { text-align: right; }
-/* Unclassified texts and the instance's own rules (D-0032): rows divided by hairlines; the form opens in its row. */
+/* Unclassified texts and the instance's own rules (D-0033): rows divided by hairlines; the form opens in its row. */
 .own-rules.entry { padding-bottom: 0; }
 .own-rules > :only-child { grid-column: 1 / -1; }
 .rule-list { list-style: none; margin: 12px 0 0; padding: 0; }

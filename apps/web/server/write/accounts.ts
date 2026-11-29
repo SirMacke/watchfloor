@@ -55,7 +55,7 @@ async function companyOf(ctx: Parameters<WriteHandler>[0], body: Record<string, 
 }
 
 /**
- * `savingsOnly` (D-0031): a cash account that never pays for anything, so cash flow does not need its statements.
+ * `savingsOnly` (D-0032): a cash account that never pays for anything, so cash flow does not need its statements.
  * Only a cash account has it; `false` is accepted for any class. Undefined when the body does not set it.
  */
 function savingsOnlyOf(body: Record<string, unknown>, reportingClass: string): boolean | undefined {

@@ -1,5 +1,5 @@
 {
-  "id": "fb29dae8-9b96-4340-a5e7-4de20287f15c",
+  "id": "cde639be-e357-4cc0-9a46-dbe08a25d592",
   "prevId": "60e0c7ff-6434-4a18-9b79-7d1fe651f477",
   "version": "7",
   "dialect": "postgresql",
@@ -93,13 +93,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "savings_only": {
-          "name": "savings_only",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},
@@ -866,6 +859,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "accrued": {
+          "name": "accrued",
+          "type": "numeric(20, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "source_kind": {
           "name": "source_kind",
           "type": "source_kind",
@@ -1062,6 +1061,10 @@
         "observation_value": {
           "name": "observation_value",
           "value": "case when \"observation\".\"status\" = 'value' then num_nonnulls(\"observation\".\"amount\", \"observation\".\"quantity\") = 1\n    else coalesce(\"observation\".\"amount\",0) = 0 and coalesce(\"observation\".\"quantity\",0) = 0 end"
+        },
+        "observation_accrued": {
+          "name": "observation_accrued",
+          "value": "\"observation\".\"accrued\" is null or (\"observation\".\"accrued\" > 0 and \"observation\".\"amount\" is not null and \"observation\".\"status\" = 'value' and \"observation\".\"scope\" <> 'position')"
         },
         "snapshot_identity": {
           "name": "snapshot_identity",

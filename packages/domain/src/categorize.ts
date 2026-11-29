@@ -2,7 +2,7 @@
  * Built-in spending rules: a movement's text (description and counterparty) → a spending category, or a flow that
  * takes it out of spending (tax, own transfers and investments, income). The rules are data
  * (`spending-rules.json`); this module only compiles and applies them. An instance's own rules (stored in its
- * database, D-0032) are tried first (`withOwnRules`).
+ * database, D-0033) are tried first (`withOwnRules`).
  *
  * Only imported movements are classified this way; a movement classified by hand or by a confirmed transfer link
  * is never touched.
@@ -65,7 +65,7 @@ export function foldPattern(text: string): string {
 }
 
 /**
- * The instance's own rules (D-0032) ahead of the built-in ones, compiled once: pass the result to `classifyImported`
+ * The instance's own rules (D-0033) ahead of the built-in ones, compiled once: pass the result to `classifyImported`
  * or `matchSpendingRule` for every movement. Own rules are tried in the order given; a rule without a usable pattern,
  * or with neither or both of category and flow, is left out.
  */

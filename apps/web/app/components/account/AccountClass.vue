@@ -25,6 +25,7 @@ const HELP: Record<Freshness, string> = {
   action: 'The connection needs a new login before it can update',
   manual: 'Valued by hand and reviewed on a schedule',
 }
+const ACCRUED_HELP = 'Accrued interest: counted in the value, but the bank has not paid it out yet, so it cannot be withdrawn'
 const closedIn = (row: ClassAccount) => monthName({ year: Number(row.closed!.slice(0, 4)), month: Number(row.closed!.slice(5, 7)) })
 const yearChange = (row: ClassAccount) => row.yearAgo === null ? null : Number(row.value) - Number(row.yearAgo)
 
@@ -52,6 +53,9 @@ const side = computed(() => Boolean(props.detail.currencies || props.detail.coin
           <p v-if="change" class="change">
             <span :class="{ delta: !liability }" :data-direction="change.delta < 0 ? 'down' : 'up'">{{ signed(change.delta) }}</span>
             <span v-if="change.rate !== null">{{ percent(change.rate, 1, true) }}</span><span>12 months</span>
+          </p>
+          <p v-if="detail.accrued" class="class-accrued-line" :title="ACCRUED_HELP">
+            Includes <b class="mono">{{ fmt(detail.accrued) }}</b> SEK accrued interest, not paid out yet
           </p>
         </div>
         <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
@@ -84,7 +88,9 @@ const side = computed(() => Boolean(props.detail.currencies || props.detail.coin
                   <i class="swatch" aria-hidden="true" :class="{ 'swatch-outline': !row.color }" :style="row.color ? { '--swatch': row.color } : undefined" />
                   <span><b>{{ row.name }}</b><small>{{ row.institution }}</small></span>
                 </span>
-                <span class="mono class-value">{{ fmt(row.value) }}</span>
+                <span class="mono class-value">{{ fmt(row.value) }}
+                  <small v-if="row.accrued" class="class-accrued" :title="ACCRUED_HELP">incl. {{ fmt(row.accrued) }} accrued</small>
+                </span>
                 <span class="mono class-share">{{ atZero(row) ? '—' : percent(row.share, 1) }}</span>
                 <span class="mono class-change" :class="{ delta: !liability && yearChange(row) }" :data-direction="(yearChange(row) ?? 0) < 0 ? 'down' : 'up'">
                   {{ yearChange(row) === null ? '—' : signed(yearChange(row)!) }}

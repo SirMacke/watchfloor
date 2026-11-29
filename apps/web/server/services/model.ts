@@ -80,7 +80,7 @@ export interface Model {
   accounts: AccountInfo[]
   /** Every movement in engine form (splits, tags, categories), for cash flow and tags. */
   movements: Movement[]
-  /** Movement rows as classified at read time; `ownRuleId` is the instance's own rule that decided (D-0032). */
+  /** Movement rows as classified at read time; `ownRuleId` is the instance's own rule that decided (D-0033). */
   movementRows: Map<string, Row<'movement'> & { tagIds: string[], ownRuleId?: string }>
   valuation(month: string): MonthValuation
   accountValuation(month: string, accountId: string): AccountValuation | undefined
@@ -145,7 +145,7 @@ export async function buildModel(client: Client, builtAt = clock()): Promise<Mod
   for (const split of rows.movementSplit) splits.set(split.movementId, [...(splits.get(split.movementId) ?? []), split])
   const tagsOf = new Map<string, string[]>()
   for (const link of rows.movementTag) tagsOf.set(link.movementId, [...(tagsOf.get(link.movementId) ?? []), link.tagId])
-  // Imported rows take the instance's own rules (D-0032), then the built-in spending rules (category, or tax / own
+  // Imported rows take the instance's own rules (D-0033), then the built-in spending rules (category, or tax / own
   // transfer / income) at read time, so rows stored before a rule existed are classified too. Rows set by hand, by a
   // rule when they were stored or by a transfer link are left alone.
   const rules = withOwnRules(ownSpendingRules(rows.rule))
@@ -363,6 +363,23 @@ export function accountWorth(model: Model, month: string, accountId: string): nu
   if (valued.state !== 'value' && valued.state !== 'zero') return null
   if (valued.flags.incomplete && !valued.components.some(c => c.included)) return null
   return whole(valued.netWorthValue)
+}
+
+/**
+ * The part of an account's value that is accrued and not yet paid out, in whole kronor (D-0030): interest a
+ * savings account has added up and credits once a year. It is inside `accountWorth`; it cannot be withdrawn.
+ * Zero when there is none, when the account has no value that month, and for a loan.
+ */
+export function accountAccrued(model: Model, month: string, accountId: string): number {
+  if (accountWorth(model, month, accountId) === null) return 0
+  const valued = model.accountValuation(month, accountId)
+  return valued?.accrued && valued.type !== 'liability' ? whole(valued.accrued) : 0
+}
+
+/** The accrued, not yet paid part of what the given classes hold in a month (all asset classes by default). */
+export function classAccrued(model: Model, month: string, classes: readonly AssetClass[] = CLASS_ORDER): number {
+  return model.accounts.filter(a => a.cls !== 'loan' && classes.includes(a.cls))
+    .reduce((sum, a) => sum + accountAccrued(model, month, a.row.id), 0)
 }
 
 export interface MonthTotals {

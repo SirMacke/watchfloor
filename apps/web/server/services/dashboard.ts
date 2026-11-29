@@ -14,7 +14,8 @@ import { demoMode } from './db'
 import { flowSummary, milestones, spendingTags } from './flows'
 import { forecast, independence, type ForecastRow } from './forecast'
 import {
-  CLASS_ORDER, accountWorth, amount, closedMonths, gapAccount, isClosed, monthTotals, splitMonth, type AccountInfo, type ClassKey, type Model,
+  CLASS_ORDER, accountAccrued, accountWorth, amount, classAccrued, closedMonths, gapAccount, isClosed, monthTotals, splitMonth,
+  type AccountInfo, type ClassKey, type Model,
 } from './model'
 import { OWN_RULE_FLOWS, textPattern } from './rules'
 import { liveSources, sourceInfos } from './sources'
@@ -77,8 +78,12 @@ export function overview(model: Model): OverviewResponse {
   const far = forecastPaths(model, history, 240)
   const flows = flowSummary(model)
   const net = Number(latest.net), total = CLASS_ORDER.reduce((sum, key) => sum + Number(latest.assets[key]), 0)
+  // Interest that has accrued but is not paid out is worth its amount and cannot be spent or moved yet (D-0030):
+  // it stays in net worth and the class totals, and is left out of what is liquid and of the cash a runway rests on.
+  const month = model.currentMonth
   const liquid = CLASSES.filter(c => c.liquid).reduce((sum, c) => sum + Number(latest.assets[c.key]), 0)
-  const cash = Number(latest.assets.cash)
+    - classAccrued(model, month, CLASSES.filter(c => c.liquid).map(c => c.key))
+  const cash = Number(latest.assets.cash) - classAccrued(model, month, ['cash'])
   const target = near?.assumptions.target ?? 0
   const reached = far ? independence(far.paths.base, far.assumptions.inflation, target) : null
   const ratio = (a: number, b: number) => b === 0 ? 0 : a / b
@@ -91,7 +96,7 @@ export function overview(model: Model): OverviewResponse {
     sources: liveSources(sourceInfos(model, at)), updatedAt: isoWithOffset(at, model.policy.timezone),
     kpis: {
       net: latest.net, yearChange: ratio(net - Number(yearAgo.net), Number(yearAgo.net)),
-      liquid: amount(liquid), liquidShare: ratio(liquid, total),
+      liquid: amount(liquid), liquidShare: ratio(liquid, total), accrued: amount(classAccrued(model, month)),
       monthLabel: MONTH[latest.month - 1]!,
       monthChange: amount(net - Number(previous.net)), monthChangeRate: ratio(net - Number(previous.net), Number(previous.net)),
       runwayMonths: flows.spending.isZero() ? 0 : cash / flows.spending.toNumber(), cash: amount(cash),
@@ -158,9 +163,11 @@ export function accounts(model: Model): AccountsResponse {
     const rows = members.map((info): AccountRow => {
       const source = sources.find(s => s.accounts.includes(info))!
       const native = nativeOf(model, info)
+      const accrued = accountAccrued(model, latest, info.row.id)
       return {
         name: info.short, institution: info.institution.name, href: accountHref(info),
         source: source.name, freshness: source.state, age: source.age, ...(native ? { native } : {}),
+        ...(accrued ? { accrued: amount(accrued) } : {}),
         ...(isClosed(model, info) ? { closed: info.row.closedOn!.slice(0, 7) } : {}),
         history: trail.map(month => {
           const worth = accountWorth(model, month, info.row.id)
@@ -269,7 +276,7 @@ export function cashflow(model: Model): CashflowResponse {
 
 /**
  * The unclassified imported spending of the window by text, and the own rules with how many of the window's movements
- * each decides (D-0032). Only imported rows: a rule never changes a movement set by hand.
+ * each decides (D-0033). Only imported rows: a rule never changes a movement set by hand.
  */
 function ownRuleLists(model: Model, months: Set<string>): Pick<CashflowResponse, 'unclassified' | 'rules'> {
   const cash = new Set(model.accounts.filter(a => a.cls === 'cash').map(a => a.row.id))
@@ -317,7 +324,11 @@ export function planning(model: Model): PlanningResponse | null {
   const settled = latest !== undefined && !model.months.some(month => month > latest && month < model.currentMonth)
   const openingMonth = settled ? latest : model.currentMonth
   const stored = loadAssumptions(model)
-  const assumptions = stored ?? defaultAssumptions(flows.spending.toNumber(), wealthMonth(model, openingMonth).assets)
+  // The built-in plan saves in proportion to what is liquid today, so accrued interest is left out of the cash it
+  // counts (D-0030). The projection itself starts from the whole of net worth, accrued interest included.
+  const opening = wealthMonth(model, openingMonth).assets
+  const assumptions = stored ?? defaultAssumptions(flows.spending.toNumber(),
+    { ...opening, cash: Number(opening.cash) - classAccrued(model, openingMonth, ['cash']) })
   const index = model.months.indexOf(openingMonth)
   const indexOf = (month: string) => index + (Number(month.slice(0, 4)) - Number(openingMonth.slice(0, 4))) * 12
     + Number(month.slice(5, 7)) - Number(openingMonth.slice(5, 7))

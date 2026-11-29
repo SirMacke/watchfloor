@@ -214,7 +214,7 @@ export function namedCoverage(run: NamedRun, options: Pick<NamedOptions, 'mappin
  * Coverage of named-format files under a stored mapping, for accounts that still exist, with their names. With
  * `importId`, the accounts the import's rows were stored in count too: a file committed again with another
  * mapping keeps the mapping of its first commit in the archive. `asOf` is the day the files were first imported: a
- * period the export states is not taken to reach it (D-0030).
+ * period the export states is not taken to reach it (D-0031).
  */
 export async function coverageOfFiles(db: Database, files: NamedFile[], options: NamedOptions, importId?: string, asOf?: string) {
   const run = await runFiles(db, options.format, files, options.ownNames, asOf)

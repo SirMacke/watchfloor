@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import Decimal from 'decimal.js'
 import { accountModeAt, accountPockets, ensureInstrument, ensurePocket, insertManualObservations, insertPrice, type NewObservation } from '@watchfloor/db'
 import type { ValueResult } from '../../shared/types/write'
 import { accountOf } from './accounts'
@@ -15,11 +16,15 @@ const isZero = (value: string) => Number(value) === 0
  * POST /api/accounts/:id/values — one month's value for an account: a total balance (mode `total`), or pocket
  * balances and holdings (mode `components`). Deterministic fingerprints make a re-submission a no-op; a different
  * value for the same date is stored as a correction (`revision_of`), never an edit.
+ *
+ * A cash account in mode `total` may send `accrued` beside `balance`: interest the bank has added up but not paid
+ * out yet. `balance` is then what can be withdrawn, the account's value is `balance + accrued`, and the stored row
+ * keeps that value as its amount with the accrued part named (D-0030). Without `accrued` nothing changes.
  */
 export const enterValue: WriteHandler<ValueResult> = async (ctx) => {
   const account = await accountOf(ctx)
   const id = account.id
-  const body = v.object(ctx.body, ['month', 'date', 'balance', 'currency', 'pockets', 'holdings', 'complete', 'note'])
+  const body = v.object(ctx.body, ['month', 'date', 'balance', 'accrued', 'currency', 'pockets', 'holdings', 'complete', 'note'])
   const month = v.month(body, 'month')
   const today = localDate(ctx.now())
   const date = v.optDate(body, 'date') ?? (month === localMonth(ctx.now()) ? today : monthEndDate(month))
@@ -37,16 +42,26 @@ export const enterValue: WriteHandler<ValueResult> = async (ctx) => {
 
   if (mode === 'total') {
     if (body.pockets !== undefined || body.holdings !== undefined) throw new WriteError(400, 'mode', 'This account takes one balance', 'balance')
-    const amount = v.decimal(body, 'balance')
+    const balance = v.decimal(body, 'balance')
+    // Interest earned and not yet paid out (D-0030): beside the balance, so the value is the two together.
+    const given = body.accrued === undefined || body.accrued === null || body.accrued === '' ? '0' : v.decimal(body, 'accrued', { nonNegative: true })
+    const accrued = isZero(given) ? null : new Decimal(given).toFixed()
+    if (accrued && account.reportingClass !== 'cash') {
+      throw new WriteError(400, 'mode', 'Only cash and savings accounts carry accrued interest', 'accrued')
+    }
+    const amount = accrued ? new Decimal(balance).plus(accrued).toFixed() : balance
     const pockets = await accountPockets(ctx.db, id)
     const unit = v.optCurrency(body, 'currency') ?? pockets[0]?.currency ?? closePolicy().baseCurrency!
     if (account.reportingClass === 'liability' && Number(amount) < 0) {
       throw new WriteError(400, 'invalid_amount', 'Enter the outstanding debt as a positive amount', 'balance')
     }
-    rows.push({ ...base, scope: 'account_total', unit, amount: isZero(amount) ? null : amount,
-      status: isZero(amount) ? 'explicit_zero' : 'value', sourceFingerprint: sha(['manual', id, 'account', date, amount, unit]) })
+    // Without an accrued part the fingerprint is what it always was, so re-sending an older value stays a no-op.
+    rows.push({ ...base, scope: 'account_total', unit, amount: isZero(amount) ? null : amount, accrued: isZero(amount) ? null : accrued,
+      status: isZero(amount) ? 'explicit_zero' : 'value',
+      sourceFingerprint: sha(['manual', id, 'account', date, amount, unit, ...(accrued ? ['accrued', accrued] : [])]) })
   } else {
     if (body.balance !== undefined) throw new WriteError(400, 'mode', 'This account takes pockets and holdings', 'pockets')
+    if (body.accrued !== undefined) throw new WriteError(400, 'mode', 'Accrued interest goes with one balance', 'accrued')
     const pocketInput = v.list(body, 'pockets', { max: 20 }).map((item, i) => {
       const p = v.object(item, ['currency', 'amount'], `pockets.${i}`)
       return { currency: v.currency(p, 'currency'), amount: v.decimal(p, 'amount') }

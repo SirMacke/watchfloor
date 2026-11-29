@@ -40,8 +40,15 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1795992463124,
-      "tag": "0005_savings_only",
+      "when": 1795992052850,
+      "tag": "0005_observation_accrued",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795994670723,
+      "tag": "0006_savings_only",
       "breakpoints": true
     }
   ]

@@ -166,7 +166,7 @@ export interface NamedRunOptions {
   ownNames?: readonly string[]
   /**
    * The day the files are imported (`YYYY-MM-DD`; default today, UTC). A period an export states is cut at the day
-   * before (D-0030); an archived import passes the day it was first committed.
+   * before (D-0031); an archived import passes the day it was first committed.
    */
   asOf?: string
 }
@@ -179,7 +179,7 @@ export interface NamedRun {
   sources: NamedSource[]
   /**
    * Whole months the files list completely, per source account ref: the statement period of a PDF bank statement,
-   * or for an export the period it states or else its rows' own date span (`exportCoverage`, D-0027, D-0030).
+   * or for an export the period it states or else its rows' own date span (`exportCoverage`, D-0027, D-0031).
    */
   coverage?: { accountRef: string; from: string; to: string }[]
   /** Broker formats (Avanza, Montrose): month-end holdings per source account, rebuilt from the trades. */
@@ -201,10 +201,10 @@ const DAY_MS = 86_400_000
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 const isDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/u.test(date) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date
 
-/** Where a file's stated period comes from (D-0030). */
+/** Where a file's stated period comes from (D-0031). */
 export type PeriodEvidence = 'file name' | 'report year' | 'statement summary'
 
-/** The period an export says it was made for, from its file name or its own summary (D-0030). */
+/** The period an export says it was made for, from its file name or its own summary (D-0031). */
 export interface StatedPeriod { from: string; to: string; evidence: PeriodEvidence }
 
 /**
@@ -234,7 +234,7 @@ export interface ExportCoverageOptions {
 }
 
 /**
- * Whole months an export provably lists completely (D-0027, D-0030). An export lists every transaction of the
+ * Whole months an export provably lists completely (D-0027, D-0031). An export lists every transaction of the
  * period it was made for. That period is the one the export states (its file name or its summary, `periods`) when
  * it states one, and else at least the file's first to last row, for every account or currency the file names (the
  * file names them, so they were part of the export). A stated period counts months without rows too; it is cut at

@@ -72,6 +72,11 @@ const known = (row: AccountValuation | undefined) => row !== undefined && row.st
  * Opening → closing net worth (research/2026-11-26-planning-domain.md §2). Flows are translated at transaction FX;
  * between flows, local change × opening FX is the account's own change and closing local × ΔFX (plus the flows'
  * difference to opening FX) is FX translation. Own-account transfers land in `internalTransfers`, which nets to zero.
+ *
+ * Accrued interest (D-0030): the change of an account's accrued part is income as it accrues
+ * (`incomeAndPriceChange`). When the bank pays it out, the interest movement adds to the same line and the accrued
+ * part falls by what was paid, so the line holds only what was earned in the period: the payout is a
+ * reclassification from accrued to balance, never income a second time.
  */
 export function buildWaterfall(input: WaterfallInput): Waterfall {
   const { opening, closing } = input
@@ -156,9 +161,11 @@ export function buildWaterfall(input: WaterfallInput): Waterfall {
       const currencies = [...new Set([...n0.keys(), ...n1.keys(), ...own.map((flow) => flow.currency)])].sort(compareText)
       let ownChange = ZERO
       let fxEffect = ZERO
+      let accrual = ZERO
       for (const currency of currencies) {
         const l0 = decimal(n0.get(currency)?.amount ?? '0').times(sign)
         const l1 = decimal(n1.get(currency)?.amount ?? '0').times(sign)
+        const accrued = decimal(n1.get(currency)?.accrued ?? '0').minus(decimal(n0.get(currency)?.accrued ?? '0')).times(sign)
         const currencyFlows = own.filter((flow) => flow.currency === currency)
         const fLocal = sum(currencyFlows.map((flow) => flow.local))
         const fBase = sum(currencyFlows.map((flow) => flow.base!))
@@ -167,7 +174,8 @@ export function buildWaterfall(input: WaterfallInput): Waterfall {
         const txRate = currencyFlows.find((flow) => !flow.local.isZero())
         const f1 = rate1 ? decimal(rate1) : rate0 ? decimal(rate0) : txRate ? txRate.base!.div(txRate.local) : currency === policy.baseCurrency ? new Num(1) : ZERO
         const f0 = rate0 ? decimal(rate0) : f1
-        ownChange = ownChange.plus(l1.minus(l0).minus(fLocal).times(f0))
+        accrual = accrual.plus(accrued.times(f0))
+        ownChange = ownChange.plus(l1.minus(l0).minus(fLocal).minus(accrued).times(f0))
         fxEffect = fxEffect.plus(l1.times(f1.minus(f0))).plus(fLocal.times(f0).minus(fBase))
       }
       const bucket: WaterfallLine = type === 'companies' ? 'incomeAndPriceChange'
@@ -175,6 +183,7 @@ export function buildWaterfall(input: WaterfallInput): Waterfall {
           : (type === 'brokerage' || type === 'crypto' || type === 'p2p') && coverage.has(accountId) ? 'incomeAndPriceChange'
             : 'unexplained'
       lines[bucket] = lines[bucket].plus(ownChange)
+      lines.incomeAndPriceChange = lines.incomeAndPriceChange.plus(accrual)
       lines.fxTranslation = lines.fxTranslation.plus(fxEffect)
       // Rounding inside FX products can leave a tiny remainder; keep the identity exact.
       const explained = sum(Object.values(lines))

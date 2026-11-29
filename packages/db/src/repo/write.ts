@@ -282,7 +282,7 @@ export async function movementsInMonth(db: Database, month: string) {
 /** Every revision, oldest first per month. */
 export const allCloseRevisions = (db: Database) => db.select().from(closeRevision).orderBy(closeRevision.month, closeRevision.revisionNo)
 
-// ─── Own categorisation rules (D-0032) ──────────────────────────────────────
+// ─── Own categorisation rules (D-0033) ──────────────────────────────────────
 
 export type RuleRow = typeof rule.$inferSelect
 export type RuleInput = Pick<typeof rule.$inferInsert, 'name' | 'matchers' | 'flowType' | 'category'> & { priority?: number, enabled?: boolean }

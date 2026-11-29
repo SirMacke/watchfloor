@@ -108,9 +108,16 @@ export type Observation = DatedInput & SourceEvidence & ObservationScope & {
   /** True when the snapshot set lists every component of the account; missing components are retired. */
   complete?: boolean
 } & (
-  | { status: 'value'; amount: DecimalString; quantity?: undefined }
-  | { status: 'value'; quantity: DecimalString; amount?: undefined }
-  | { status: 'zero' | 'closed'; amount?: undefined; quantity?: undefined }
+  | {
+    status: 'value'; amount: DecimalString; quantity?: undefined
+    /**
+     * The part of `amount` that has accrued and is not yet paid out (interest a savings account credits once a
+     * year, D-0030). It is counted in the value; it is not withdrawable until credited.
+     */
+    accrued?: DecimalString
+  }
+  | { status: 'value'; quantity: DecimalString; amount?: undefined; accrued?: undefined }
+  | { status: 'zero' | 'closed'; amount?: undefined; quantity?: undefined; accrued?: undefined }
 )
 
 /** Optional envelope for a complete components snapshot, needed for an empty set (everything sold). */
