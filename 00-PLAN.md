@@ -102,7 +102,7 @@ docs/               user and contributor docs
 | `account` | Holder entity, institution, type, reporting group, tags, liquidity tier, **valuation mode** (dated: `total` or `components`), lifecycle events (opened, closed) |
 | `pocket` | Canonical currency pocket of an account (multi-currency accounts have several). Cash balances live per pocket |
 | `instrument` | Security, fund, token (chain-qualified), P2P claim group; quote unit explicit |
-| `observation` | Dated value: scope (account total, pocket, or position), effective date, recorded-at, amount or quantity, unit/currency, source kind, source record ID or fingerprint, import/run reference, parser version, confidence, and **snapshot set ID** with a `complete` flag. Status kinds: value, explicit zero, closed. Corrections are new revisions |
+| `observation` | Dated value: scope (account total, pocket, or position), effective date, recorded-at, amount or quantity, unit/currency, source kind, source record ID or fingerprint, import/run reference, parser version, confidence, and **snapshot set ID** with a `complete` flag. An amount may name the part of it that is **accrued** and not paid out yet (interest credited once a year, D-0030): counted in the value, not withdrawable. Status kinds: value, explicit zero, closed. Corrections are new revisions |
 | `movement` | Optional dated transaction or flow with stable source ID; transfers link both legs (`transfer_group`), with funds in transit allowed across month-end; fees and FX separated |
 | `price`, `fx_rate` | Dated quotes with provider and direction |
 | `loan_book` view | P2P: per currency, uninvested cash + outstanding principal, with separately sourced impairment, maturity bands and recovery status; claim-level detail optional |

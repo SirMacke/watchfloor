@@ -2,6 +2,7 @@
  * The write API, one entry per route file under `server/api`. Route files are one line each
  * (`export default writeRoute('POST /api/accounts')`), so tests exercise exactly these handlers.
  */
+import { accruedNotesHandler } from './accrued'
 import { addPocket, closeAccount, createAccount, createEntity, reopenAccount, setOwnership, updateAccount } from './accounts'
 import { closeMonthHandler, correctionHandler } from './close'
 import type { WriteHandler } from './context'
@@ -25,6 +26,7 @@ export const WRITE_ROUTES = {
   'POST /api/accounts/:id/reopen': reopenAccount,
   'POST /api/accounts/:id/pockets': addPocket,
   'POST /api/accounts/:id/values': enterValue,
+  'POST /api/values/accrued-notes': accruedNotesHandler,
   'POST /api/imports/inspect': inspectHandler,
   'POST /api/imports/preview': previewHandler,
   'POST /api/imports': commitHandler,
@@ -60,6 +62,7 @@ export const KEEPS_READ_MODEL: Partial<Record<WriteRoute, (result: unknown) => b
   'POST /api/imports/named/preview': () => true,
   'POST /api/imports/archive/reparse': () => true,
   'POST /api/imports/archive/coverage': result => !(result as { applied?: boolean } | undefined)?.applied,
+  'POST /api/values/accrued-notes': result => !(result as { applied?: boolean } | undefined)?.applied,
 }
 
 /**

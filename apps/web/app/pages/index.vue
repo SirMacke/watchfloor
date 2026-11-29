@@ -250,7 +250,8 @@ const netText = computed(() => fmt(overview.value.kpis.net))
         <div class="allocation" aria-labelledby="allocation-title">
           <div class="allocation-head">
             <h2 id="allocation-title">Allocation</h2>
-            <p class="allocation-liquid" title="Liquid: cash, brokerage and crypto, which can be sold within days">
+            <p class="allocation-liquid" :title="'Liquid: cash, brokerage and crypto, which can be sold within days' + (Number(overview.kpis.accrued)
+              ? `. Leaves out ${money(overview.kpis.accrued)} of accrued interest that is not paid out yet; net worth counts it` : '')">
               Liquid <b class="mono">{{ liquid.share }}</b><span class="mono">{{ liquid.amount }}</span>
             </p>
           </div>

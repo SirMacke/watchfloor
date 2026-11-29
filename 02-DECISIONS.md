@@ -302,3 +302,41 @@ the accounts it is made of. And a broker account listed "Cash" that was not cash
   same thing and takes the same name.
 - **Prices are dated.** A holdings table says which prices it uses and from when ("At last trade prices, Aug–Oct
   2026"); a price from before the month in progress carries its day.
+
+## D-0030 — Accrued interest: inside the value, apart from what can be withdrawn (2026-11-29)
+
+Owner: an account page said a savings account held an amount "like it's on the account", when all of it was interest
+the bank had added up and not paid out. It must count in the account, the class and net worth, and the pages must say
+that it cannot be taken out yet. Swedish savings accounts add interest up daily and credit it once a year, usually
+on 31 December.
+
+- **Model: one field on the value.** An observation's amount stays the whole value, and `observation.accrued`
+  (migration 0005) names the part of it that is accrued and not paid out. Rejected: a pocket or component kind
+  (an account is valued by its total or by its parts, never both, so every savings account would have to change
+  mode) and storing the withdrawable balance with the accrued part beside it (every reader of an amount that
+  forgot to add the two would undercount; with "of which" a reader that ignores the field is still right about the
+  total). The field is allowed on account totals and pockets with an amount, never on positions.
+- **Totals do not move.** The account value, the class total and net worth include the accrued part. The engine
+  reports it apart per component, currency, account and month (`accrued`, present only when there is some, so
+  revisions closed before the field replay to the same hash, and the policy version is unchanged).
+- **Liquid leaves it out.** The Overview's liquid figure, the cash a runway rests on and the liquid assets the
+  built-in plan allocates by are less the accrued part. The projection starts from the whole of net worth.
+- **Income as it accrues.** In the net-worth waterfall the change of an account's accrued part is
+  `incomeAndPriceChange`. The payout is an interest movement on the same line, and the accrued part falls by what
+  was paid, so the month's line is what that month earned: the payout is a reclassification from accrued to
+  balance, never income twice. Before, the monthly accrual of a cash account was `unexplained` and the payout
+  month carried the whole year. Cash flow stays on what moved: it counts the interest once, when it is paid.
+- **Entering it.** `POST /api/accounts/:id/values` takes `accrued` beside `balance` on a cash account valued by
+  its total: `balance` is what can be withdrawn, the value is the two together. Without `accrued` the request, the
+  stored row and its fingerprint are what they were. Not offered yet: per pocket, and on other classes.
+- **Pages.** The account page keeps the value as its figure and says under it what is available and what is
+  accrued interest, with the day it is paid; its history draws the accrued part as a lighter top of the column
+  (at least a few pixels, so a small part still shows) with both figures in the month's detail. The Accounts list
+  and the cash class page add a line under a value that includes accrued interest.
+- **Payout day.** 31 December of the value's year, an assumption stated on the page. An account whose bank pays
+  on another day has no setting for it yet.
+- **Values from before.** `POST /api/values/accrued-notes` finds account totals whose note says "incl. accrued
+  interest Y" and, with `{"apply": true}`, stores each again with the accrued part named: same amount, date and
+  source, as a revision of the original. A value is skipped, with the reason, when the note's balance differs from
+  the stored value, the accrued part is not within it, the account is not cash, or a later value replaced it.
+  Closed months keep their revisions: no total changes.

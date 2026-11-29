@@ -15,6 +15,7 @@ const HELP: Record<Freshness, string> = {
   action: 'The connection needs a new login before it can update',
   manual: 'Valued by hand and reviewed on a schedule',
 }
+const ACCRUED_HELP = 'Accrued interest: counted in the value, but the bank has not paid it out yet, so it cannot be withdrawn'
 const total = computed(() => Number(accounts.value.total))
 const latest = (row: AccountRow) => Number(row.history.at(-1) ?? 0)
 const native = (row: AccountRow) => row.native &&
@@ -92,6 +93,7 @@ const entries = (group: (typeof groups.value)[number]): { row: AccountRow | null
                 <span class="account-institution">{{ row.institution }}</span>
                 <span class="mono account-value">{{ fmt(latest(row)) }}<small class="account-unit"> SEK</small>
                   <small v-if="row.native" class="account-native">{{ native(row) }}</small>
+                  <small v-if="row.accrued" class="account-native account-accrued" :title="ACCRUED_HELP"><span class="wide-word">incl. </span>{{ fmt(row.accrued) }} <span>accrued</span></small>
                 </span>
                 <span class="mono account-share" title="Share of assets">{{ percent(latest(row) / total, 1) }}</span>
                 <Sparkline :values="trend(row)" :label="trendLabel(row)" />

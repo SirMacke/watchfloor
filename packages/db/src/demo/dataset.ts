@@ -65,6 +65,8 @@ function nextDay(date: string) {
 const at = (date: string, time = '06:00:00') => `${date}T${time}Z`
 /** The open month is observed on 26 Nov 2026 rather than at month-end. */
 export const LATEST_DATE = '2026-11-26'
+/** Yearly interest on the savings account, paid out on 31 December. */
+const SAVINGS_RATE = 0.03
 
 // ─── Accounts ────────────────────────────────────────────────────────────────
 interface AccountSpec {
@@ -213,6 +215,7 @@ export function buildDemoDataset(): DemoDataset {
   }
   const money = (n: number) => dec(n)
   let physicalBefore = 0
+  let savingsAccrued = 0
   const iskValue = new Map<number, number>(), kfValue = new Map<number, number>()
   for (const p of persona) {
     const latest = p.i === 59
@@ -220,7 +223,10 @@ export function buildDemoDataset(): DemoDataset {
     // Cash: three accounts; the EUR buffer is held as SEK, EUR and USD pockets.
     const [spending, savings, buffer] = splitClass('cash', p, latest)
     observe(p, 'spending', { amount: money(spending!), unit: SEK })
-    observe(p, 'savings', { amount: money(savings!), unit: SEK })
+    // Savings pays interest once a year from 2026: it accrues month by month and is part of the balance the
+    // statement shows, but cannot be withdrawn before the bank credits it on 31 December (D-0030).
+    if (p.y === 2026) savingsAccrued += round2(savings! * SAVINGS_RATE / 12)
+    observe(p, 'savings', { amount: money(savings!), unit: SEK, ...(p.y === 2026 ? { accrued: dec(savingsAccrued) } : {}) })
     const eur = latest ? 8400.50 : round2(buffer! * .76 / q.EUR)
     const usd = latest ? 2640.25 : round2(buffer! * .21 / q.USD)
     const sekPocket = new Decimal(buffer!).minus(new Decimal(eur).times(q.EUR)).minus(new Decimal(usd).times(q.USD)).toDecimalPlaces(2)

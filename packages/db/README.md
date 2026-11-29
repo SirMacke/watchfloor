@@ -121,6 +121,10 @@ How the engine values the register-backed classes:
 ## Conventions
 
 - **Liabilities** are stored as positive outstanding amounts on `liability` accounts.
+- **Accrued part** (`observation.accrued`, D-0030): the part of `amount` that is accrued and not paid out, e.g.
+  interest a savings account credits once a year. The amount stays the whole value. Positive, only with an
+  amount, never on a position (`observation_accrued` check). `accruedNoteValues` and `insertAccruedRevisions`
+  serve the helper that splits values whose note names the accrued part.
 - **Observation identity**: `source_fingerprint` is unique per account, source kind, source
   scope, observation scope and pocket/instrument. Corrections are new rows with `revision_of`.
 - **Company statement lines** (`company_statement_line`): one row per company, month and BAS

@@ -359,6 +359,23 @@ export function accountWorth(model: Model, month: string, accountId: string): nu
   return whole(valued.netWorthValue)
 }
 
+/**
+ * The part of an account's value that is accrued and not yet paid out, in whole kronor (D-0030): interest a
+ * savings account has added up and credits once a year. It is inside `accountWorth`; it cannot be withdrawn.
+ * Zero when there is none, when the account has no value that month, and for a loan.
+ */
+export function accountAccrued(model: Model, month: string, accountId: string): number {
+  if (accountWorth(model, month, accountId) === null) return 0
+  const valued = model.accountValuation(month, accountId)
+  return valued?.accrued && valued.type !== 'liability' ? whole(valued.accrued) : 0
+}
+
+/** The accrued, not yet paid part of what the given classes hold in a month (all asset classes by default). */
+export function classAccrued(model: Model, month: string, classes: readonly AssetClass[] = CLASS_ORDER): number {
+  return model.accounts.filter(a => a.cls !== 'loan' && classes.includes(a.cls))
+    .reduce((sum, a) => sum + accountAccrued(model, month, a.row.id), 0)
+}
+
 export interface MonthTotals {
   assets: Record<AssetClass, number>
   debt: number

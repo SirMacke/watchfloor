@@ -36,6 +36,10 @@ a.class-row:focus-visible { position: relative; z-index: 1; outline-offset: -2px
 .class-name small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .class-value, .class-share, .class-change { font-size: 13px; text-align: right; white-space: nowrap; }
 .class-value { color: var(--ink); font-weight: 600; }
+/* Part of a value that is interest not paid out yet (D-0030): a second line under the figure. */
+.class-accrued { display: block; color: var(--quiet); font-size: 12px; font-weight: 400; line-height: 1.2; }
+.class-accrued-line { margin-top: 7px; color: var(--muted); font-size: 13px; }
+.class-accrued-line b { color: var(--ink); font-weight: 600; }
 .class-share, .class-change:not(.delta) { color: var(--muted); }
 .class-change.delta { font-weight: 400; }
 .class-list .is-zero .class-row > :not(.account-status, .account-arrow) { color: var(--quiet); }

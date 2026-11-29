@@ -16,6 +16,11 @@ export const observation = pgTable('observation', {
   pocketId: text('pocket_id'), instrumentId: text('instrument_id').references(() => instrument.id),
   effectiveDate: date('effective_date').notNull(), recordedAt: instant('recorded_at').notNull().defaultNow(),
   amount: money('amount'), quantity: quantity('quantity'), unit: text('unit').notNull(),
+  /**
+   * The part of `amount` that has accrued and is not yet paid out, e.g. the interest a savings account credits once a
+   * year (D-0030). The amount stays the whole value; this says how much of it cannot be withdrawn yet.
+   */
+  accrued: money('accrued'),
   sourceKind: sourceKind('source_kind').notNull(), sourceScope: text('source_scope').notNull().default('default'),
   sourceFingerprint: text('source_fingerprint').notNull(), importRef: text('import_ref').references(() => importFile.id),
   parserVersion: text('parser_version'), confidence: text('confidence').notNull().default('reported'),
@@ -28,6 +33,7 @@ export const observation = pgTable('observation', {
   check('observation_scope_target', sql`(${t.scope} = 'pocket') = (${t.pocketId} is not null) and (${t.scope} = 'position') = (${t.instrumentId} is not null)`),
   check('observation_value', sql`case when ${t.status} = 'value' then num_nonnulls(${t.amount}, ${t.quantity}) = 1
     else coalesce(${t.amount},0) = 0 and coalesce(${t.quantity},0) = 0 end`),
+  check('observation_accrued', sql`${t.accrued} is null or (${t.accrued} > 0 and ${t.amount} is not null and ${t.status} = 'value' and ${t.scope} <> 'position')`),
   check('snapshot_identity', sql`not ${t.complete} or ${t.snapshotSetId} is not null`),
   check('override_reason', sql`${t.sourceKind} != 'manual_override' or nullif(trim(${t.reason}), '') is not null`),
   index('observation_account_date').on(t.accountId, t.effectiveDate, t.recordedAt),

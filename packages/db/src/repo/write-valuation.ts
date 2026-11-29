@@ -233,7 +233,8 @@ export async function loadValuationData(db: Database): Promise<domain.ValuationD
         : o.scope === 'position' ? { scope: 'position' as const, accountId: o.accountId, instrumentId: o.instrumentId! }
           : { scope: 'account' as const, accountId: o.accountId }
       const value = o.status === 'value'
-        ? (o.amount !== null ? { status: 'value' as const, amount: o.amount } : { status: 'value' as const, quantity: o.quantity! })
+        ? (o.amount !== null ? { status: 'value' as const, amount: o.amount, ...(o.accrued !== null ? { accrued: o.accrued } : {}) }
+            : { status: 'value' as const, quantity: o.quantity! })
         : { status: o.status === 'closed' ? 'closed' as const : 'zero' as const }
       return {
         id: o.id, effectiveDate: o.effectiveDate, recordedAt: isoInstant(o.recordedAt), sourceKind: SOURCE[o.sourceKind]!,
