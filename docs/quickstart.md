@@ -46,7 +46,7 @@ in `data/local/`. Stop it with Ctrl+C; your data stays. After `git pull`, run `p
 `pnpm local --build`) before starting again.
 
 On first start it generates `data/local/master.key`, the key that encrypts the original files you import.
-Back it up together with `data/local/` (see [Security](security.md#backups)).
+Copy its contents into your password manager now; [step 7](#7-back-up) covers the rest.
 
 Set your reporting currency and timezone before you add data if they are not SEK and `Europe/Stockholm`:
 
@@ -101,6 +101,44 @@ When a month's values are in, close it: **Data → Close month**, or the button 
 month waiting to be closed and which accounts still lack a value for it. A close freezes that month's net worth
 with its inputs; a later correction creates a new version instead of editing the old one. Until a month is
 closed it is shown as it stands today and marked "not closed": Cash flow and Planning work from the first value on.
+
+## 7. Back up
+
+`pnpm backup` writes an encrypted copy of `data/local/` (the database and the archived original files) into
+`data/backups/`. It uses [age](https://age-encryption.org) and refuses to run without it: it never writes an
+unencrypted copy.
+
+1. Install age (`brew install age`, `apt install age`, `winget install FiloSottile.age`) and make a key pair,
+   ideally on another device:
+
+   ```sh
+   age-keygen -o watchfloor-backup.key      # prints: Public key: age1...
+   ```
+
+   Put `watchfloor-backup.key` (the private key) in your password manager, not in `data/`.
+2. Save the public key for Watchfloor: `echo age1... > data/age-recipients.txt` (or set `AGE_RECIPIENTS`).
+3. Stop `pnpm local` (Ctrl+C), then:
+
+   ```sh
+   pnpm backup                                          # data/backups/local-YYYYMMDDTHHMMSSZ/
+   AGE_IDENTITY_FILE=/path/to/watchfloor-backup.key pnpm restore-test   # checks the newest set
+   ```
+
+   PGlite is a single-process database, so the backup refuses while the app is running (and `pnpm local`
+   refuses to start during a backup). The newest 14 sets are kept (`BACKUP_RETENTION`).
+4. Copy `data/backups/` to another disk, machine or cloud storage. On the same disk it does not survive the disk.
+
+`pnpm restore-test` decrypts a set in memory and checks the hashes, opens the database and compares the
+schema revision and the archive's file count; nothing decrypted is written to disk. To restore, move
+`data/local/pglite` and `data/local/archive` aside and run
+`AGE_IDENTITY_FILE=... pnpm restore local-YYYYMMDDTHHMMSSZ`, then put `master.key` back from your password
+manager before `pnpm local`.
+
+| What | Where |
+|---|---|
+| Backup sets (`data/backups/`) | Copied to another disk, machine or cloud storage |
+| age private key (`watchfloor-backup.key`) | Your password manager, never in `data/` or with the sets |
+| `data/local/master.key` | Your password manager too: the sets do not contain it, and the archived originals need it |
 
 ## Next
 

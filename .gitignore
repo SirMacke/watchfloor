@@ -14,3 +14,5 @@ private/
 coverage/
 *.tsbuildinfo
 .data/
+deploy/backups/
+deploy/restore-evidence/

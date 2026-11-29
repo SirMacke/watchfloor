@@ -22,8 +22,8 @@ Your data stays on your own machine.
 - **Cash flow and planning.** Income, spending and savings rate from imported movements; runway, goals and a
   projection with a scenario range; milestones and spending tags on the chart.
 - **Built to be run by you.** Docker Compose or a single `pnpm` command, Postgres or embedded PGlite,
-  encrypted archive of the original files, fail-closed access checks, nightly encrypted backups with a
-  tested restore.
+  encrypted archive of the original files, fail-closed access checks, and encrypted backups that work out of
+  the box: a nightly backup service in Compose or `pnpm backup`, with a tested restore.
 
 | Accounts | Cash flow | Planning |
 |---|---|---|

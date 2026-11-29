@@ -50,6 +50,17 @@ if (mode === 'demo') {
 } else if (mode === 'local') {
   const dir = process.env.WATCHFLOOR_LOCAL_DIR || join(root, 'data', 'local')
   mkdirSync(dir, { recursive: true })
+  // `pnpm backup` / `pnpm restore` hold this while they have the database open (PGlite allows one process).
+  const lock = join(dir, 'backup.lock')
+  if (existsSync(lock)) {
+    const pid = Number.parseInt(readFileSync(lock, 'utf8'), 10)
+    let alive = false
+    try { process.kill(pid, 0); alive = true } catch (error) { alive = error.code === 'EPERM' }
+    if (Number.isInteger(pid) && pid > 0 && alive) {
+      console.error(`A backup or restore is running (process ${pid}); start pnpm local when it has finished.`)
+      process.exit(1)
+    }
+  }
   const server = join(root, 'apps', 'web', '.output', 'server', 'index.mjs')
   if (!existsSync(server) || process.argv.includes('--build')) {
     console.log('Building the app (once; run `pnpm build` again after updating) ...')
