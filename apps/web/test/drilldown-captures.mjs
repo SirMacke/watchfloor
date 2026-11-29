@@ -151,6 +151,11 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   await step('split', async () => {
     await go('/?class=brokerage')
     const drawn = async () => page.locator('.wealth-plot .class-segment[data-account]').evaluateAll(nodes => [...new Set(nodes.map(node => node.dataset.account))])
+    /** On an account's page, once it is drawn: the address changes before the Overview gives way to it. */
+    const opened = async (slug) => {
+      await page.waitForURL('**/accounts/' + slug)
+      await page.locator('main.detail').waitFor()
+    }
     /** Back on the Overview with the class still shown alone, once its accounts are drawn again. */
     const returned = async (id) => {
       await page.goBack()
@@ -210,7 +215,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await shot('split-tip', false)
     if (phone) await page.touchscreen.tap(target.x, target.y)
     else await page.mouse.click(target.x, target.y)
-    await page.waitForURL('**/accounts/demo-broker-kf')
+    await opened('demo-broker-kf')
     await returned('brokerage')
     expect('Back returns to the split', await drawn(), list => list.includes('KF'))
     // Accounts that held nothing in the months on screen are left out; the whole history brings back the closed ones.
@@ -220,7 +225,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await fits()
     await shot('split-all')
     await page.locator('.account-key-item', { hasText: 'ISK' }).click()
-    await page.waitForURL('**/accounts/demo-broker-isk')
+    await opened('demo-broker-isk')
     await returned('brokerage')
     await page.locator('.back-all').click()
     await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))
@@ -238,7 +243,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       await page.keyboard.press('ArrowUp')
       expect('arrow keys aim at an account', await page.locator('.wealth-plot .tooltip-hint').innerText(), 'Click to open Exempel Holding AB')
       await page.keyboard.press('Enter')
-      await page.waitForURL('**/accounts/exempel-holding-ab')
+      await opened('exempel-holding-ab')
       await returned('companies')
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => !new URL(location.href).searchParams.has('class'))

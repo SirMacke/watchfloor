@@ -422,12 +422,18 @@ h2, h3 { font-size: inherit; font-weight: 600; }
 a.account-key-item:hover { color: var(--ink); }
 a.account-key-item:hover span:first-of-type { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 520px) {
-  /* Two to a row, each a 32px target for a finger. */
-  .account-key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; min-height: 32px; margin-top: 4px; font-size: 12px; }
-  .account-key-item { display: flex; padding-block: 8px; line-height: 16px; }
+  /* Two to a row: the name at the left of its cell, the figure at the right. */
+  .account-key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; margin-top: 4px; font-size: 12px; }
+  .account-key-item { display: flex; }
   .account-key-item span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
-  .account-key-item .mono { margin-left: auto; font-size: 11px; }
+  .account-key-item .mono { margin-left: auto; }
 }
+@media (pointer: coarse) {
+  /* A link is a target for a finger (D-0027). */
+  .account-key { min-height: var(--tap, 44px); gap: 0 20px; }
+  .account-key-item { align-items: center; min-height: var(--tap, 44px); padding-block: 0; }
+}
+@media (pointer: coarse) and (max-width: 520px) { .account-key { gap: 0 14px; } }
 @media (prefers-reduced-motion: reduce) { .class-segment, .allocation-bar i { transition: none; } }
 @media (max-width: 960px) {
   /* Narrow: the class and its figures take the first line; the forecast switch and the ranges share the next. */
