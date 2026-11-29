@@ -253,9 +253,9 @@ export async function backupLocal(config: LocalConfig, log: (line: string) => vo
     throw new BackupError(`no database in ${config.pgliteDir} yet: start \`pnpm local\` once, then back it up`, 2)
   }
 
-  const unlock = lock(config.localDir)
   mkdirSync(config.backupRoot, { recursive: true, mode: 0o700 })
   const root = realpathSync(config.backupRoot)
+  const unlock = lock(config.localDir)
   const created = stamp()
   const name = `${config.label}-${created}`
   const work = join(root, `.${name}.incomplete`)
