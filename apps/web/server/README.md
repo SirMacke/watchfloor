@@ -52,9 +52,16 @@ Contract rules:
   `physical`, `bank`, `company`, `class`. Unknown ids return 404.
 - Broker and crypto details split their history by holding (`series`, and
   `values` per month that add up to the month's value): the largest holdings,
-  `Other (n)`, `Cash` (only from a cash balance on record), and `Not broken down` for what the holdings do
-  not explain: all of a month without recorded holdings, and the rest of a month with them.
-  The holdings table rows carry the colour of their series.
+  `Other (n)`, `Cash` (only from a cash balance on record), the remainder that the holdings at their prices
+  do not explain (`Price change and cash`, or `Price change` beside a cash balance; `hollow` on its series),
+  and `Total only` for a month without recorded holdings. The holdings table rows carry the colour of their
+  series.
+- A detail has a part only when there is data for it (D-0037): `P2PDetail.book` and `recovery` are null without
+  a loan-book statement or event, `PhysicalDetail.comps` is null without listings, `CryptoDetail.unrealised` and
+  a coin's `averageCost` are null without a purchase on record, `BrokerDetail.year` is null for an account that
+  held nothing in the last twelve months. `MoneyFlow` rows (broker `flows`, P2P `flows`) are deposits,
+  withdrawals and payouts in the reporting currency, one day's payouts as one row, and never have a zero amount;
+  `BrokerDetail.flowsOmitted` counts those that moved nothing.
 
 ## Where the data comes from
 

@@ -22,7 +22,7 @@ const guides = computed(() => {
 <template>
   <main class="frame detail account-detail physical-detail">
     <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :slug="detail.slug" />
-    <div class="detail-grid">
+    <div class="detail-grid" :class="{ 'no-events': !detail.events.length, 'no-comps': !detail.comps }">
       <section class="tile chart-tile account-history" aria-labelledby="value-title">
         <div class="chart-tile-head">
           <div>
@@ -69,7 +69,7 @@ const guides = computed(() => {
                 <td class="owned-cost" role="cell"><span class="field-label" aria-hidden="true">Cost</span>{{ fmt(asset.cost) }}</td>
                 <td class="method text-cell" role="cell">
                   <span class="field-label" aria-hidden="true">Method</span>
-                  <a v-if="asset.evidence" class="evidence" href="#comps" :aria-label="detail.comps.label + ' resale comps'">{{ asset.method }}</a>
+                  <a v-if="asset.evidence && detail.comps" class="evidence" href="#comps" :aria-label="detail.comps.label + ' resale comps'">{{ asset.method }}</a>
                   <template v-else>{{ asset.method }}</template>
                 </td>
                 <td role="cell"><span class="field-label" aria-hidden="true">Value</span>{{ fmt(asset.value) }}</td>
@@ -78,7 +78,7 @@ const guides = computed(() => {
           </table>
         </div>
       </section>
-      <section class="account-events" aria-labelledby="events-title">
+      <section v-if="detail.events.length" class="account-events" aria-labelledby="events-title">
         <div class="statement-head account-section-head">
           <h2 id="events-title">Events</h2>
           <span class="label">Owned · SEK</span>
@@ -97,7 +97,7 @@ const guides = computed(() => {
           </li>
         </ol>
       </section>
-      <section id="comps" class="account-comps" aria-labelledby="comps-title" tabindex="-1">
+      <section v-if="detail.comps" id="comps" class="account-comps" aria-labelledby="comps-title" tabindex="-1">
         <div class="statement-head account-section-head">
           <h2 id="comps-title">Comps</h2>
           <span class="label">{{ detail.comps.label }}</span>

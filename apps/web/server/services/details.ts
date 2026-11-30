@@ -14,7 +14,7 @@ import {
 } from '@watchfloor/domain'
 import type {
   AccountDetail, AssetClass, BankDetail, BridgeStep, BrokerDetail, ClassAccount, ClassDetail, ClassHistory, CompanyDetail, CryptoDetail, DetailStatus,
-  P2PDetail, Period, PhysicalDetail, SeriesKey, StatementRow,
+  MoneyFlow, P2PDetail, Period, PhysicalDetail, SeriesKey, StatementRow,
 } from '../../shared/types/dashboard'
 import { MON, MONTH } from '../../shared/utils/format'
 import { isoWithOffset, now } from './clock'
@@ -163,6 +163,56 @@ function latestMovements(model: Model, infos: AccountInfo[], limit = MOVEMENT_LI
     .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))
   return { rows: all.slice(0, limit), label: all.length > limit ? `Latest ${limit} of ${all.length}` : all.length === 1 ? '1 in all' : `${all.length} in all` }
 }
+/** A movement's amount in the base currency, at the rate of its own day (the first rate on record, before any). */
+function baseAmount(model: Model, movement: { amount: string; unit: string; effectiveDate: string }): number {
+  const value = Number(movement.amount)
+  if (!value || movement.unit === model.policy.baseCurrency) return value
+  const rates = market(model).fx.get(movement.unit)
+  return value * (latestAt(rates, movement.effectiveDate.slice(0, 10))?.rate ?? rates?.[0]?.rate ?? 0)
+}
+/** Money in and out of an investment account: deposits, withdrawals and payouts. Trades, corporate actions and fees move nothing in or out. */
+const MONEY_FLOWS = new Set(['transfer', 'dividend', 'interest'])
+/** What a movement is called in a list of an account's money in and out. */
+const flowName = (movement: MovementRow) => movement.flowType === 'transfer' ? (Number(movement.amount) >= 0 ? 'Deposit' : 'Withdrawal')
+  : capital(movement.flowType)
+/**
+ * The latest money in and out of these accounts, newest first, in the base currency: deposits, withdrawals,
+ * dividends and interest. The payouts of one day are one row (a copy portfolio is paid dozens of cent-sized
+ * dividends a day). A movement with a zero amount moved nothing: it is counted in `omitted`, never listed.
+ */
+function moneyFlows(model: Model, infos: AccountInfo[], limit: number) {
+  const all = rowsOf(model, infos).filter(m => MONEY_FLOWS.has(m.flowType) && m.effectiveDate.slice(0, 7) <= model.currentMonth)
+  const moved = all.filter(m => Number(m.amount) !== 0)
+    .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))
+  const rows: { date: string; type: string; detail: string; value: number; count: number }[] = []
+  for (const m of moved) {
+    const type = flowName(m), last = rows.at(-1)
+    if (m.flowType !== 'transfer' && last?.count && last.date === m.effectiveDate && last.type === type) {
+      last.count += 1
+      last.detail = `${last.count} payments`
+      last.value += baseAmount(model, m)
+    } else {
+      rows.push({ date: m.effectiveDate, type, detail: counterpart(model, m), value: baseAmount(model, m), count: m.flowType === 'transfer' ? 0 : 1 })
+    }
+  }
+  return {
+    rows: rows.slice(0, limit).map((row): MoneyFlow => ({ date: row.date, type: row.type, detail: row.detail, amount: amount(row.value, 2) })),
+    omitted: all.length - moved.length,
+    label: rows.length > limit ? `Latest ${limit} of ${rows.length}` : rows.length === 1 ? '1 in all' : `${rows.length} in all`,
+  }
+}
+/** What was moved into and out of an account in these months, in the base currency: `count` picks the movements. */
+function movedIn(model: Model, rows: MovementRow[], months: string[], count: (movement: MovementRow) => boolean = () => true) {
+  let paidIn = 0, takenOut = 0
+  for (const m of rows) {
+    if (!months.includes(m.effectiveDate.slice(0, 7)) || !count(m)) continue
+    const value = baseAmount(model, m)
+    if (value > 0) paidIn += value
+    else takenOut -= value
+  }
+  return { paidIn, takenOut }
+}
+const isTransfer = (movement: MovementRow) => movement.flowType === 'transfer'
 /** The months from the first one where `held` is true (only the open month when it never is). */
 const since = (model: Model, held: (month: string) => boolean) => {
   const first = model.months.findIndex(held)
@@ -193,8 +243,16 @@ const OTHER_COLOR = '#5d6470'
 const CASH_COLOR = '#a4a9b3'
 /** A value that is known but not what it is made of: the class colour, held back. */
 const undividedOf = (color: string) => `color-mix(in srgb, ${color} 44%, #1d1d1d)`
-/** What the holdings on record, and a cash balance on record, do not explain of an account's value. */
-const UNEXPLAINED = 'Not broken down'
+/** The outline of a remainder (`hollow`): the class colour, paler, so it is no holding's colour. */
+const remainderOf = (color: string) => `color-mix(in srgb, ${color} 62%, #c9ced6)`
+/**
+ * What the holdings at their prices, and a cash balance on record, leave of an account's value (D-0037). It is
+ * named for what it holds: the price changes since those prices and, where no cash balance says how much cash
+ * there is, the cash. It is never called cash alone (D-0029).
+ */
+const REMAINDER = 'Price change', REMAINDER_WITH_CASH = 'Price change and cash'
+/** A month known only by its total: no holdings are on record for it, or one of them has no price. */
+const TOTAL_ONLY = 'Total only'
 /** Holdings the history names before the rest are summed as "Other". */
 const HOLDING_SERIES = 6
 
@@ -312,10 +370,11 @@ function cashOf(model: Model, info: AccountInfo): (month: string) => number | nu
 /**
  * A month-end value history split by holding, for the stacked chart of an account page. The total stays the
  * valued figure: holdings stack up to it, and holdings that add up to more than the total are scaled to fit.
- * What they leave of it is cash as far as a cash balance on record says so (`cash`), and "Not broken down"
- * beyond that. Series, bottom of the stack first: the largest holdings now (then by their peak), "Other" for
- * the long tail, "Cash", and "Not broken down", which is also all of a month without a record of the holdings.
- * An account with no such record at all keeps one series, its total.
+ * What they leave of it is cash as far as a cash balance on record says so (`cash`), and beyond that the
+ * remainder: "Price change", or "Price change and cash" when some month with a remainder has no cash balance on
+ * record. Series, bottom of the stack first: the largest holdings now (then by their peak), "Other" for the long
+ * tail, "Cash", the remainder (`hollow`), and "Total only" for a month without a record of the holdings. An
+ * account with no such record at all keeps one series, its total.
  */
 function holdingHistory(options: {
   months: string[]
@@ -336,13 +395,14 @@ function holdingHistory(options: {
   const months = options.months.map((month) => {
     const total = Math.max(0, options.total(month))
     const held = options.held(month)
-    if (!held) return { total, parts: null, cash: 0, rest: total }
+    if (!held) return { total, parts: null, cash: 0, rest: 0, undivided: total, cashKnown: false }
     const parts = new Map([...held].filter(([, value]) => value > 0))
     const invested = sum(parts.values())
     if (invested > total) for (const [key, value] of parts) parts.set(key, value * total / invested)
     const left = Math.max(0, total - invested)
-    const cash = options.cash ? Math.min(left, Math.max(0, options.cash(month) ?? 0)) : left
-    return { total, parts, cash, rest: left - cash }
+    const known = options.cash ? options.cash(month) : left
+    const cash = Math.min(left, Math.max(0, known ?? 0))
+    return { total, parts, cash, rest: left - cash, undivided: 0, cashKnown: known !== null }
   })
   const keys = [...new Set(months.flatMap(month => [...month.parts?.keys() ?? []]))]
   if (!keys.length) {
@@ -359,19 +419,22 @@ function holdingHistory(options: {
   const rest = ranked.slice(named.length)
   // Under one unit is rounding, not cash and not a gap.
   const cash = months.some(month => month.cash >= 1)
-  const unexplained = months.some(month => month.rest >= 1)
+  const remainder = months.filter(month => month.rest >= 1)
+  const undivided = months.some(month => month.undivided >= 1)
   const series: SeriesKey[] = [
     ...named.map((key, index) => ({ label: options.label(key), color: options.palette[index]! })),
     ...(rest.length ? [{ label: `Other (${rest.length})`, color: OTHER_COLOR }] : []),
     ...(cash ? [{ label: 'Cash', color: CASH_COLOR }] : []),
-    ...(unexplained ? [{ label: UNEXPLAINED, color: undividedOf(options.color) }] : []),
+    ...(remainder.length ? [{ label: remainder.every(month => month.cashKnown) ? REMAINDER : REMAINDER_WITH_CASH, color: remainderOf(options.color), hollow: true as const }] : []),
+    ...(undivided ? [{ label: TOTAL_ONLY, color: undividedOf(options.color) }] : []),
   ]
   const values = months.map((month) => {
     const raw = [
       ...named.map(key => month.parts?.get(key) ?? 0),
       ...(rest.length ? [sum(rest.map(key => month.parts?.get(key) ?? 0))] : []),
       ...(cash ? [month.cash >= 1 ? month.cash : 0] : []),
-      ...(unexplained ? [month.rest >= 1 ? month.rest : 0] : []),
+      ...(remainder.length ? [month.rest >= 1 ? month.rest : 0] : []),
+      ...(undivided ? [month.undivided] : []),
     ]
     // Each part is rounded on its own; the largest carries the difference, so the column adds up to the value.
     const rounded = raw.map(Math.round)
@@ -380,7 +443,7 @@ function holdingHistory(options: {
     return rounded.map(value => amount(Math.max(0, value)))
   })
   return {
-    series, values, split: true, cashColor: cash ? CASH_COLOR : undefined, restColor: unexplained ? undividedOf(options.color) : undefined,
+    series, values, split: true, cashColor: cash ? CASH_COLOR : undefined, restColor: remainder.length ? remainderOf(options.color) : undefined,
     colorOf: (key: string) => named.includes(key) ? options.palette[named.indexOf(key)]! : rest.includes(key) ? OTHER_COLOR : undefined,
   }
 }
@@ -398,14 +461,7 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
   const value = accountWorth(model, current, info.row.id) ?? 0
   const yearAgo = accountWorth(model, addMonths(current, -12), info.row.id)
   const own = rowsOf(model, [info])
-  // Movements are in their own currency (an eToro account moves USD): in the base currency at the month's rate.
-  const inBase = (m: MovementRow) => {
-    const month = m.effectiveDate.slice(0, 7)
-    const fx = resolveFx(fxInputs(model, month), m.unit, model.policy, asOfMonth(model, month))
-    return fx ? num(m.amount).times(fx.rate).toNumber() : null
-  }
-  const deposits = (month: string) => sum(movementsIn(model, [info], month, own).filter(m => m.flowType === 'transfer' && Number(m.amount) > 0)
-    .map(m => inBase(m) ?? 0))
+  const deposits = (month: string) => movedIn(model, own, [month], isTransfer).paidIn
 
   // Positions are informational on a total-mode account: the account total stays the valued figure.
   const at = asOfMonth(model, current)
@@ -450,7 +506,7 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
     // Each row is rounded on its own: a difference that small is rounding. The cash row carries it, when there is one.
     const rounding = Math.abs(left) <= holdings.length
     if (known !== null) rest('Cash', 'cash', whole(known) + (rounding ? left : 0), split.cashColor)
-    if (!rounding) rest(UNEXPLAINED, 'unexplained', left, split.restColor)
+    if (!rounding) rest(known === null ? REMAINDER_WITH_CASH : REMAINDER, 'unexplained', left, split.restColor ?? remainderOf('var(--broker)'))
   }
   const priced = held.flatMap(h => h.priced ? [h.priced] : []).sort()
   const pricing: BrokerDetail['pricing'] = priced.length
@@ -465,26 +521,18 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
   const rules = info.row.type === 'isk' || info.row.type === 'endowment_insurance' ? ISK_TAX[year] : undefined
   const allowance = info.row.type === 'isk' ? rules?.allowance ?? 0 : 0
   const taxBase = sum(quarters.map(q => q.opening + q.deposits)) / 4
-  // Deposits, withdrawals and payouts only: trades and corporate actions move nothing in or out of the account.
-  // Payouts of one day are one row (a copy portfolio is paid dozens of cent-sized dividends a day).
-  const flows: { date: string, type: string, detail: string, value: number, count: number }[] = []
-  for (const m of own.filter(m => PAYOUTS.has(m.flowType) && m.effectiveDate.slice(0, 7) <= current)
-    .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))) {
-    const type = m.flowType === 'transfer' ? (Number(m.amount) >= 0 ? 'Deposit' : 'Withdrawal') : m.flowType === 'dividend' ? 'Dividend' : capital(m.flowType)
-    const date = dayYear(m.effectiveDate)
-    const last = flows.at(-1)
-    if (m.flowType !== 'transfer' && last && last.date === date && last.type === type && last.count) {
-      last.count += 1
-      last.detail = `${last.count} payments`
-      last.value += inBase(m) ?? 0
-      continue
-    }
-    if (flows.length === 12) break
-    flows.push({ date, type, detail: counterpart(model, m), value: inBase(m) ?? 0, count: m.flowType === 'transfer' ? 0 : 1 })
+  const recent = moneyFlows(model, [info], 12)
+  // The last twelve months as arithmetic: what it held, what was paid in and taken out, and the rest of the change.
+  const window = months.slice(-12)
+  const opening = accountWorth(model, addMonths(window[0]!, -1), info.row.id) ?? 0
+  const moved = movedIn(model, own, window, isTransfer)
+  const pastYear: BrokerDetail['year'] = !opening && !window.some(month => accountWorth(model, month, info.row.id)) ? null : {
+    opening: amount(opening), paidIn: amount(moved.paidIn), takenOut: amount(moved.takenOut),
+    growth: own.length ? amount(value - opening - whole(moved.paidIn) + whole(moved.takenOut)) : null,
   }
   return {
     ...base(model, [info]), kind: 'broker',
-    yearChange: yearAgo ? value / yearAgo - 1 : 0,
+    yearChange: yearAgo ? value / yearAgo - 1 : null,
     series: split.series,
     history: months.map((month, index) => ({
       ...period(model, month), value: amount(accountWorth(model, month, info.row.id) ?? 0), deposits: amount(deposits(month)), values: split.values[index]!,
@@ -496,10 +544,9 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
       quarters: quarters.map(q => ({ label: q.label, opening: amount(q.opening), deposits: amount(q.deposits) })),
       base: amount(taxBase), allowance: amount(allowance), schablonRate: rules.schablonRate, taxRate: rules.taxRate,
     },
-    flows: flows.map(f => ({ date: f.date, type: f.type, detail: f.detail, amount: amount(f.value, 2) })),
+    year: pastYear, flows: recent.rows, flowsOmitted: recent.omitted,
   }
 }
-const PAYOUTS = new Set(['transfer', 'dividend', 'interest'])
 const endOf = (month: string) => {
   const [y, m] = month.split('-').map(Number) as [number, number]
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
@@ -524,11 +571,14 @@ function crypto(model: Model, infos: AccountInfo[]): CryptoDetail {
   // money moved in adds to it, and money moved out removes basis in proportion to the value withdrawn.
   const first = model.months[0]!
   let invested = num(worth(model, first, infos))
+  // Without an opening value or a purchase on record the cost is unknown: the page then says so, not "0".
+  let costKnown = !invested.isZero()
   const own = rowsOf(model, infos)
   for (const month of model.months.slice(1)) {
     const moved = own.filter(m => m.effectiveDate.startsWith(month)
       && (m.flowType === 'transfer' || m.flowType === 'investment_reallocation'))
     const inflow = moved.filter(m => Number(m.amount) > 0).reduce((s, m) => s.plus(m.amount), new Num(0))
+    costKnown ||= inflow.gt(0)
     const outflow = moved.filter(m => Number(m.amount) < 0).reduce((s, m) => s.minus(m.amount), new Num(0))
     const before = num(worth(model, addMonths(month, -1), infos)).plus(inflow)
     invested = invested.plus(inflow)
@@ -557,7 +607,7 @@ function crypto(model: Model, infos: AccountInfo[]): CryptoDetail {
     return {
       symbol: instrument.symbol, name: instrument.name, units: amount(units, 8),
       price: amount(units.isZero() ? 0 : value.div(units), 2), value: amount(value), share: total ? value.toNumber() / total : 0,
-      averageCost: amount(units.isZero() ? 0 : cost.div(units), 0), unrealised: amount(value.minus(cost)),
+      averageCost: costKnown ? amount(units.isZero() ? 0 : cost.div(units), 0) : null, unrealised: costKnown ? amount(value.minus(cost)) : null,
       color: split.colorOf(instrumentId(key)) ?? OTHER_COLOR,
       locations: rows.map(c => {
         const account = infos.find(i => i.row.id === c.accountId)!
@@ -569,7 +619,7 @@ function crypto(model: Model, infos: AccountInfo[]): CryptoDetail {
   const recent = latestMovements(model, infos, 12)
   return {
     ...base(model, infos), kind: 'crypto',
-    unrealised: amount(sum(holdings.map(h => Number(h.unrealised)))),
+    unrealised: costKnown && holdings.length ? amount(sum(holdings.map(h => Number(h.unrealised)))) : null,
     series: split.series,
     history: model.months.map((month, index) => ({ ...period(model, month), values: split.values[index]! })),
     holdings,
@@ -628,6 +678,8 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   const impairment = latest.reduce((s, row) => s.plus(inBase(row.currency, num(row.impairment))), new Num(0))
   const principal = rows[1]![1].total
   const performing = principal.minus(late).minus(impairment)
+  /** Some statement says what is late or impaired: only then is there a status to show. */
+  const statusKnown = latest.some(s => s.latePrincipal !== null || !num(s.impairment).isZero())
 
   // Interest: each month's own change of the loan book after flows (the waterfall's income line).
   const trail = model.months.slice(-12)
@@ -653,28 +705,45 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
     if (s.currency !== model.policy.baseCurrency || !s.maturityBands) continue
     for (const [band, value] of Object.entries(s.maturityBands)) bands[band] = num(bands[band] ?? '0').plus(value).toFixed()
   }
+  const own = rowsOf(model, infos)
+  const moved = movedIn(model, own, trail, isTransfer)
+  const recent = moneyFlows(model, infos, 8)
+  const valuedAt = model.rows.observation.filter(o => ids.has(o.accountId) && o.effectiveDate <= cutoff).map(o => o.effectiveDate).sort().at(-1)
   return {
     ...base(model, infos), kind: 'p2p',
-    liquid: amount(rows[0]![1].total), overdue: amount(late.plus(impairment)),
-    fx: { pair: `EUR/${model.policy.baseCurrency}`, rate: amount(fxOf('EUR'), 4) },
+    history: since(model, month => worth(model, month, infos) !== 0).map(month => ({ ...period(model, month), value: amount(worth(model, month, infos)) })),
+    valuedAt: valuedAt ?? null,
     interestPeriod: `${shortYear(trail[0]!)} – ${shortYear(trail.at(-1)!)} · ${model.policy.baseCurrency}`,
-    interestTotal: amount(sum(interest.map(i => Number(i.values[0])))), interest,
-    balances: [...rows, ['Book value', book] as const].map(([label, values]) => ({
-      label, sek: amount(values.sek, 2), eur: amount(values.eur, 2), total: amount(values.total), ...(label === 'Book value' ? { isTotal: true } : {}),
-    })),
-    maturity: Object.entries(bands).sort(([a], [b]) => bandOrder(a) - bandOrder(b)).map(([key, value]) => ({ label: BANDS[key] ?? key, value: amount(value) })),
-    states: [
-      { label: 'Performing', value: amount(performing), tone: 'performing' },
-      { label: 'Late', value: amount(late), tone: 'late' },
-      { label: 'Default', value: amount(impairment), tone: 'default' },
-    ],
-    recovered: amount(sum(events.filter(e => e.kind === 'recovery').map(e => Number(e.amount)))),
-    claim: claim ? `Claim ${claim.claimRef.replace(/^claim-/, '')} · ${claim.unit}` : '',
-    recovery: events.filter(e => !claim || e.claimRef === claim.claimRef).map(e => e.kind === 'default'
-      ? { date: e.effectiveDate.slice(0, 7), event: 'Default', amount: amount(e.amount), tone: 'default' as const }
-      : e.kind === 'recovery'
-        ? { date: e.effectiveDate.slice(0, 7), event: 'Recovered · cash', amount: amount(e.amount), signed: true, tone: 'recovered' as const }
-        : { date: e.effectiveDate.slice(0, 7), event: 'Unrecovered · written off', amount: amount(e.amount), tone: 'written-off' as const }),
+    interestTotal: amount(sum(interest.map(i => Number(i.values[0])))),
+    // Twelve months of nothing is not a history of interest: the page leaves the chart out.
+    interest: interest.some(i => Number(i.values[0]) !== 0) ? interest : [],
+    moved: { paidIn: amount(moved.paidIn), takenOut: amount(moved.takenOut) },
+    flows: recent.rows, flowsPeriod: recent.label,
+    // The loan book is what a statement says. Without one there is no balance, maturity or status to show; a
+    // statement built from a platform's export (D-0035) has cash and principal and says nothing of what is late
+    // or impaired, so those are left out rather than shown as 0.
+    book: !latest.length ? null : {
+      liquid: amount(rows[0]![1].total), overdue: statusKnown ? amount(late.plus(impairment)) : null,
+      fx: { pair: `EUR/${model.policy.baseCurrency}`, rate: amount(fxOf('EUR'), 4) },
+      balances: [...rows.filter(([label]) => label !== 'Impairment' || !impairment.isZero()), ['Book value', book] as const].map(([label, values]) => ({
+        label, sek: amount(values.sek, 2), eur: amount(values.eur, 2), total: amount(values.total), ...(label === 'Book value' ? { isTotal: true } : {}),
+      })),
+      maturity: Object.entries(bands).sort(([a], [b]) => bandOrder(a) - bandOrder(b)).map(([key, value]) => ({ label: BANDS[key] ?? key, value: amount(value) })),
+      states: !statusKnown ? [] : [
+        { label: 'Performing', value: amount(performing), tone: 'performing' },
+        { label: 'Late', value: amount(late), tone: 'late' },
+        { label: 'Default', value: amount(impairment), tone: 'default' },
+      ],
+    },
+    recovery: !events.length ? null : {
+      recovered: amount(sum(events.filter(e => e.kind === 'recovery').map(e => Number(e.amount)))),
+      claim: claim ? `Claim ${claim.claimRef.replace(/^claim-/, '')} · ${claim.unit}` : '',
+      steps: events.filter(e => !claim || e.claimRef === claim.claimRef).map(e => e.kind === 'default'
+        ? { date: e.effectiveDate.slice(0, 7), event: 'Default', amount: amount(e.amount), tone: 'default' as const }
+        : e.kind === 'recovery'
+          ? { date: e.effectiveDate.slice(0, 7), event: 'Recovered · cash', amount: amount(e.amount), signed: true, tone: 'recovered' as const }
+          : { date: e.effectiveDate.slice(0, 7), event: 'Unrecovered · written off', amount: amount(e.amount), tone: 'written-off' as const }),
+    },
   }
 }
 
@@ -756,8 +825,8 @@ function physical(model: Model, infos: AccountInfo[]): PhysicalDetail {
       }
     }),
     events: eventRows,
-    comps: {
-      label: compsAsset ? `${compsAsset.name.replace(/ rig$/i, '')} · ${model.policy.baseCurrency}/${per ?? 'unit'}` : '',
+    comps: !compsAsset || !compsRows.length ? null : {
+      label: `${compsAsset.name.replace(/ rig$/i, '')} · ${model.policy.baseCurrency}/${per ?? 'unit'}`,
       median: amount(median),
       rows: compsRows.map(e => ({ date: e.effectiveDate, platform: e.evidence?.split(' listing')[0] ?? '', price: amount(e.amount ?? 0) })),
     },
@@ -774,6 +843,22 @@ const POCKET_COLORS = ['var(--cash)', '#608d80', '#a8bfb7', '#7f9d94', '#c4d3ce'
 const MOVEMENT_TYPE: Record<string, string> = {
   spending: 'Card', transfer: 'Transfer', interest: 'Interest', income: 'Income', refund: 'Credit', tax: 'Tax', dividend: 'Dividend',
   debt_principal: 'Loan', investment_reallocation: 'Investment', fee: 'Fee',
+}
+
+/**
+ * What an account's statements list completely (`coverage_interval`, D-0027): the first and the last day covered,
+ * and how many whole months in between no complete statement reaches. Undefined when none is on record.
+ */
+function statementSpan(model: Model, info: AccountInfo): BankDetail['statements'] {
+  const spans = model.rows.coverageInterval.filter(c => c.complete && c.accountId === info.row.id)
+  if (!spans.length) return undefined
+  const from = spans.map(c => c.from).sort()[0]!, to = spans.map(c => c.to).sort().at(-1)!
+  let missing = 0
+  // The months strictly between the first and the last: those two are covered as far as their statements go.
+  for (let month = addMonths(from.slice(0, 7), 1); month < to.slice(0, 7); month = addMonths(month, 1)) {
+    if (!spans.some(c => c.from <= `${month}-01` && c.to >= endOf(month))) missing++
+  }
+  return { from, to, missing }
 }
 
 function bank(model: Model, infos: AccountInfo[]): BankDetail {
@@ -819,10 +904,22 @@ function bank(model: Model, infos: AccountInfo[]): BankDetail {
   // Interest the bank has added up and not paid out (D-0030): inside the value, apart from what can be withdrawn.
   const accruedAt = (month: string) => sum(infos.map(info => accountAccrued(model, month, info.row.id)))
   const accrued = accruedAt(current)
+  const before = addMonths(current, -12)
+  const then = infos.map(info => accountWorth(model, before, info.row.id)).filter(value => value !== null)
+  // One account's page says what moved in and out, month by month, and what its statements cover. On a loan a
+  // movement above zero is money borrowed and one below is a repayment.
+  const single = infos.length === 1
+  const own = single ? rowsOf(model, infos) : []
+  const moved = model.months.slice(-12).map(month => ({ ...splitMonth(month), ...movedIn(model, own, [month]) }))
+  const statements = single ? statementSpan(model, infos[0]!) : undefined
   return {
     ...base(model, infos), kind: 'bank', value: amount(value), ...(liability ? { liability } : {}),
     ...(accrued ? { accrued: { amount: amount(accrued), available: amount(value - accrued), paidOn: nextPayout(heldAt) } } : {}),
-    interestYtd: amount(sum(interest.map(m => Number(m.amount)))), heldAt,
+    interestYtd: amount(sum(interest.map(m => baseAmount(model, m)))), heldAt,
+    yearAgo: months.includes(before) && then.length ? amount(sign * sum(then)) : null,
+    moved: moved.some(month => month.paidIn || month.takenOut)
+      ? moved.map(({ paidIn, takenOut, ...month }) => ({ ...month, paidIn: amount(paidIn), takenOut: amount(takenOut) })) : [],
+    ...(statements ? { statements } : {}),
     pockets,
     series: currencies.map(currency => ({ label: currency, color: liability ? 'var(--quiet)' : colorOf(currency) })),
     history: months.map((month) => {

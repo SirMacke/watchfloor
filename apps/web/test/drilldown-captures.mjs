@@ -270,7 +270,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     ['account-isk-all', '/accounts/demo-broker-isk', async () => {
       await page.locator('.ranges button', { hasText: /^All$/ }).click()
       await page.waitForTimeout(200)
-      expect('months without holdings are named', await page.locator('.holding-chart-head .series-key').innerText(), text => text.includes('Not broken down'))
+      expect('months without holdings are named', await page.locator('.holding-chart-head .series-key').innerText(), text => text.includes('Total only'))
       // The ISK's cash balance is on record: the rest of its value is cash, and nothing is left to explain.
       const rows = await page.locator('.broker-holdings tbody tr.is-rest th').evaluateAll(nodes => nodes.map(node => node.innerText.trim()))
       expect('cash from a balance on record', rows.join(), 'Cash')
@@ -280,16 +280,23 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     ['account-kf', '/accounts/demo-broker-kf', async () => {
       // Holdings rebuilt from trades, no cash balance: the rest of the value is never called cash, and the prices are dated.
       const rows = await page.locator('.broker-holdings tbody th').evaluateAll(nodes => nodes.map(node => node.innerText.trim()))
-      expect('the rest is not cash', rows.at(-1), 'Not broken down')
+      expect('only holdings in the body', rows.length, 2)
       expect('no cash row', rows.some(row => row === 'Cash'), false)
-      expect('explained in a line', await page.locator('.holdings-note').innerText(), text => text.startsWith('Not broken down is') && text.includes('No cash balance is on record'))
+      // The rest of the value is a step under the holdings, named for what it holds (D-0037).
+      const remainder = page.locator('.broker-holdings tfoot .remainder-row')
+      expect('the rest is named, and not cash', (await remainder.locator('th').innerText()).replace(/\s+/g, ' ').trim(), text => text.startsWith('Price change and cash'))
+      expect('as a signed step', (await remainder.locator('td').nth(2).innerText()).trim(), text => /^\+[\d\s]+$/.test(text))
+      expect('explained on the row', await remainder.getAttribute('title'), text => text.includes('beyond the holdings'))
+      expect('above the total', await page.locator('.broker-holdings tfoot tr').last().locator('th').innerText(), 'Total')
       expect('the prices are dated', await page.locator('.broker-holdings .statement-head .label').innerText(), text => /^At last trade prices, Aug.Oct 2026/i.test(text))
-      expect('the chart names it too', await page.locator('.holding-chart-head .series-key').innerText(), text => text.includes('Not broken down') && !text.includes('Cash'))
+      expect('the chart names it too', await page.locator('.holding-chart-head .series-key').innerText(), text => text.includes('Price change and cash') && text.includes('Total only') && !text.includes('Cash'))
+      expect('as an outline, in the key and in the columns', [await page.locator('.holding-chart-head .swatch-hollow').count(), await page.locator('.detail-plot .column-hollow').count()], ([key, columns]) => key === 1 && columns >= 5)
       if (!phone) expect('a stale price carries its day', await page.locator('.position-priced').allInnerTexts(), list => list.join() === '14 Aug,9 Oct')
     }],
     ['account-total-only', '/accounts/social-trading-usd-portfolio', async () => {
       expect('empty state', await page.locator('.holdings-empty-title').innerText(), 'No holdings recorded')
-      expect('one series', await page.locator('.holding-chart-head').count(), 0)
+      expect('one series', await page.locator('.holding-chart-head h3').innerText(), 'History')
+      expect('no holdings in the key', await page.locator('.holding-chart-head .series-key span:not(.state-key)').count(), 0)
     }],
     ['account-exchange', '/accounts/demo-exchange-spot-staking', async () => page.locator('.summary-chart .series-key').innerText()],
     ['account-wallet', '/accounts/cold-wallet-btc', async () => page.locator('.summary-chart .series-key').innerText()],

@@ -2,17 +2,18 @@
 import type { BrokerDetail } from '#shared/types/dashboard'
 
 /**
- * Broker account: value history, holdings, recent flows and, for ISK and KF only, the schablon tax estimate.
- * The history is stacked by holding, in the colours of the holdings table, when the account's holdings are on
- * record; an account known only by its total keeps one column per month.
+ * Broker account: value history, holdings, the last twelve months as paid in, taken out and growth, recent money
+ * in and out and, for ISK and KF only, the schablon tax estimate. The history is stacked by holding, in the
+ * colours of the holdings table, when the account's holdings are on record; an account known only by its total
+ * keeps one column per month.
  */
 const props = defineProps<{ detail: BrokerDetail }>()
 
 // Months before the account held anything are not history.
 const held = computed(() => props.detail.history.slice(Math.max(0, props.detail.history.findIndex(month => Number(month.value) !== 0))))
-const { ranges, range, months: shown, note } = useHistoryRange(() => held.value)
-const { series, months, guides } = useStackedHistory(() => props.detail.series, () => shown.value, {
-  rows: month => [['Deposits', money(month.deposits)] as const],
+const { ranges, range, months: shown, note } = useHistoryRange(() => held.value, { empty: month => Number(month.value) === 0 })
+const { series, months, guides, stateKey, status } = useStackedHistory(() => props.detail.series, () => shown.value, {
+  rows: month => Number(month.deposits) ? [['Deposits', money(month.deposits)] as const] : [],
 })
 /** True when the history is split by holding. */
 const split = computed(() => props.detail.series.length > 1)
@@ -32,44 +33,53 @@ const priceNote = computed(() => {
 /** A price from before the month in progress carries its day, so it is not read as today's. */
 const current = computed(() => props.detail.history.at(-1))
 const stale = (priced?: string) => Boolean(priced && current.value && priced.slice(0, 7) < monthKey(current.value))
-/** The value that neither the holdings nor a cash balance explain, when there is any: it gets a line of explanation. */
-const unexplained = computed(() => props.detail.holdings.find(holding => holding.rest === 'unexplained'))
-const hasCash = computed(() => props.detail.holdings.some(holding => holding.rest === 'cash'))
+/** What is held: the holdings and, where a cash balance is on record, the cash. */
+const rows = computed(() => props.detail.holdings.filter(holding => holding.rest !== 'unexplained'))
+/**
+ * The value that neither the holdings at their prices nor a cash balance explain, when there is any. It is not a
+ * holding: it stands under them, above the total, as the step from what they add up to to the account's value.
+ */
+const remainder = computed(() => props.detail.holdings.find(holding => holding.rest === 'unexplained'))
+const REMAINDER_HELP = 'The account\'s value beyond the holdings at the prices above: what their prices have moved since then, and any cash or trade that is not on record.'
 const tax = computed(() => props.detail.tax)
+const year = computed(() => props.detail.year)
+const yearChange = computed(() => year.value ? Number(props.detail.value) - Number(year.value.opening) : 0)
+const GROWTH_HELP = 'The change in value beyond what was paid in and taken out: price changes, dividends kept in the account, and fees.'
 const valueEntry = computed(() => ({ path: '/entry/value', query: { account: props.detail.slug } }))
+/** The side tile is there when it has a tax estimate, a year to sum up or a movement to list. */
+const hasSide = computed(() => Boolean(tax.value || year.value || props.detail.flows.length || props.detail.flowsOmitted))
+/** An account that holds nothing has no holdings to ask for. */
+const showHoldings = computed(() => props.detail.holdings.length > 0 || Number(props.detail.value) !== 0)
 </script>
 
 <template>
   <main class="frame detail broker">
     <DetailHead :title="detail.title" :group="detail.group" :status="detail.status" :slug="detail.slug" />
-    <div class="broker-layout">
+    <div class="broker-layout" :class="{ 'is-single': !hasSide }">
       <div class="broker-main">
         <section class="tile chart-tile broker-history" :class="{ 'is-split': split }" aria-labelledby="broker-value-title">
           <div class="chart-tile-head">
             <div>
               <h2 id="broker-value-title" class="label">Value</h2>
               <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
-              <p class="change">
+              <p v-if="detail.yearChange !== null" class="change">
                 <span class="delta" :data-direction="detail.yearChange < 0 ? 'down' : 'up'">{{ percent(detail.yearChange, 1, true) }}</span><span>12M</span>
               </p>
             </div>
             <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
           </div>
-          <div v-if="split" class="chart-subhead holding-chart-head">
-            <h3>History by holding</h3>
-            <div class="series-key" aria-label="Holdings in the chart">
-              <span v-for="key in series" :key="key.label"><i class="swatch" aria-hidden="true" :style="{ '--swatch': key.color }" />{{ key.label }}</span>
-            </div>
+          <div class="chart-subhead holding-chart-head">
+            <h3>{{ split ? 'History by holding' : 'History' }}</h3>
+            <SeriesKeys :series="split ? series : []" :state="stateKey" :color="split ? undefined : 'var(--broker)'"
+              :label="split ? 'Holdings in the chart' : 'Months in the chart'" />
             <span v-if="note" class="mono class-note">{{ note }}</span>
           </div>
-          <div v-else class="chart-subhead"><h3>History</h3><p class="mono broker-open-key"><template v-if="note">{{ note }} · </template><i class="swatch" aria-hidden="true" />Not closed</p></div>
-          <MonthlyColumns class="detail-plot" :months="months" :series="series" :guides="guides" :outline-open="!split"
-            :status="month => month.state === 'open' ? 'Not closed' : month.state === 'backfill' ? 'Backfilled' : 'Closed'"
+          <MonthlyColumns class="detail-plot" :months="months" :series="series" :guides="guides" :status="status"
             :label="split
               ? 'Month-end account value in SEK, stacked by holding. Arrow keys explore months. Escape closes details.'
               : 'Monthly account value in SEK. Use arrow keys to explore and Escape to dismiss.'" />
         </section>
-        <section class="broker-holdings" aria-labelledby="holdings-title">
+        <section v-if="showHoldings" class="broker-holdings" aria-labelledby="holdings-title">
           <div class="statement-head"><h2 id="holdings-title">Holdings</h2><p class="label">{{ priceNote ? priceNote + ' · SEK' : 'SEK' }}</p></div>
           <p v-if="detail.holdings.length" class="phone-note">Units and price show on a wider screen.</p>
           <div v-if="!detail.holdings.length" class="holdings-empty">
@@ -88,7 +98,7 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
                 <tr><th scope="col">Holding</th><th scope="col" class="wide-only">Units</th><th scope="col" class="wide-only">Price</th><th scope="col">Value</th><th scope="col">Share</th><th scope="col">Return</th></tr>
               </thead>
               <tbody>
-                <tr v-for="holding in detail.holdings" :key="holding.name" :class="{ 'is-rest': holding.rest }">
+                <tr v-for="holding in rows" :key="holding.name" :class="{ 'is-rest': holding.rest }">
                   <th scope="row">
                     <i v-if="holding.color" class="swatch holding-swatch" aria-hidden="true" :style="{ '--swatch': holding.color }" />{{ holding.name }}<small v-if="holding.kind" class="position-kind">{{ holding.kind }}</small>
                   </th>
@@ -104,17 +114,20 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
                 </tr>
               </tbody>
               <tfoot>
+                <tr v-if="remainder" class="remainder-row" :title="REMAINDER_HELP">
+                  <th scope="row">
+                    <i class="swatch holding-swatch swatch-hollow" aria-hidden="true" :style="{ '--swatch': remainder.color ?? 'var(--broker)' }" />{{ remainder.name }}<small class="position-kind remainder-since">since the prices above</small>
+                  </th>
+                  <td class="wide-only" /><td class="wide-only" />
+                  <td>{{ signed(remainder.value) }}</td><td>{{ percent(remainder.share, 1) }}</td><td />
+                </tr>
                 <tr class="total-row"><th scope="row">Total</th><td class="wide-only" /><td class="wide-only" /><td>{{ fmt(detail.value) }}</td><td>100%</td><td /></tr>
               </tfoot>
             </table>
           </div>
-          <p v-if="unexplained" class="holdings-note">
-            <b>{{ unexplained.name }}</b> is the account's value beyond the holdings at these prices{{ hasCash ? ' and the cash on record' : '' }}:
-            price changes since then{{ hasCash ? '' : ' and any cash' }}.<template v-if="!hasCash"> No cash balance is on record, so it is not shown as cash.</template>
-          </p>
         </section>
       </div>
-      <div class="tile broker-activity">
+      <div v-if="hasSide" class="tile broker-activity">
         <section v-if="tax" aria-labelledby="broker-tax-title">
           <div class="statement-head"><h2 id="broker-tax-title">{{ tax.label }}</h2><p class="label">{{ tax.year }} · YTD</p></div>
           <div class="tax-hero">
@@ -135,17 +148,24 @@ const valueEntry = computed(() => ({ path: '/entry/value', query: { account: pro
             <dt>Rates</dt><dd class="mono">{{ percent(tax.schablonRate, 2) }} × {{ percent(tax.taxRate) }}</dd>
           </dl>
         </section>
+        <section v-if="year" class="broker-year" aria-labelledby="broker-year-title">
+          <div class="statement-head"><h2 id="broker-year-title">Past 12 months</h2><p class="label">SEK</p></div>
+          <dl class="money-steps">
+            <div><dt>{{ Number(year.opening) ? 'Value 12 months ago' : 'Held 12 months ago' }}</dt><dd>{{ Number(year.opening) ? fmt(year.opening) : 'Nothing' }}</dd></div>
+            <div v-if="Number(year.paidIn)"><dt>Paid in</dt><dd>{{ signed(year.paidIn) }}</dd></div>
+            <div v-if="Number(year.takenOut)"><dt>Taken out</dt><dd>{{ signed(-Number(year.takenOut)) }}</dd></div>
+            <div v-if="year.growth !== null" :title="GROWTH_HELP">
+              <dt>Growth</dt><dd class="delta" :data-direction="Number(year.growth) < 0 ? 'down' : 'up'">{{ signed(year.growth) }}</dd>
+            </div>
+            <div v-else title="No deposit or withdrawal is on record for this account, so the change is not split into money paid in and growth.">
+              <dt>Change</dt><dd>{{ signed(yearChange) }}</dd>
+            </div>
+            <div class="money-total"><dt>Value now</dt><dd>{{ fmt(detail.value) }}</dd></div>
+          </dl>
+        </section>
         <section class="broker-flows" aria-labelledby="broker-flows-title">
           <div class="statement-head"><h2 id="broker-flows-title">Deposits and payouts</h2><p class="label">Latest · SEK</p></div>
-          <p v-if="!detail.flows.length" class="empty-line">No deposits, withdrawals or dividends recorded.</p>
-          <table v-else class="statement-table" aria-labelledby="broker-flows-title">
-            <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Detail</th><th scope="col">Amount</th></tr></thead>
-            <tbody>
-              <tr v-for="(flow, index) in detail.flows" :key="index">
-                <th scope="row">{{ flow.date }}</th><td>{{ flow.type }}</td><td>{{ flow.detail }}</td><td>{{ signed(flow.amount) }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <MoneyFlows :flows="detail.flows" :omitted="detail.flowsOmitted" labelledby="broker-flows-title" empty="No deposits, withdrawals or dividends recorded." />
         </section>
       </div>
     </div>

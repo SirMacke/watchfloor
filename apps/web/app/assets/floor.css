@@ -469,6 +469,15 @@ a.account-key-item:hover span:first-of-type { text-decoration: underline; text-u
 .swatch-outline { border: 1px solid var(--quiet); background: none; }
 /* The top of a column that is counted but set apart (accrued interest not paid out yet): a lighter step of its colour. */
 .column-cap { fill: color-mix(in srgb, var(--cap-of) 50%, #fff); }
+/* Account charts (D-0037). A month whose figures can still change: a faint column with a dashed outline, as on
+   Cash flow. A remainder (value that holdings and cash do not explain): an outline with a faint fill. Each has
+   a swatch of the same make for the chart's key. */
+.column-provisional { fill-opacity: .24; stroke-width: 1; stroke-dasharray: 3 2.5; }
+.column-hollow { fill-opacity: .13; stroke-width: 1; stroke-opacity: .8; }
+.column-hollow.column-provisional { fill-opacity: .07; }
+.swatch-hollow { background: color-mix(in srgb, var(--swatch) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--swatch) 80%, transparent); }
+.swatch-provisional { --swatch: var(--muted); width: 9px; height: 9px; border: 1px dashed var(--swatch); background: color-mix(in srgb, var(--swatch) 24%, transparent); }
+.state-key { color: var(--quiet); white-space: nowrap; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }

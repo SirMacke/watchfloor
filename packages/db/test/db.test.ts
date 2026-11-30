@@ -108,7 +108,7 @@ describe('demo seed', () => {
   it('serves the repo functions', async () => {
     const db = client.db
     const accounts = await listAccountsWithLatest(db, '2026-11')
-    expect(accounts).toHaveLength(23)
+    expect(accounts).toHaveLength(24)
     const isk = accounts.find(a => a.account.id === 'acc_isk')!
     expect(Number(isk.latest!.amount)).toBe(1728600)
     expect(accounts.find(a => a.account.id === 'acc_btc_wallet')!.mode).toBe('components')

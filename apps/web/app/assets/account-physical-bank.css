@@ -5,6 +5,10 @@
   align-items: start;
 }
 .physical-detail .detail-grid { grid-template-areas: "history events" "register comps"; }
+/* A section without data is not on the page, and its neighbour takes the row. */
+.physical-detail .detail-grid.no-events { grid-template-areas: "history history" "register comps"; }
+.physical-detail .detail-grid.no-comps { grid-template-areas: "history events" "register register"; }
+.physical-detail .detail-grid.no-events.no-comps { grid-template-areas: "history history" "register register"; }
 .bank-detail .detail-grid { grid-template-areas: "history pockets" "movements movements"; }
 .account-history { grid-area: history; }
 .asset-register { grid-area: register; }
@@ -39,6 +43,7 @@
 }
 .account-chart-controls h3 { font-size: 16px; }
 .account-chart-controls .segments { margin-left: auto; }
+.account-chart-controls .class-note { margin-left: 0; }
 .series-line { width: 12px; border-top: 2px solid var(--physical); }
 .series-line.cost-key { border-top: 2px dashed var(--muted); }
 .account-plot { height: clamp(157px, 24vh, 255px); }
@@ -68,6 +73,15 @@
 .evidence:hover { color: var(--ink); text-decoration-color: currentColor; }
 .comps-table tbody th { font-family: var(--mono); }
 .pockets-table tbody th { font: 600 13px/1.4 var(--mono); }
+.pocket-swatch { margin-right: 9px; }
+/* The side column of a bank page: the account summed up, then per currency and per month where there is something to list. */
+.account-facts dt small { margin-left: 6px; color: var(--quiet); font-size: 12px; }
+.account-facts dd { white-space: nowrap; }
+.account-facts dd.mono { font-size: 13px; }
+.account-facts .fact-warning { color: var(--stale); }
+.moved-table tbody th { font: 13px/1.4 var(--mono); color: var(--muted); }
+.moved-table :is(th, td) { padding-block: 7px; }
+.moved-table tbody td.credit { color: var(--positive); }
 .movement-type[data-transfer] { color: var(--ink); }
 
 .event-list {

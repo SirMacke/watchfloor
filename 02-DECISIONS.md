@@ -458,3 +458,49 @@ more than that needs.
 - **Unchanged:** the Kraken crypto prices and the Riksbank/ECB FX jobs.
 - `research/2026-11-30-fund-prices.md` stays as history, marked not adopted. Prices a provider already stored in an
   instance stay in its `price` table and are still used; nothing new is added.
+
+## D-0037 — Account pages show what is known: no tables of zeros, marks that tell months apart, a named remainder (2026-11-30)
+
+Owner, after looking at the account pages of a real instance: a broker chart's key said only "Not closed" (every
+column was drawn that way, because no month was closed yet); a table of deposits and payouts listed rows of 0;
+"Not broken down" read oddly; P2P pages showed balances, maturity, status and recovery that were all 0 where no
+loan-book statement existed; a bank page had one small box beside a blank column.
+
+- **A section needs data.** A section is on an account page only when something is on record for it. No table
+  whose figures are all 0, no heading over nothing, no "0" for a figure that is unknown: the cost of a coin
+  without a purchase on record is left out, not shown as 0. A side column that would hold one small thing is left
+  out and the chart takes the width; an emptied or closed account is its history. The exception is a call to
+  act where the account is live and data is missing (no holdings recorded, no statement imported).
+- **P2P.** Every P2P page has the value history, the interest of the last twelve months and money in and out.
+  Balances by currency, maturity and status come from a loan-book statement, recovery from a default event; each
+  is there only then. A book built from a platform's export (D-0035) states cash and principal and nothing of
+  what is late or impaired: it gets no impairment row, no "Overdue" and no status of zeros. With a loan book the interest chart leads (as before) and the value history follows; without
+  one the value history leads and the figure is called "Value", not "Book value".
+- **Bank.** The side column sums the account up: interest paid this year, accrued interest with its payout day
+  (D-0030), the value twelve months ago and the change, the months its statements cover with a count of the months
+  they miss (D-0027), and the day of the latest value. Under it: what is held per currency when there are several
+  (one currency in kronor is the figure at the top), and money in and out month by month for twelve months. A loan
+  has the same with "Borrowed" and "Paid". In one column (up to 960 px) the summary comes before the transactions
+  and the months after.
+- **Broker.** The side tile sums up the last twelve months as one sum: the value then, paid in, taken out, growth,
+  the value now. Growth is said only when the account has movements on record; else the line is "Change". Money in
+  and out, on a broker and on a P2P page, lists deposits, withdrawals, dividends and interest in the reporting
+  currency at the rate of their day, the payouts of one day as one row. Trades, corporate actions and fees are
+  not money in or out and are not listed. A deposit, withdrawal or payout with a zero amount is never listed
+  either, and one line says how many there are, so a missing amount in the data stays visible.
+- **Marking months.** Refines "months that are not closed show as provisional" for account charts. A column is
+  drawn apart (faint, with a dashed outline, the look Cash flow uses) only when that tells months apart: the month
+  in progress always, since its value is not a month-end yet; a finished month that is not closed, when closed
+  months are on screen too. Where nothing on screen is closed, every month is equally provisional and marking all
+  of them says nothing, so only the month in progress is marked. The key has an entry only for what is drawn:
+  "Month in progress" or "Not closed yet", and none when no such column can be seen. A month's detail says
+  "In progress", "Not closed", "Closed" or "Backfilled".
+- **The remainder has a name.** Refines D-0029, which called it "Not broken down". What an account's value exceeds
+  its holdings at their prices and its known cash by is "Price change and cash", or "Price change" where a cash
+  balance is on record. That says what it holds and still never calls it cash alone. It is not a holding: in the
+  table it is a quiet row under the holdings, above the total, with a sign, as the step from what they add up to
+  to the account's value; in the chart it is an outlined segment. A month known only by its total (no holdings on
+  record for it, or one without a price) is a different thing and is called "Total only".
+- **Demo.** The seed has an account for each case: a P2P account followed by its value alone (carved out of the
+  P2P class, so the class totals are unchanged), a broker account without holdings whose export has rows that move
+  nothing, and the savings account with accrued interest.

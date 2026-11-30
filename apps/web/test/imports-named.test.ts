@@ -153,9 +153,11 @@ describe('named imports', () => {
     expect((await ok<NamedImportResult>('POST', '/api/imports/named', { ...bothRequest, token: bothPreview.token })).loanBook).toBe(3)
     await client.db.insert(schema.fxRate).values({ base: 'NOK', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '1', recordedAt: '2025-01-01T00:00:00Z' })
     const both = accountDetail(await buildModel(client, new Date('2026-02-10T12:00:00Z')), kameoBoth) as P2PDetail
-    expect(both.balances.map(b => [b.label, b.sek, b.total])).toEqual([
-      ['Uninvested cash', '3545', '4525'], ['Principal', '3500', '3500'], ['Impairment', '0', '0'], ['Book value', '7045', '8025'],
+    // The export states cash and principal. It says nothing of what is late or impaired: no row or status of zeros (D-0037).
+    expect(both.book!.balances.map(b => [b.label, b.sek, b.total])).toEqual([
+      ['Uninvested cash', '3545', '4525'], ['Principal', '3500', '3500'], ['Book value', '7045', '8025'],
     ])
+    expect([both.book!.states, both.book!.maturity, both.book!.overdue, both.recovery]).toEqual([[], [], null, null])
 
     const fpSek = await account('FundingPartner SEK', p2p)
     const fpEur = await account('FundingPartner EUR', { ...p2p, currencies: ['EUR'] })
@@ -315,10 +317,10 @@ describe('named imports', () => {
     // what it is, and the page can say that the price is the fund's last trade, of February 2025.
     expect(after.holdings.map(h => [h.name, h.kind, h.units, h.price, h.value, h.rest, h.priced])).toEqual([
       ['Exempel Global', 'Fund', '18.8456', '103.5', '1951', undefined, '2025-02-25'],
-      ['Not broken down', undefined, null, null, '3049', 'unexplained', undefined],
+      ['Price change and cash', undefined, null, null, '3049', 'unexplained', undefined],
     ])
     expect(after.pricing).toEqual({ from: '2025-02-25', to: '2025-02-25', lastTrade: true })
-    expect(after.series.map(s => s.label)).toEqual(['Exempel Global', 'Exempel ETP Guld', 'Not broken down'])
+    expect(after.series.map(s => s.label)).toEqual(['Exempel Global', 'Exempel ETP Guld', 'Price change and cash'])
 
     // Avanza: a fund and a share in another currency, sold in full; only the fund is held at the last month end.
     const avanza = await account('Holdings Avanza ISK', broker)
@@ -326,7 +328,7 @@ describe('named imports', () => {
     expect(a.preview).toMatchObject({ holdings: 5, prices: 4 })
     const detail = accountDetail(await buildModel(client, built), avanza) as BrokerDetail
     expect(detail.holdings.map(h => [h.name, h.kind, h.units, h.price, h.rest])).toEqual([
-      ['Testfond Sverige', 'Fund', '5', '160', undefined], ['Not broken down', undefined, null, null, 'unexplained'],
+      ['Testfond Sverige', 'Fund', '5', '160', undefined], ['Price change and cash', undefined, null, null, 'unexplained'],
     ])
     expect(detail.holdings.some(h => h.name === 'Cash')).toBe(false)
 

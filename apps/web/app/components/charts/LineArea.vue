@@ -24,9 +24,10 @@ const props = withDefaults(defineProps<{
   color?: string
 }>(), { color: 'var(--ink)' })
 
-const tips = computed<MonthMark[]>(() => props.months.map(month => ({
+const tips = computed<MonthMark[]>(() => props.months.map((month, index) => ({
   year: month.year, month: month.month, value: money(month.value), rows: month.rows,
-  status: month.state === 'open' ? 'Open' : month.state === 'backfill' ? 'Backfill' : 'Closed',
+  // The words of the column charts (`useMonthMarks`): the last month, while open, is the one in progress.
+  status: month.state === 'open' ? (index === props.months.length - 1 ? 'In progress' : 'Not closed') : month.state === 'backfill' ? 'Backfilled' : 'Closed',
 })))
 
 function shapes(x: (index: number) => number, y: (value: number) => number, bottom: number) {

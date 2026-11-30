@@ -12,6 +12,7 @@
 .summary-notes > :is(div, p), .period-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .summary-notes dd, .summary-notes strong { font: 600 14px var(--mono); }
 .summary-notes dd { color: var(--ink); }
+.summary-notes dd.credit { color: var(--positive); }
 .summary-notes small { color: var(--quiet); font-size: 12px; }
 .summary-chart { min-width: 0; padding-left: var(--pad); border-left: 1px solid var(--edge); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -20,19 +21,26 @@
 .summary .section-head { align-items: center; min-height: 30px; margin: 0; }
 .summary .section-head h2 { font-size: 16px; }
 .summary .plot { height: clamp(135px, 17vh, 220px); }
-.summary .series-key, .period-total { margin: 5px 0 0 33px; color: var(--muted); font-size: 12px; }
-.series-unit { margin-left: auto; }
+/* Under a chart: its key on the left, a total or the unit on the right. */
+.summary-foot { display: flex; align-items: center; gap: 6px 14px; min-height: 18px; margin: 5px 0 0 33px; color: var(--muted); font-size: 12px; }
+.summary-foot .series-key { flex-wrap: wrap; gap: 3px 11px; }
+.summary-foot > :is(.period-total, .series-unit, .class-note) { margin-left: auto; }
 .btc { --swatch: var(--crypto); }
 .eth { --swatch: var(--eth-coin); }
 .period-total { justify-content: flex-end; gap: 8px; }
 .period-total strong { color: var(--ink); font-weight: 550; }
 .book-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px clamp(24px, 3.8vw, 60px); }
 .book-grid > section, .ledger { min-width: 0; }
+/* Sections come and go with the data: a last one left alone on its row takes the whole row. */
+.book-grid > section:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.book-chart .plot { height: clamp(150px, 19vh, 230px); }
+.book-chart .section-head { align-items: center; min-height: 30px; margin-bottom: 4px; }
 .book .statement-table { min-width: 0; }
 .book .statement-table :is(th, td) { padding: 10px 14px; }
 .book .statement-table th:first-child { min-width: 0; }
 .holdings .coin-sym { display: inline-flex; gap: 9px; align-items: center; font-weight: 650; }
 .holdings .gain { color: var(--positive) !important; }
+.holdings .loss { color: var(--action) !important; }
 .holdings .coin-name { color: var(--quiet); margin-left: 8px; font-size: 12px; }
 .entries, .timeline { list-style: none; padding: 0; margin: 0; }
 .entries li, .timeline li, .status-list > div, .ladder > div {
