@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ImportParseError, detectNamedFile, exportCoverage, parseEtoroStatement, readEtoroWorkbook, readWorkbookSheets, runNamedImport,
+  ImportParseError, detectNamedFile, exportCoverage, parseEtoroStatement, periodFromFileName, readEtoroWorkbook, readWorkbookSheets, runNamedImport,
   savelendPortfolioFromFileName,
 } from '../../src/index.js'
 import type { NamedMovementCandidate, NamedParseResult, SheetRows } from '../../src/index.js'
@@ -75,6 +75,62 @@ describe('named format detection and runs', () => {
     expect(paypal.coverage).toEqual([{ accountRef: 'paypal', from: '2025-02-01', to: '2025-02-28' }])
     const avanza = await runNamedImport('avanza-transactions', [file('avanza-transactions.csv')])
     expect(avanza.coverage?.map((c) => c.accountRef)).toEqual(['avanza:1111111', 'avanza:2222222', 'avanza:3333333'])
+  })
+
+  it('reads the period an export states from its file name (D-0031)', () => {
+    expect(periodFromFileName('account-statement_2025-01-01_2026-11-28_sv-se_0a1b2c.csv'))
+      .toEqual({ from: '2025-01-01', to: '2026-11-28', evidence: 'file name' })
+    expect(periodFromFileName('C:\\exports\\transaktioner_20240101_20241231_x.csv')).toMatchObject({ from: '2024-01-01', to: '2024-12-31' })
+    expect(periodFromFileName('transactions_andra-depa_2023-05-01-2024-04-30.csv')).toMatchObject({ from: '2023-05-01', to: '2024-04-30' })
+    expect(periodFromFileName('Aktivitetsrapport_2025 (1).CSV', 'paypal-activity'))
+      .toEqual({ from: '2025-01-01', to: '2025-12-31', evidence: 'report year' })
+    // A year names a period only for PayPal's yearly report; one date, three dates, a reversed or an impossible pair: nothing.
+    expect(periodFromFileName('Aktivitetsrapport_2025.CSV', 'revolut-statement')).toBeUndefined()
+    expect(periodFromFileName('statement_2025-01-01.csv')).toBeUndefined()
+    expect(periodFromFileName('x_2025-01-01_2025-02-01_2025-03-01.csv')).toBeUndefined()
+    expect(periodFromFileName('x_2025-12-31_2025-01-01.csv')).toBeUndefined()
+    expect(periodFromFileName('x_2025-02-30_2025-03-31.csv')).toBeUndefined()
+  })
+
+  it('export coverage: a stated period counts its months without rows, cut at the import date (D-0031)', () => {
+    const mv = (accountRef: string, date: string) => ({ kind: 'movement', accountRef, date, amount: '-1', currency: 'SEK' }) as NamedMovementCandidate
+    const fileOf = (...moves: NamedMovementCandidate[]) => ({ candidates: moves, warnings: [] }) as unknown as NamedParseResult
+    const period = (from: string, to: string) => ({ from, to, evidence: 'file name' as const })
+    // A quiet account: rows only in early 2025, the export runs to late November 2026.
+    expect(exportCoverage([fileOf(mv('a', '2025-01-10'), mv('a', '2025-03-02'))], [], { periods: [period('2025-01-01', '2026-11-28')], asOf: '2026-11-29' }))
+      .toEqual([{ accountRef: 'a', from: '2025-01-01', to: '2026-10-31' }])
+    // A yearly report for the current year lists nothing after the day it was imported.
+    expect(exportCoverage([fileOf(mv('a', '2026-02-10'))], [], { periods: [{ from: '2026-01-01', to: '2026-12-31', evidence: 'report year' }], asOf: '2026-11-29' }))
+      .toEqual([{ accountRef: 'a', from: '2026-01-01', to: '2026-10-31' }])
+    // A file without rows names no account: its period counts for the import's only account, and periods that meet join.
+    expect(exportCoverage([fileOf(mv('a', '2024-03-01')), fileOf()], [], { periods: [period('2024-01-01', '2024-12-31'), period('2025-01-01', '2025-12-31')] }))
+      .toEqual([{ accountRef: 'a', from: '2024-01-01', to: '2025-12-31' }])
+    expect(exportCoverage([fileOf(mv('a', '2024-03-01'), mv('b', '2024-04-01')), fileOf()], [],
+      { periods: [period('2024-01-01', '2024-12-31'), period('2025-01-01', '2025-12-31')] }).map((c) => c.to)).toEqual(['2024-12-31', '2024-12-31'])
+    // Rows a few days past the stated end still fit; rows far outside mean the name does not describe the file.
+    expect(exportCoverage([fileOf(mv('a', '2024-01-03'), mv('a', '2025-01-04'))], [], { periods: [period('2024-01-01', '2024-12-31')] }))
+      .toEqual([{ accountRef: 'a', from: '2024-01-01', to: '2024-12-31' }])
+    expect(exportCoverage([fileOf(mv('a', '2024-01-03'), mv('a', '2025-03-04'))], [], { periods: [period('2024-01-01', '2024-12-31')] }))
+      .toEqual([{ accountRef: 'a', from: '2024-02-01', to: '2025-02-28' }])
+    // The running-balance guard still wins.
+    expect(exportCoverage([fileOf(mv('a', '2024-03-01'))], [{ code: 'balance-break', message: 'x' }], { periods: [period('2024-01-01', '2024-12-31')] }))
+      .toEqual([])
+  })
+
+  it('named runs use the stated period: Revolut by file name, PayPal by report year, eToro by its summary', async () => {
+    const revolut = await runNamedImport('revolut-statement', [
+      file('revolut-SEK.csv', 'account-statement_2025-01-01_2025-06-30_sv-se_0a1b2c.csv'),
+      file('revolut-EUR.csv', 'account-statement_2025-01-01_2025-06-30_sv-se_3d4e5f.csv'),
+    ], { asOf: '2026-01-15' })
+    expect(revolut.coverage).toEqual([
+      { accountRef: 'revolut:aktuellt', from: '2025-01-01', to: '2025-06-30' }, { accountRef: 'revolut:sparande', from: '2025-01-01', to: '2025-06-30' },
+    ])
+    // Without a period in the names, only the rows' own span counts (none of it a whole month here).
+    expect((await runNamedImport('revolut-statement', [file('revolut-SEK.csv'), file('revolut-EUR.csv')])).coverage).toEqual([])
+    const paypal = await runNamedImport('paypal-activity', [file('paypal-activity.csv', 'Aktivitetsrapport_2025.CSV')], { asOf: '2025-06-15' })
+    expect(paypal.coverage).toEqual([{ accountRef: 'paypal', from: '2025-01-01', to: '2025-05-31' }])
+    const etoro = await runNamedImport('etoro-statement', [file('etoro-account-statement.xlsx')])
+    expect(etoro.coverage).toEqual([{ accountRef: 'etoro', from: '2025-01-01', to: '2025-02-28' }])
   })
 
   it('pairs Avanza transfers across files', async () => {

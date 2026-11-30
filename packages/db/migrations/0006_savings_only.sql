@@ -1,0 +1,1 @@
+ALTER TABLE "account" ADD COLUMN "savings_only" boolean DEFAULT false NOT NULL;

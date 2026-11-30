@@ -167,6 +167,8 @@ leisure, fees, other and unclassified (the `spending_category` enum, migration 0
 - The web app applies the rules when an import is committed and again when the read model is built, for rows
   whose classification is `import` and that are not in a transfer group, so rule changes reach rows stored
   earlier. Rows classified by hand, by an owner rule or by a transfer link are never reclassified.
+- An instance's own rules (its `rule` table, D-0033) go first: `withOwnRules(own)` compiles them once ahead of the
+  built-in list, and the result is passed to `classifyImported`. `foldPattern` folds a pattern the way rules match.
 - `isSalaryText` is the salary rule, used to split salary from other income on the Cash flow page.
 
 Extend the list with generic merchants only (chains, platforms, public bodies), never personal names or accounts;

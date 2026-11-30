@@ -6,7 +6,9 @@ Format id `paypal-activity`. Swedish and English headers are both recognised.
 
 In PayPal's web app: **Activity → Statements/Reports → Activity download** (Swedish: *Aktivitet → Rapporter →
 Aktivitetsrapport*). Choose the period, "Balance affecting" or all transactions, and **CSV**. One file per
-year is fine; import them together.
+year is fine; import them together. A file named `Aktivitetsrapport_<year>` counts as complete for that whole
+year (up to the day of the import), so for a year without activity import its (empty) report together with one
+that has rows.
 
 ## What you get
 
