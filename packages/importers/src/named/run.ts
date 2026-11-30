@@ -5,6 +5,7 @@ import type { AvanzaAccountSummary } from './avanza.js'
 import { pairTransfers, summarize } from './common.js'
 import type { NamedCandidate, NamedMovementCandidate, NamedParseResult } from './common.js'
 import { ETORO_PARSER_ID, ETORO_PARSER_VERSION, etoroActivityParser, parseEtoroStatement } from './etoro.js'
+import type { EtoroParseResult } from './etoro.js'
 import { PAYPAL_PARSER_ID, PAYPAL_PARSER_VERSION, parsePaypalActivity, paypalParser } from './paypal.js'
 import { SAVELEND_PARSER_ID, SAVELEND_PARSER_VERSION, parseSavelendTransactions, savelendAccountRef, savelendParser } from './savelend.js'
 import { WISE_PARSER_ID, WISE_PARSER_VERSION, parseWiseStatements, wiseParser } from './wise.js'
@@ -163,6 +164,11 @@ export interface NamedSource {
 export interface NamedRunOptions {
   /** Owner names as Wise, PayPal and Revolut print them (own-account transfers). */
   ownNames?: readonly string[]
+  /**
+   * The day the files are imported (`YYYY-MM-DD`; default today, UTC). A period an export states is cut at the day
+   * before (D-0031); an archived import passes the day it was first committed.
+   */
+  asOf?: string
 }
 
 export interface NamedRun {
@@ -173,7 +179,7 @@ export interface NamedRun {
   sources: NamedSource[]
   /**
    * Whole months the files list completely, per source account ref: the statement period of a PDF bank statement,
-   * or the rows' own date span for an export (`exportCoverage`, D-0027).
+   * or for an export the period it states or else its rows' own date span (`exportCoverage`, D-0027, D-0031).
    */
   coverage?: { accountRef: string; from: string; to: string }[]
   /** Broker formats (Avanza, Montrose): month-end holdings per source account, rebuilt from the trades. */
@@ -191,27 +197,79 @@ export function sourceKeyOf(format: NamedFormat, candidate: NamedCandidate): str
   return PER_CURRENCY.has(format) ? `${candidate.accountRef}|${currency}` : candidate.accountRef
 }
 
+const DAY_MS = 86_400_000
+const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
+const isDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/u.test(date) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date
+
+/** Where a file's stated period comes from (D-0031). */
+export type PeriodEvidence = 'file name' | 'report year' | 'statement summary'
+
+/** The period an export says it was made for, from its file name or its own summary (D-0031). */
+export interface StatedPeriod { from: string; to: string; evidence: PeriodEvidence }
+
 /**
- * Whole months an export provably lists completely (D-0027). An export lists every transaction of the period it was
- * made for, and that period holds at least the file's first to last row, for every account or currency in the file
- * (the file names them, so they were part of the export). Files of one import whose spans overlap are one export
- * (the per-currency files of Wise and Revolut, overlapping yearly files); a gap between files that do not overlap
- * stays unknown. Only whole calendar months count, so the months at either end are left out unless a row falls on
- * the first or the last day. A running balance that does not follow, or a history the parser finds incomplete,
- * means rows are missing: then nothing is claimed.
+ * The period a file name states: two dates (`YYYY-MM-DD` or `YYYYMMDD`, the first not after the second), as the
+ * exports of Revolut (`account-statement_<from>_<to>_…`), Avanza (`transaktioner_<from>_<to>_…`), Wise
+ * (`statement_…_<from>_<to>…`) and SaveLend (`transactions_<portfolio>_<from>-<to>`) name their files. For PayPal
+ * (`format`), a yearly activity report named by its year (`Aktivitetsrapport_<year>`) states that calendar year.
+ * A name with any other number of dates states nothing.
  */
-export function exportCoverage(perFile: readonly NamedParseResult[], warnings: readonly ImportWarning[]): StatementCoverage[] {
+export function periodFromFileName(fileName: string, format?: NamedFormat): StatedPeriod | undefined {
+  const base = fileName.replace(/^.*[\\/]/u, '').replace(/\.[^.]+$/u, '')
+  const dates = [...base.matchAll(/(?<!\d)(\d{4})-?(\d{2})-?(\d{2})(?!\d)/gu)].map((m) => `${m[1]}-${m[2]}-${m[3]}`)
+  if (dates.length === 2 && dates.every(isDate) && dates[0]! <= dates[1]!) return { from: dates[0]!, to: dates[1]!, evidence: 'file name' }
+  if (dates.length || format !== PAYPAL_PARSER_ID) return undefined
+  const year = /aktivitetsrapport\D{0,3}(\d{4})(?!\d)/iu.exec(base)?.[1]
+  return year && Number(year) >= 1990 ? { from: `${year}-01-01`, to: `${year}-12-31`, evidence: 'report year' } : undefined
+}
+
+/** How far a row may fall outside a stated period (a payment booked a few days after the export's last day). */
+const PERIOD_SLACK_DAYS = 7
+
+export interface ExportCoverageOptions {
+  /** Per file (same order as the parse results), the period the export states, if any. */
+  periods?: readonly (StatedPeriod | undefined)[]
+  /** The day the files were imported: a stated period is never taken to reach it (the export cannot list later rows). */
+  asOf?: string
+}
+
+/**
+ * Whole months an export provably lists completely (D-0027, D-0031). An export lists every transaction of the
+ * period it was made for. That period is the one the export states (its file name or its summary, `periods`) when
+ * it states one, and else at least the file's first to last row, for every account or currency the file names (the
+ * file names them, so they were part of the export). A stated period counts months without rows too; it is cut at
+ * the day before `asOf`, and ignored when the file has rows more than a week outside it (the name does not describe
+ * the file). A file without rows names no account: its stated period counts for the import's only account, when
+ * the import has just one. Files of one import whose spans overlap or meet are one export (the per-currency files of
+ * Wise and Revolut, yearly files); a gap between files stays unknown. Only whole calendar months count. A running
+ * balance that does not follow, or a history the parser finds incomplete, means rows are missing: then nothing is
+ * claimed.
+ */
+export function exportCoverage(
+  perFile: readonly NamedParseResult[], warnings: readonly ImportWarning[], options: ExportCoverageOptions = {},
+): StatementCoverage[] {
   if (warnings.some((w) => w.code === 'balance-break' || w.code === 'partial-history')) return []
+  const refsOf = (file: NamedParseResult) => new Set(file.candidates.filter((c) => c.kind === 'movement').map((c) => c.accountRef))
+  const allRefs = new Set(perFile.flatMap((file) => [...refsOf(file)]))
+  const lastDay = options.asOf ? addDays(options.asOf, -1) : undefined
   const spans = new Map<string, { from: string; to: string }[]>()
-  for (const file of perFile) {
-    const moves = file.candidates.filter((c): c is NamedMovementCandidate => c.kind === 'movement')
-    if (!moves.length) continue
-    const dates = moves.map((m) => m.date).sort()
-    for (const ref of new Set(moves.map((m) => m.accountRef))) {
-      const span = { from: dates[0]!, to: dates.at(-1)! }
+  for (const [index, file] of perFile.entries()) {
+    const dates = file.candidates.filter((c): c is NamedMovementCandidate => c.kind === 'movement').map((m) => m.date).sort()
+    let span = dates.length ? { from: dates[0]!, to: dates.at(-1)! } : undefined
+    const stated = options.periods?.[index]
+    if (stated) {
+      const to = lastDay && lastDay < stated.to ? lastDay : stated.to
+      const fits = !span || (span.from >= addDays(stated.from, -PERIOD_SLACK_DAYS) && span.to <= addDays(stated.to, PERIOD_SLACK_DAYS))
+      if (fits && stated.from <= to) {
+        span = span ? { from: span.from < stated.from ? span.from : stated.from, to: span.to > to ? span.to : to } : { from: stated.from, to }
+      }
+    }
+    if (!span) continue
+    const refs = refsOf(file)
+    for (const ref of refs.size ? refs : allRefs.size === 1 ? allRefs : []) {
       const list = spans.get(ref)
-      if (list) list.push(span)
-      else spans.set(ref, [span])
+      if (list) list.push({ ...span })
+      else spans.set(ref, [{ ...span }])
     }
   }
   const out: StatementCoverage[] = []
@@ -220,7 +278,7 @@ export function exportCoverage(perFile: readonly NamedParseResult[], warnings: r
     const merged: { from: string; to: string }[] = []
     for (const span of list) {
       const last = merged.at(-1)
-      if (last && span.from <= last.to) { if (span.to > last.to) last.to = span.to } else merged.push({ ...span })
+      if (last && span.from <= addDays(last.to, 1)) { if (span.to > last.to) last.to = span.to } else merged.push({ ...span })
     }
     for (const span of merged) {
       const months = wholeMonths(span.from, span.to)
@@ -247,6 +305,8 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
   let coverage: NamedRun['coverage']
   /** Each file parsed on its own, for `exportCoverage` (the files of a joint parse are parsed again one by one). */
   let perFile: NamedParseResult[] = []
+  /** Per file, the period it states (`periodFromFileName`, or eToro's account summary). */
+  const periods: (StatedPeriod | undefined)[] = files.map((f) => periodFromFileName(f.fileName, format))
   const labels = new Map<string, string>()
   switch (format) {
     case AVANZA_PARSER_ID: {
@@ -284,6 +344,10 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
         if (!looksLikeXlsx(f.bytes)) throw new ImportParseError('The eToro statement is an .xlsx workbook')
         parsed.push(parseEtoroStatement(etoroInputFromSheets(await readWorkbookSheets(f.bytes))))
       }
+      parsed.forEach((p, i) => {
+        const s = (p as EtoroParseResult).summaryValues
+        if (s?.startDate && s.endDate && s.startDate <= s.endDate) periods[i] = { from: s.startDate, to: s.endDate, evidence: 'statement summary' }
+      })
       result = parsed.length === 1 ? parsed[0]! : merge(parsed, format, ETORO_PARSER_VERSION)
       perFile = parsed
       break
@@ -335,7 +399,7 @@ export async function runNamedImport(format: NamedFormat, files: readonly NamedF
     default:
       throw new ImportParseError('Unknown format')
   }
-  coverage ??= exportCoverage(perFile, result.warnings)
+  coverage ??= exportCoverage(perFile, result.warnings, { periods, asOf: options.asOf ?? new Date().toISOString().slice(0, 10) })
   const info = NAMED_FORMAT_INFO[format]
   const sources = new Map<string, NamedSource>()
   for (const c of result.candidates) {

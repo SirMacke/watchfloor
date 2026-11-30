@@ -41,6 +41,8 @@ const form = reactive({
   name: '', holderId: '', newHolder: '', newHolderKind: 'person' as 'person' | 'company', institution: '', reportingClass: 'cash' as ReportingClass,
   type: 'current', currencies: 'SEK', mode: 'total' as 'total' | 'components', liquidityTier: 'immediate', freshnessDays: 45,
   openedOn: '', maturityDate: '', closedOn: '',
+  // Cash accounts: never pays for anything, so cash flow does not wait for its statements (D-0032).
+  savingsOnly: false,
   // Company accounts: the company whose shares the account holds ('' none, 'new' a new one) and the holder's share of it.
   companyId: '', newCompany: '', share: '100' as string | number,
 })
@@ -62,10 +64,10 @@ function open(account: EntryAccount | null = null) {
     ? { name: account.name, holderId: account.holderId, institution: account.institution, reportingClass: account.reportingClass, type: account.type,
         currencies: account.pockets.map(p => p.currency).join(', '), mode: account.mode, liquidityTier: account.liquidityTier,
         freshnessDays: account.freshnessDays, openedOn: account.openedOn, maturityDate: account.maturityDate ?? '', closedOn: account.closedOn ?? '',
-        companyId: account.companyId ?? '' }
+        companyId: account.companyId ?? '', savingsOnly: account.savingsOnly }
     : { name: '', holderId: person?.id ?? 'new', institution: '', reportingClass: 'cash', type: 'current', currencies: props.context.baseCurrency,
         mode: 'total', liquidityTier: 'immediate', freshnessDays: 45, openedOn: new Date().toISOString().slice(0, 10), maturityDate: '', closedOn: '',
-        companyId: '' },
+        companyId: '', savingsOnly: false },
     { newHolder: '', newHolderKind: 'person', newCompany: '' })
   form.share = knownShare(form.holderId, form.companyId)
   dialog.value?.showModal()
@@ -114,7 +116,7 @@ async function save() {
   const body: Record<string, unknown> = {
     name: form.name, type: form.type, holderId, reportingClass: form.reportingClass, liquidityTier: form.liquidityTier,
     freshnessDays: Number(form.freshnessDays), openedOn: form.openedOn, mode: form.mode,
-    maturityDate: form.maturityDate || null, companyId,
+    maturityDate: form.maturityDate || null, companyId, savingsOnly: form.reportingClass === 'cash' && form.savingsOnly,
     ...(known ? { institutionId: known.id } : { institutionName: form.institution }),
   }
   const result = editing.value
@@ -211,6 +213,14 @@ const bad = (field: string) => invalid.value === field
           <div class="choice" role="group" aria-label="How the value is entered">
             <button type="button" :aria-pressed="form.mode === 'total'" @click="form.mode = 'total'">One total</button>
             <button type="button" :aria-pressed="form.mode === 'components'" @click="form.mode = 'components'">Per holding</button>
+          </div>
+        </EntryField>
+        <EntryField v-if="form.reportingClass === 'cash'" label="Payments" :invalid="bad('savingsOnly')"
+          :hint="form.savingsOnly ? 'Never pays for anything: Cash flow does not wait for its statements'
+            : 'Cash flow waits for its statements to count a month as complete'">
+          <div class="choice" role="group" aria-label="What the account is used for">
+            <button type="button" :aria-pressed="!form.savingsOnly" @click="form.savingsOnly = false">Used for payments</button>
+            <button type="button" :aria-pressed="form.savingsOnly" @click="form.savingsOnly = true">Savings only</button>
           </div>
         </EntryField>
         <EntryField label="Opened" for="acc-open" :invalid="bad('openedOn')" hint="The account counts as zero before this date">

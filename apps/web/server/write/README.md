@@ -21,6 +21,7 @@ runs them through the real gate decision (`authorize`) on in-memory PGlite.
 | `GET /api/instruments`, `POST /api/instruments/:id/prices` | Held instruments with their newest price and its source; a price entered by hand, `{ date, price, currency? }`, in the instrument's currency (D-0034) |
 | `POST /api/closes`, `POST /api/closes/corrections` | Close a month; superseding revisions with a reason |
 | `POST /api/tags`, `PUT /api/movements/:id/tags`, `POST /api/milestones`, `DELETE /api/milestones/:id` | Tags and milestones |
+| `GET /api/rules`, `POST /api/rules`, `PATCH /api/rules/:id`, `DELETE /api/rules/:id` | Own categorisation rules (D-0033): `{ match, category }` or `{ match, flow }`, `enabled` |
 
 Rules:
 

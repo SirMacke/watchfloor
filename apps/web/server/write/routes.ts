@@ -13,6 +13,7 @@ import { namedInspectHandler } from './imports-named'
 import { fxBackfillHandler, fxRefreshHandler, jobsHandler, krakenHandler, priceBackfillHandler, priceRefreshHandler } from '../jobs/handlers'
 import { instrumentsHandler, manualPriceHandler } from './prices'
 import { contextHandler, movementsHandler } from './reads'
+import { createRuleHandler, deleteRuleHandler, listRulesHandler, updateRuleHandler } from './rules'
 import { createMilestoneHandler, createTagHandler, deleteMilestoneHandler, setMovementTagsHandler } from './tags'
 import { enterValue } from './values'
 
@@ -51,6 +52,10 @@ export const WRITE_ROUTES = {
   'PUT /api/movements/:id/tags': setMovementTagsHandler,
   'POST /api/milestones': createMilestoneHandler,
   'DELETE /api/milestones/:id': deleteMilestoneHandler,
+  'GET /api/rules': listRulesHandler,
+  'POST /api/rules': createRuleHandler,
+  'PATCH /api/rules/:id': updateRuleHandler,
+  'DELETE /api/rules/:id': deleteRuleHandler,
 } satisfies Record<string, WriteHandler>
 
 export type WriteRoute = keyof typeof WRITE_ROUTES

@@ -38,6 +38,11 @@ export const account = pgTable('account', {
   closedOn: date('closed_on'), maturityDate: date('maturity_date'),
   /** The company whose shares a `company` account holds (valued at book equity × ownership, plan §5.2). */
   companyEntityId: text('company_entity_id').references(() => entity.id),
+  /**
+   * A cash account that never pays for anything (a savings account money only moves into and out of from own
+   * accounts): cash flow does not need its statements for a month to be complete (D-0032).
+   */
+  savingsOnly: boolean('savings_only').notNull().default(false),
 }, t => [check('freshness_nonnegative', sql`${t.freshnessDays} >= 0`),
   check('account_lifetime', sql`${t.closedOn} >= ${t.openedOn}`),
   check('company_link_class', sql`${t.companyEntityId} is null or ${t.reportingClass} = 'company'`),

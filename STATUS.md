@@ -64,8 +64,14 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   chart outlines a partial month's spending column, its detail (floating by mouse, docked by touch) gives the share
   of accounts covered and names the others, and a note under the chart counts the partial months
   (`apps/web/test/cashflow-partial-check.mjs` checks it in a browser at 1440 and 390 px). PDF
-  statements and every named export record the months they list completely; `POST /api/imports/archive/coverage`
-  (`{"apply": true}`) records them for imports from before.
+  statements and every named export record the months they list completely: an export over the period it states
+  (file name, report year or summary), months without rows included (D-0031; evidence per format in
+  `docs/importers/README.md`); `POST /api/imports/archive/coverage` (`{"apply": true}`) records them for imports from
+  before. A cash account marked savings only is not waited for (D-0032); P2P and broker accounts never are.
+- **Own categorisation rules (D-0033):** words in a movement's text → a category or an own transfer, kept in the
+  instance's database and tried before the built-in list, on read. Cash flow lists the unclassified texts and the
+  rules; `/api/rules` creates, edits and deletes them (`apps/web/test/cashflow-rules-check.mjs` checks the page and
+  the savings-only setting in a browser at 1440 and 390 px).
 - **Accrued interest (D-0030):** a savings account's value can name the part that is interest added up and not
   paid out yet. It counts in the account, the class and net worth; Liquid, the withdrawable cash and the runway
   leave it out; the waterfall takes it as income while it accrues, so the yearly payout is not income again. The

@@ -44,10 +44,27 @@ import preview or as a value by hand. Months before the earliest value stay "no 
 
 **Complete months.** Cash flow counts a month as complete only when every cash account open in it has a file
 that lists all of that month's transactions; otherwise its spending is shown as partial, naming the accounts
-without one. A PDF bank statement covers its printed period. An export covers the whole calendar months between
-its first and last row: export from the account's first transaction (or the period you want) to today, and import
-all files of one export together. Yearly files that do not overlap leave the days between them uncovered.
-Imports made before an importer recorded this can be counted without importing again:
+without one. A cash account marked **Savings only** in its settings (it never pays for anything) is not waited for
+(D-0032). A file counts over the period it states, every whole calendar month of it, also months without a single
+row (D-0031); a file that states none counts over the whole months between its first and last row. Keep the file
+names the provider gives: for most exports the name is what states the period.
+
+| Format | Period it states |
+| --- | --- |
+| Revolut CSV | File name `account-statement_<from>_<to>_…` |
+| PayPal activity CSV | File name with two dates, or a yearly report named `Aktivitetsrapport_<year>` (that calendar year) |
+| Wise CSV | File name with two dates (`statement_…_<from>_<to>…`) |
+| Avanza CSV | File name `transaktioner_<from>_<to>_…` |
+| SaveLend CSV | File name `transactions_<portfolio>_<from>-<to>` |
+| eToro xlsx | Start and end date in the Account Summary sheet |
+| Kameo, Montrose CSV; FundingPartner xlsx | None: their rows' first to last date (two dates in the file name count if present) |
+| Skandia, Northmill, Länsförsäkringar, Froda, Fedelta PDF | The printed period, cut at the print date or the closing balance's date |
+
+A stated period never reaches the day of the import, and it is ignored when the file has rows more than a week
+outside it (a renamed file). A running balance that does not follow means rows are missing: then the file claims
+nothing. A file without rows (a yearly report for a quiet year) counts for the import's only account, so import it
+together with a file that has rows. Files of one import whose periods overlap or meet join up; a gap between them
+stays uncovered. Imports made before an importer recorded this can be counted without importing again:
 `POST /api/imports/archive/coverage` lists what the archived files cover, and `{"apply": true}` records it.
 
 **Own-account transfers.** Moving money between your own accounts is not income or spending. Importers mark
@@ -59,7 +76,10 @@ subscriptions, shopping, housing, utilities, health, travel, leisure, fees) by a
 names, so the Cash flow page shows where the money goes. Payments to the tax agency count as tax, payments to
 your own brokers, savings banks and investment platforms as own-account transfers, and salary as income: none
 of them is spending. Anything the list does not know is "Unclassified". The list is a data file
-(`packages/domain/src/spending-rules.json`) that anyone can extend with more generic merchants.
+(`packages/domain/src/spending-rules.json`) that anyone can extend with more generic merchants. Your own rules (a
+person, a local shop, your own company) are kept in your instance's database, never in the list: on the Cash flow
+page, pick a text under "Unclassified" and give it a category or mark it as an own transfer (D-0033). They are tried
+before the built-in list and apply to rows imported earlier too.
 
 **Menus change.** Provider menu paths below were checked in late 2026; if one has moved, look for
 "transactions", "statement" or "export" in the provider's web app or help pages.

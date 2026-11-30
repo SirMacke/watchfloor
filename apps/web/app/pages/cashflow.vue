@@ -2,7 +2,7 @@
 import type { CashflowResponse } from '#shared/types/dashboard'
 
 useHead({ title: 'Cash flow' })
-const { data } = await useFetch<CashflowResponse>('/api/cashflow')
+const { data, refresh } = await useFetch<CashflowResponse>('/api/cashflow')
 if (!data.value) throw createError({ statusCode: 503, statusMessage: 'Cash flow unavailable', fatal: true })
 const flow = computed(() => data.value!)
 
@@ -124,5 +124,6 @@ const stats = computed(() => [
         </dl>
       </section>
     </div>
+    <OwnRules v-if="flow.history.length" :unclassified="flow.unclassified" :rules="flow.rules" :refresh="refresh" />
   </main>
 </template>

@@ -446,6 +446,38 @@ export interface CashflowResponse {
   categories: { label: string; monthly: Amount }[]
   tags: SpendingTag[]
   basis: { label: string; value: string }[]
+  /**
+   * Imported spending no rule categorises, in the averaging window, grouped by text: the most frequent first (at most
+   * 15). `pattern` is the text as a rule would match it, numbers as `*`; a rule made from it categorises the group.
+   */
+  unclassified: UnclassifiedText[]
+  /** The instance's own categorisation rules, tried before the built-in ones (D-0033), in the order they are tried. */
+  rules: OwnRule[]
+}
+
+export interface UnclassifiedText {
+  /** The latest movement's text, as printed. */
+  text: string
+  pattern: string
+  count: number
+  /** Total spent, in the base currency. */
+  total: Amount
+  /** Date of the latest movement. */
+  last: string
+}
+
+/** Flows an own rule can give instead of a spending category. */
+export type OwnRuleFlow = 'transfer' | 'tax' | 'income'
+export interface OwnRule {
+  id: string
+  /** Words matched in a movement's text (description and counterparty), folded; `*` stands for any letters or digits. */
+  match: string
+  /** The spending category it gives money going out, or null for a flow rule. */
+  category: string | null
+  flow: OwnRuleFlow | null
+  enabled: boolean
+  /** Imported movements of the averaging window it decides. */
+  matched: number
 }
 
 /* ── Planning ─────────────────────────────────────────────────────────── */
