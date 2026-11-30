@@ -53,7 +53,7 @@ names the provider gives: for most exports the name is what states the period.
 | --- | --- |
 | Revolut CSV | File name `account-statement_<from>_<to>_…` |
 | PayPal activity CSV | File name with two dates, or a yearly report named `Aktivitetsrapport_<year>` (that calendar year) |
-| Wise CSV | File name with two dates (`statement_…_<from>_<to>…`) |
+| Wise CSV | File name with two dates: `statement_<from>_<to>…`, or inside the yearly zip `statement_<balance id>_<currency>_<from>_<to>` |
 | Avanza CSV | File name `transaktioner_<from>_<to>_…` |
 | SaveLend CSV | File name `transactions_<portfolio>_<from>-<to>` |
 | eToro xlsx | Start and end date in the Account Summary sheet |

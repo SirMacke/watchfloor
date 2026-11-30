@@ -199,7 +199,10 @@ export function sourceKeyOf(format: NamedFormat, candidate: NamedCandidate): str
 
 const DAY_MS = 86_400_000
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-const isDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/u.test(date) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date
+const isDate = (date: string) => {
+  const time = /^\d{4}-\d{2}-\d{2}$/u.test(date) ? Date.parse(`${date}T00:00:00Z`) : Number.NaN
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === date
+}
 
 /** Where a file's stated period comes from (D-0031). */
 export type PeriodEvidence = 'file name' | 'report year' | 'statement summary'
@@ -210,14 +213,24 @@ export interface StatedPeriod { from: string; to: string; evidence: PeriodEviden
 /**
  * The period a file name states: two dates (`YYYY-MM-DD` or `YYYYMMDD`, the first not after the second), as the
  * exports of Revolut (`account-statement_<from>_<to>_…`), Avanza (`transaktioner_<from>_<to>_…`), Wise
- * (`statement_…_<from>_<to>…`) and SaveLend (`transactions_<portfolio>_<from>-<to>`) name their files. For PayPal
- * (`format`), a yearly activity report named by its year (`Aktivitetsrapport_<year>`) states that calendar year.
- * A name with any other number of dates states nothing.
+ * (`statement_<from>_<to>…`, and inside its yearly zip `statement_<balance id>_<currency>_<from>_<to>`) and SaveLend
+ * (`transactions_<portfolio>_<from>-<to>`) name their files. For PayPal (`format`), a yearly activity report named
+ * by its year (`Aktivitetsrapport_<year>`) states that calendar year. A name with any other number of dates states
+ * nothing.
+ *
+ * Eight digits in a row are a date only when they are one (`12345678` is an id), and next to two dates written
+ * with dashes a run of digits is an id even when it could be read as a date (`statement_20240115_SEK_<from>_<to>`).
  */
 export function periodFromFileName(fileName: string, format?: NamedFormat): StatedPeriod | undefined {
   const base = fileName.replace(/^.*[\\/]/u, '').replace(/\.[^.]+$/u, '')
-  const dates = [...base.matchAll(/(?<!\d)(\d{4})-?(\d{2})-?(\d{2})(?!\d)/gu)].map((m) => `${m[1]}-${m[2]}-${m[3]}`)
-  if (dates.length === 2 && dates.every(isDate) && dates[0]! <= dates[1]!) return { from: dates[0]!, to: dates[1]!, evidence: 'file name' }
+  const found = [...base.matchAll(/(?<!\d)(\d{4})(-?)(\d{2})\2(\d{2})(?!\d)/gu)]
+    .map((m) => ({ date: `${m[1]}-${m[3]}-${m[4]}`, dashed: m[2] === '-' }))
+  // A dashed date that is no date (30 Feb) means the name is not understood; a run of digits that is none is an id.
+  if (found.some((d) => d.dashed && !isDate(d.date))) return undefined
+  const valid = found.filter((d) => isDate(d.date))
+  const dashed = valid.filter((d) => d.dashed)
+  const dates = (valid.length > 2 && dashed.length === 2 ? dashed : valid).map((d) => d.date)
+  if (dates.length === 2 && dates[0]! <= dates[1]!) return { from: dates[0]!, to: dates[1]!, evidence: 'file name' }
   if (dates.length || format !== PAYPAL_PARSER_ID) return undefined
   const year = /aktivitetsrapport\D{0,3}(\d{4})(?!\d)/iu.exec(base)?.[1]
   return year && Number(year) >= 1990 ? { from: `${year}-01-01`, to: `${year}-12-31`, evidence: 'report year' } : undefined
