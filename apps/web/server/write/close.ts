@@ -1,5 +1,5 @@
 import {
-  allCloseRevisions, isEngineRevision, loadValuationData, publishCloseRevisions, reportingOwners, revisionFromRow, revisionRow,
+  closeRevisionHeads, closeRevisionsOf, isEngineRevision, loadValuationData, publishCloseRevisions, reportingOwners, revisionFromRow, revisionRow,
 } from '@watchfloor/db'
 import { closeMonth, publishCorrection, type CloseRevision, type ReportingPolicy, type ValuationData } from '@watchfloor/domain'
 import type { CloseResult, CorrectionResult } from '../../shared/types/write'
@@ -18,8 +18,11 @@ export function valuationPolicy(data: Pick<ValuationData, 'accounts' | 'entities
   return { ...closePolicy(), ...(owners ? { ownerIds: owners } : {}) }
 }
 
-async function history(ctx: WriteContext) {
-  const rows = await allCloseRevisions(ctx.db)
+/** The closed months with their revisions; `full` loads the pinned inputs, only for the months asked for. */
+async function history(ctx: WriteContext, full?: string[] | 'all') {
+  const heads = await closeRevisionHeads(ctx.db)
+  const months = full === 'all' ? [...new Set(heads.map(h => h.month.slice(0, 7)))] : full ?? []
+  const rows = full ? await closeRevisionsOf(ctx.db, months) : heads as Awaited<ReturnType<typeof closeRevisionsOf>>
   const byMonth = new Map<string, typeof rows>()
   for (const row of rows) byMonth.set(row.month.slice(0, 7), [...(byMonth.get(row.month.slice(0, 7)) ?? []), row])
   return byMonth
@@ -48,7 +51,7 @@ export const correctionHandler: WriteHandler<CorrectionResult> = async (ctx) => 
   const body = v.object(ctx.body, ['reason', 'months'])
   const reason = v.text(body, 'reason', { min: 3, max: 300 })
   const requested = body.months === undefined ? undefined : v.list(body, 'months', { min: 1, max: 600 }).map((_, i, all) => v.month(all as never, String(i)))
-  const byMonth = await history(ctx)
+  const byMonth = await history(ctx, requested ?? 'all')
   for (const month of requested ?? []) if (!byMonth.has(month)) throw new WriteError(400, 'not_closed', 'Not closed', 'months')
   const chains: CloseRevision[] = []
   const skipped: string[] = []

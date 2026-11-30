@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js'
-import { allCloseRevisions, entryContext, isEngineRevision, movementsInMonth } from '@watchfloor/db'
+import { closeRevisionHeads, entryContext, isEngineRevision, movementsInMonth } from '@watchfloor/db'
 import type { EntryAccount, EntryClose, EntryContext, FlowType, MovementsResponse, ReportingClass, ValuationMode } from '../../shared/types/write'
 import { closePolicy, localDate, localMonth, type WriteHandler } from './context'
 import { importFormats } from './imports-named'
@@ -9,7 +9,7 @@ import * as v from './validate'
 export const contextHandler: WriteHandler<EntryContext> = async (ctx) => {
   const now = ctx.now()
   const data = await entryContext(ctx.db, localDate(now))
-  const rows = await allCloseRevisions(ctx.db)
+  const rows = await closeRevisionHeads(ctx.db)
   const latest = new Map<string, (typeof rows)[number]>()
   for (const row of rows) latest.set(row.month.slice(0, 7), row)
   const closes: EntryClose[] = [...latest.values()].reverse().map(row => {

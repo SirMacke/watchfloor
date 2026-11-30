@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { Database } from '../client'
 import * as s from '../schema'
+import { closeRevisionHeads } from './write'
 
 /**
  * Every row the read side of the web app needs, in one consistent read. The tables are small for a
@@ -38,7 +39,7 @@ export async function loadSnapshot(db: Database) {
       tx.select().from(s.shareholderContribution),
       tx.select().from(s.loanBookStatement),
       tx.select().from(s.loanBookEvent),
-      tx.select().from(s.closeRevision),
+      closeRevisionHeads(tx),
       tx.select().from(s.plan),
       tx.select().from(s.scenario),
       tx.select().from(s.assumption),
