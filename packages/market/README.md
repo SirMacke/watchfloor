@@ -80,6 +80,24 @@ and interval, named like `XBTEUR_1440.csv`, with columns
 - **Bad rows:** they become warnings. A tolerated header row is skipped. The
   size limit is 256 MiB.
 
+## Fund and ETP prices by ISIN (`funds.ts`, `instruments.ts`)
+
+Opt-in only (D-0034, `research/2026-11-30-fund-prices.md`): neither source is an official, licensed API, so the
+web app calls them only when the instance names them in `WATCHFLOOR_PRICE_PROVIDERS`.
+
+- `InstrumentPriceProvider.fetchPrices({ isin, currency, name?, from, to })` returns daily `PriceQuote`s in the
+  instrument's currency, oldest first (`source`: `nav` or `close`). An ISIN the provider does not have gives `[]`.
+- `DnbAmNavClient` (`dnb-am`): a fund company's own daily NAV report,
+  `https://documents.anevis-solutions.com/dnb/<ISIN>-webreport.json` (price chart `[["YYYY-MM-DD", nav], …]` and
+  its currency). An ISIN it has no report for answers 403 or 404: no prices.
+- `AvanzaClient` (`avanza`): ISIN → order book by the site search (`POST /_api/search/filtered-search`); a fund's
+  NAV from `fund-guide/chart/<id>/<from>/<to>?raw=true` (its currency checked in `fund-guide/guide/<id>`), anything
+  else the daily close of the listing in the instrument's currency (`price-chart/stock/<id>?…&resolution=day`).
+  Requested a year at a time, so long ranges stay daily; days are Stockholm days.
+- Both space requests 1 s apart and send a descriptive User-Agent. `createInstrumentPriceProviders(ids, http)`
+  builds the named ones in order. `isIsin` checks the check digit; `monthEndAndLatest` keeps the last quote of each
+  month. `PoliteHttp.postJson` is the POST twin of `get`.
+
 ## Month-end selection (`select.ts`)
 
 - `latestOnOrBefore(items, date)` returns the latest item dated on or before
@@ -98,7 +116,7 @@ and interval, named like `XBTEUR_1440.csv`, with columns
 - Riksbank weekend and holiday gaps are filled only by the on-or-before rule.
 - No crypto price API client is included; Kraken archives cover the history.
   CoinGecko and CryptoCompare are listed in `research/2026-11-26-data-sources.md`.
-- Fund prices (no free source) are not covered.
+- Fund and ETP prices come only from the two opt-in clients above; no licensed (keyed) price API is included.
 
 ```sh
 npx vitest run                     # in packages/market

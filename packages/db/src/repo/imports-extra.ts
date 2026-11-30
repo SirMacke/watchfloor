@@ -2,7 +2,7 @@
 // Validation and authorisation happen in the caller; these functions only touch the database.
 import { and, desc, eq, gte, inArray, isNull, like, lte, min, ne, or, sql } from 'drizzle-orm'
 import type { Database } from '../client'
-import { account, coverageInterval, entity, fxRate, importFile, institution, instrument, movement, observation, pocket, price } from '../schema'
+import { account, coverageInterval, entity, fxRate, importFile, institution, instrument, loanBookStatement, movement, observation, pocket, price } from '../schema'
 
 // ─── Coverage ────────────────────────────────────────────────────────────────
 
@@ -150,6 +150,61 @@ export async function earliestEvidenceDate(db: Database) {
   return dates[0] ?? null
 }
 
+/**
+ * Instruments that some account holds or held (a position row with a quantity), with the first and last day a
+ * position row names them and whether the latest row of each account holding them still has a quantity. Market
+ * price jobs price these and nothing else.
+ */
+export async function heldInstruments(db: Database) {
+  const rows = await db.select({
+    id: instrument.id, symbol: instrument.symbol, name: instrument.name, kind: instrument.kind, quoteUnit: instrument.quoteUnit,
+    accountId: observation.accountId, date: observation.effectiveDate, quantity: observation.quantity, status: observation.status,
+  }).from(observation).innerJoin(instrument, eq(instrument.id, observation.instrumentId))
+    .where(eq(observation.scope, 'position')).orderBy(observation.effectiveDate, observation.recordedAt)
+  const out = new Map<string, { id: string, symbol: string, name: string, kind: string, quoteUnit: string, from: string, to: string, held: Map<string, boolean> }>()
+  for (const r of rows) {
+    const quantity = r.status === 'value' && r.quantity !== null && Number(r.quantity) !== 0
+    const entry = out.get(r.id) ?? { id: r.id, symbol: r.symbol, name: r.name, kind: r.kind, quoteUnit: r.quoteUnit, from: '', to: '', held: new Map() }
+    if (quantity && (!entry.from || r.date < entry.from)) entry.from = r.date
+    if (quantity && r.date > entry.to) entry.to = r.date
+    entry.held.set(r.accountId, quantity)
+    out.set(r.id, entry)
+  }
+  return [...out.values()].filter(e => e.from).map(({ held, ...e }) => ({ ...e, stillHeld: [...held.values()].some(Boolean) }))
+}
+
+export const instrumentById = async (db: Database, id: string) =>
+  (await db.select().from(instrument).where(eq(instrument.id, id)).limit(1))[0]
+
+/**
+ * Stores a price entered by hand (provider `manual`). Unlike provider prices, entering another price for the same
+ * day is a correction: it is stored as a new row, and the newest recorded row of a day wins in the valuation.
+ * Entering the same figure again stores nothing.
+ */
+export async function insertManualPrice(db: Database, row: { instrumentId: string, effectiveDate: string, unit: string, amount: string }) {
+  const [latest] = await db.select({ amount: price.amount }).from(price)
+    .where(and(eq(price.instrumentId, row.instrumentId), eq(price.unit, row.unit), eq(price.provider, 'manual'), eq(price.effectiveDate, row.effectiveDate)))
+    .orderBy(desc(price.recordedAt)).limit(1)
+  if (latest && Number(latest.amount) === Number(row.amount)) return { inserted: false, corrected: false }
+  await db.insert(price).values({ ...row, provider: 'manual' })
+  return { inserted: true, corrected: !!latest }
+}
+
+/** The newest price of each instrument (any provider), by effective date and then by when it was recorded. */
+export async function latestPrices(db: Database, instrumentIds: string[]) {
+  if (!instrumentIds.length) return new Map<string, { date: string, amount: string, unit: string, provider: string }>()
+  const rows = await db.select({ instrumentId: price.instrumentId, date: price.effectiveDate, amount: price.amount, unit: price.unit, provider: price.provider })
+    .from(price).where(inArray(price.instrumentId, instrumentIds)).orderBy(price.effectiveDate, price.recordedAt)
+  return new Map(rows.map(r => [r.instrumentId, { date: String(r.date).slice(0, 10), amount: r.amount, unit: r.unit, provider: r.provider }]))
+}
+
+/** Latest stored price date per instrument and provider. */
+export async function latestPriceDates(db: Database, provider: string) {
+  const rows = await db.select({ instrumentId: price.instrumentId, latest: sql<string>`max(${price.effectiveDate})` }).from(price)
+    .where(eq(price.provider, provider)).groupBy(price.instrumentId)
+  return new Map(rows.map(r => [r.instrumentId, String(r.latest).slice(0, 10)]))
+}
+
 /** Latest stored fix per base currency into `quote`, any provider. */
 export async function latestFxDates(db: Database, quote: string) {
   const rows = await db.select({ base: fxRate.base, latest: sql<string>`max(${fxRate.effectiveDate})` }).from(fxRate)
@@ -198,6 +253,32 @@ export async function insertPrices(db: Database, rows: Omit<NewPrice, 'id'>[]) {
     return true
   })
   for (let i = 0; i < fresh.length; i += 500) await db.insert(price).values(fresh.slice(i, i + 500))
+  return { inserted: fresh.length, skipped: rows.length - fresh.length }
+}
+
+/** Account, day and currency of the loan-book statements stored for these accounts. */
+export const loanBookKeys = (db: Database, accountIds: string[]) => accountIds.length
+  ? db.select({ accountId: loanBookStatement.accountId, effectiveDate: loanBookStatement.effectiveDate, currency: loanBookStatement.currency })
+    .from(loanBookStatement).where(inArray(loanBookStatement.accountId, accountIds))
+  : Promise.resolve([])
+
+/**
+ * Adds P2P loan-book statements (uninvested cash and principal at cost) for account, day and currency that have none
+ * yet. A statement already stored for the same key is left as it is, so importing a file again changes nothing.
+ */
+export async function insertLoanBookStatements(db: Database, rows: readonly { accountId: string, effectiveDate: string, currency: string, cash: string, principal: string }[]) {
+  if (!rows.length) return { inserted: 0, skipped: 0 }
+  const key = (r: { accountId: string, effectiveDate: string, currency: string }) => `${r.accountId}|${r.effectiveDate}|${r.currency}`
+  const seen = new Set((await loanBookKeys(db, [...new Set(rows.map(r => r.accountId))])).map(key))
+  const fresh = rows.filter(r => {
+    const k = key(r)
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  for (let i = 0; i < fresh.length; i += 500) {
+    await db.insert(loanBookStatement).values(fresh.slice(i, i + 500).map(r => ({ ...r, impairment: '0', impairmentEvidence: null, maturityBands: null, latePrincipal: null })))
+  }
   return { inserted: fresh.length, skipped: rows.length - fresh.length }
 }
 

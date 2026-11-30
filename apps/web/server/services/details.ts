@@ -398,8 +398,14 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
   const value = accountWorth(model, current, info.row.id) ?? 0
   const yearAgo = accountWorth(model, addMonths(current, -12), info.row.id)
   const own = rowsOf(model, [info])
+  // Movements are in their own currency (an eToro account moves USD): in the base currency at the month's rate.
+  const inBase = (m: MovementRow) => {
+    const month = m.effectiveDate.slice(0, 7)
+    const fx = resolveFx(fxInputs(model, month), m.unit, model.policy, asOfMonth(model, month))
+    return fx ? num(m.amount).times(fx.rate).toNumber() : null
+  }
   const deposits = (month: string) => sum(movementsIn(model, [info], month, own).filter(m => m.flowType === 'transfer' && Number(m.amount) > 0)
-    .map(m => Number(m.amount)))
+    .map(m => inBase(m) ?? 0))
 
   // Positions are informational on a total-mode account: the account total stays the valued figure.
   const at = asOfMonth(model, current)
@@ -459,7 +465,23 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
   const rules = info.row.type === 'isk' || info.row.type === 'endowment_insurance' ? ISK_TAX[year] : undefined
   const allowance = info.row.type === 'isk' ? rules?.allowance ?? 0 : 0
   const taxBase = sum(quarters.map(q => q.opening + q.deposits)) / 4
-  const recent = latestMovements(model, [info], 12).rows
+  // Deposits, withdrawals and payouts only: trades and corporate actions move nothing in or out of the account.
+  // Payouts of one day are one row (a copy portfolio is paid dozens of cent-sized dividends a day).
+  const flows: { date: string, type: string, detail: string, value: number, count: number }[] = []
+  for (const m of own.filter(m => PAYOUTS.has(m.flowType) && m.effectiveDate.slice(0, 7) <= current)
+    .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))) {
+    const type = m.flowType === 'transfer' ? (Number(m.amount) >= 0 ? 'Deposit' : 'Withdrawal') : m.flowType === 'dividend' ? 'Dividend' : capital(m.flowType)
+    const date = dayYear(m.effectiveDate)
+    const last = flows.at(-1)
+    if (m.flowType !== 'transfer' && last && last.date === date && last.type === type && last.count) {
+      last.count += 1
+      last.detail = `${last.count} payments`
+      last.value += inBase(m) ?? 0
+      continue
+    }
+    if (flows.length === 12) break
+    flows.push({ date, type, detail: counterpart(model, m), value: inBase(m) ?? 0, count: m.flowType === 'transfer' ? 0 : 1 })
+  }
   return {
     ...base(model, [info]), kind: 'broker',
     yearChange: yearAgo ? value / yearAgo - 1 : 0,
@@ -474,13 +496,10 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
       quarters: quarters.map(q => ({ label: q.label, opening: amount(q.opening), deposits: amount(q.deposits) })),
       base: amount(taxBase), allowance: amount(allowance), schablonRate: rules.schablonRate, taxRate: rules.taxRate,
     },
-    flows: recent.map(m => ({
-      date: dayYear(m.effectiveDate),
-      type: m.flowType === 'transfer' ? (Number(m.amount) >= 0 ? 'Deposit' : 'Withdrawal') : m.flowType === 'dividend' ? 'Dividend' : capital(m.flowType),
-      detail: counterpart(model, m), amount: amount(m.amount),
-    })),
+    flows: flows.map(f => ({ date: f.date, type: f.type, detail: f.detail, amount: amount(f.value, 2) })),
   }
 }
+const PAYOUTS = new Set(['transfer', 'dividend', 'interest'])
 const endOf = (month: string) => {
   const [y, m] = month.split('-').map(Number) as [number, number]
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
@@ -584,16 +603,21 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   const ids = new Set(infos.map(i => i.row.id))
   const current = model.currentMonth
   const cutoff = endOf(current)
-  const statements = model.rows.loanBookStatement.filter(s => ids.has(s.accountId) && s.effectiveDate <= cutoff)
-  const date = statements.map(s => s.effectiveDate).sort().at(-1)
-  const latest = statements.filter(s => s.effectiveDate === date)
+  // The newest statement of each account and currency: an export's last day differs between its currencies.
+  const newest = new Map<string, Row<'loanBookStatement'>>()
+  for (const s of model.rows.loanBookStatement) {
+    if (!ids.has(s.accountId) || s.effectiveDate > cutoff) continue
+    const key = `${s.accountId}|${s.currency}`
+    if ((newest.get(key)?.effectiveDate ?? '') < s.effectiveDate) newest.set(key, s)
+  }
+  const latest = [...newest.values()]
   const at = asOfMonth(model, current)
   const fxOf = (currency: string) => resolveFx(fxInputs(model, current), currency, model.policy, at)?.rate ?? new Num(0)
   const inBase = (currency: string, value: string | Dec) => num(value as string).times(fxOf(currency))
-  const of = (currency: string) => latest.find(s => s.currency === currency)
-  const sek = of(model.policy.baseCurrency), eur = of('EUR')
+  const inCurrency = (currency: string, pick: (s: Row<'loanBookStatement'>) => Dec) =>
+    latest.filter(s => s.currency === currency).reduce((sum, row) => sum.plus(pick(row)), new Num(0))
   const line = (pick: (s: Row<'loanBookStatement'>) => Dec) => ({
-    sek: sek ? pick(sek) : new Num(0), eur: eur ? pick(eur) : new Num(0),
+    sek: inCurrency(model.policy.baseCurrency, pick), eur: inCurrency('EUR', pick),
     total: latest.reduce((s, row) => s.plus(inBase(row.currency, pick(row))), new Num(0)),
   })
   const rows: [string, ReturnType<typeof line>][] = [
@@ -623,7 +647,12 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   })
   const events = model.rows.loanBookEvent.filter(e => ids.has(e.accountId)).sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))
   const claim = events.find(e => e.kind === 'default')
-  const bands = sek?.maturityBands ?? {}
+  // Maturity bands are in the base currency, as statements state them; summed over the accounts that have them.
+  const bands: Record<string, string> = {}
+  for (const s of latest) {
+    if (s.currency !== model.policy.baseCurrency || !s.maturityBands) continue
+    for (const [band, value] of Object.entries(s.maturityBands)) bands[band] = num(bands[band] ?? '0').plus(value).toFixed()
+  }
   return {
     ...base(model, infos), kind: 'p2p',
     liquid: amount(rows[0]![1].total), overdue: amount(late.plus(impairment)),

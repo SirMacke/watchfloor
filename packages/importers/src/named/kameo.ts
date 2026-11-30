@@ -4,7 +4,8 @@ import {
   Fingerprinter, UnknownTypes, buildMovement, cell, columnIndex, decodeLenientUtf8, fixMojibake, hasHeaders, labelIs,
   matchLabel, observation, optionalDecimal, parseDayFirstDate, readCsvFile, summarize,
 } from './common.js'
-import type { Dec, NamedFlowType, NamedMovementCandidate, NamedParseResult, NamedParserInfo } from './common.js'
+import type { Dec, LoanBookCandidate, NamedFlowType, NamedMovementCandidate, NamedParseResult, NamedParserInfo } from './common.js'
+import { loanBookPoints } from './loanbook.js'
 
 export const KAMEO_PARSER_ID = 'kameo-transactions'
 export const KAMEO_PARSER_VERSION = '1'
@@ -222,6 +223,7 @@ export function parseKameoTransactions(files: readonly (Uint8Array | string)[], 
   pairConversions(movements, prefix)
 
   const observations: ObservationCandidate[] = []
+  const loanBook: LoanBookCandidate[] = []
   const balances: KameoBalance[] = []
   for (const currency of currencies) {
     const book = books.get(currency)!
@@ -238,6 +240,8 @@ export function parseKameoTransactions(files: readonly (Uint8Array | string)[], 
       for (const [date, day] of book.days) {
         observations.push(observation(accountRef, 'account_total', date, currency, day.available.plus(day.reserved).plus(day.loans).toFixed()))
       }
+      loanBook.push(...loanBookPoints(accountRef, currency, new Map([...book.days].map(([date, day]) =>
+        [date, { cash: day.available.plus(day.reserved).toFixed(), principal: day.loans.toFixed() }]))))
     }
     balances.push({
       currency, accountRef, openingCash: openingCash.toFixed(), available: book.available.toFixed(), reserved: book.reserved.toFixed(),
@@ -246,7 +250,7 @@ export function parseKameoTransactions(files: readonly (Uint8Array | string)[], 
   }
   const candidates = [...movements, ...observations]
   return {
-    parserId: KAMEO_PARSER_ID, parserVersion: KAMEO_PARSER_VERSION, candidates, warnings, balances, internalRows,
+    parserId: KAMEO_PARSER_ID, parserVersion: KAMEO_PARSER_VERSION, candidates, warnings, balances, internalRows, loanBook,
     summary: summarize(candidates, rowCount, internalRows),
   }
 }

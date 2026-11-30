@@ -3,7 +3,8 @@ import type { ImportWarning, ObservationCandidate } from '../shared.js'
 import {
   Fingerprinter, UnknownTypes, buildMovement, hasHeaders, matchLabel, normalizeHeader, observation, summarize,
 } from './common.js'
-import type { Dec, NamedFlowType, NamedMovementCandidate, NamedParseResult, NamedParserInfo, TransferHint } from './common.js'
+import type { Dec, LoanBookCandidate, NamedFlowType, NamedMovementCandidate, NamedParseResult, NamedParserInfo, TransferHint } from './common.js'
+import { loanBookPoints } from './loanbook.js'
 import { sheetDate, sheetDecimal } from './etoro.js'
 import type { SheetCell, SheetRows } from './etoro.js'
 
@@ -171,7 +172,7 @@ export function parseFundingpartnerTransactions(
   const currencies = [...new Set(parsed.map((r) => r.currency))].sort()
   const books = new Map(currencies.map((c) => [c, {
     cash: new Money(options.opening?.[c]?.cash ?? 0), loans: new Money(options.opening?.[c]?.loans ?? 0), negative: false,
-    days: new Map<string, string>(),
+    days: new Map<string, { cash: string; principal: string }>(),
   }]))
   let mismatches = 0
   for (const row of parsed) {
@@ -215,12 +216,13 @@ export function parseFundingpartnerTransactions(
     // FundingPartner rounds the principal split per payment, so a complete history can dip a few öre below
     // zero; only a shortfall beyond one currency unit means rows before the file are missing.
     if (book.cash.lt(ROUNDING_FLOOR) || book.loans.lt(ROUNDING_FLOOR)) book.negative = true
-    book.days.set(row.date, book.cash.plus(book.loans).toFixed())
+    book.days.set(row.date, { cash: book.cash.toFixed(), principal: book.loans.toFixed() })
   }
   if (mismatches) warnings.push({ code: 'interest-mismatch', message: `${mismatches} borrower payment(s): the amount less Avdrag differs from Nettoränta; the difference is imported as interest` })
   pairCurrencyTransfers(movements, prefix)
 
   const observations: ObservationCandidate[] = []
+  const loanBook: LoanBookCandidate[] = []
   const balances: FundingpartnerBalance[] = []
   for (const currency of currencies) {
     const book = books.get(currency)!
@@ -229,7 +231,8 @@ export function parseFundingpartnerTransactions(
     if (!complete) {
       warnings.push({ code: 'partial-history', message: `${currency}: cash or outstanding loans go below zero, so the file is not the full history; no values are imported (pass the opening state)` })
     } else {
-      for (const [date, amount] of book.days) observations.push(observation(accountRef, 'account_total', date, currency, amount))
+      for (const [date, day] of book.days) observations.push(observation(accountRef, 'account_total', date, currency, new Money(day.cash).plus(day.principal).toFixed()))
+      loanBook.push(...loanBookPoints(accountRef, currency, book.days))
     }
     balances.push({
       currency, accountRef, cash: book.cash.toFixed(), loans: book.loans.toFixed(),
@@ -238,7 +241,7 @@ export function parseFundingpartnerTransactions(
   }
   const candidates = [...movements, ...observations]
   return {
-    parserId: FUNDINGPARTNER_PARSER_ID, parserVersion: FUNDINGPARTNER_PARSER_VERSION, candidates, warnings, balances,
+    parserId: FUNDINGPARTNER_PARSER_ID, parserVersion: FUNDINGPARTNER_PARSER_VERSION, candidates, warnings, balances, loanBook,
     summary: summarize(candidates, rowCount, 0),
   }
 }

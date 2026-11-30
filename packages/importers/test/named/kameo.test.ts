@@ -63,6 +63,14 @@ describe('Kameo transactions', () => {
     expect(external).toBe(7045)
   })
 
+  it('gives the loan book at each month end and on the last day', () => {
+    expect(result.loanBook).toEqual([
+      { accountRef: 'kameo:NOK', date: '2025-02-25', currency: 'NOK', cash: '980', principal: '0' },
+      { accountRef: 'kameo:SEK', date: '2025-01-31', currency: 'SEK', cash: '6000', principal: '4000' },
+      { accountRef: 'kameo:SEK', date: '2025-02-25', currency: 'SEK', cash: '3545', principal: '3500' },
+    ])
+  })
+
   it('pairs the exchange legs across currencies', () => {
     const [out, into] = [all.find((m) => m.sourceType === 'Växling' && m.currency === 'SEK')!, all.find((m) => m.currency === 'NOK')!]
     expect(out.transferGroupHint).toMatch(/^kameo-fx:/u)
@@ -76,6 +84,7 @@ describe('Kameo transactions', () => {
     expect(observations(r)).toEqual([])
     expect(r.balances[0]).toMatchObject({ openingCash: '500', complete: false })
     expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'partial-history' }))
+    expect(r.loanBook).toEqual([])
     const given = parseKameoTransactions([partial], { openingLoans: { SEK: '1000' } })
     expect(observations(given).map((o) => o.amount)).toEqual(['1510'])
   })

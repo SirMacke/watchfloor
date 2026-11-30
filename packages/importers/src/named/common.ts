@@ -82,9 +82,23 @@ export interface NamedSummary {
   sourceTypes: Record<string, number>
 }
 
+/**
+ * A P2P loan book on one day, from the file's own rows: uninvested cash and outstanding principal at cost (before
+ * any impairment the file cannot show). Stored as a loan-book statement (`loanBookPoints`).
+ */
+export interface LoanBookCandidate {
+  accountRef: string
+  date: string
+  currency: string
+  cash: string
+  principal: string
+}
+
 export interface NamedParseResult extends ParseResult {
   candidates: NamedCandidate[]
   summary: NamedSummary
+  /** P2P formats whose history is complete: the loan book at each month end and on the last day of the file. */
+  loanBook?: LoanBookCandidate[]
 }
 
 /** Contract every named importer exports alongside its parse function. */

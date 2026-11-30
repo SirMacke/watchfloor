@@ -79,6 +79,17 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   the column, and the Accounts list and the cash class page add a line. Enter value has an optional field for it
   (`accrued` beside `balance` in the API). `POST /api/values/accrued-notes` (`{"apply": true}`) splits values that
   only say it in their note. `apps/web/test/accrued-check.mjs` checks the pages in a browser at 1440 and 390 px.
+- **Fund and ETP prices (D-0034):** a price can be entered by hand per instrument (`POST /api/instruments/:id/prices`,
+  `GET /api/instruments` lists held instruments with their newest price and source). Opt-in providers by ISIN
+  (`WATCHFLOOR_PRICE_PROVIDERS`: `dnb-am`, a fund company's own NAV file; `avanza`, unofficial) store the last price of
+  each month for held instruments (`POST /api/jobs/price-backfill`, `/price-refresh`, and the daily scheduler). Trade
+  prices stay the fallback. Holdings rebuilt from trades are also stored on the file's last day, so a month's trades
+  show before its month end (`research/2026-11-30-fund-prices.md`).
+- **P2P loan book (D-0035):** Kameo, FundingPartner and SaveLend imports with a complete history store uninvested cash and
+  principal at cost at each month end and on the file's last day, so the P2P pages have balances and a status split.
+  Committing an archived import again adds them. The page takes each currency's newest statement.
+- **Broker deposits and payouts:** only deposits, withdrawals, dividends and interest, in the base currency, one row per
+  day of payouts (eToro listed its trades there, and USD amounts under a SEK label).
 - **Speed:** previews and inspections no longer drop the read model, a write rebuilds it in the background straight
   away, and month inputs are indexed once per model (all months' valuations ~3.5 s → ~0.4 s on real-scale data).
   Pages and API JSON are compressed (brotli or gzip) and the built files are served pre-compressed.
@@ -102,8 +113,18 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - Planning's P2P wind-down is a fixed figure.
 - The cash class page does not list transfers in transit.
 - Entry tables for tags and the CSV column step use the older styling.
-- Imported broker holdings are valued at their last trade price: no provider prices funds or ETPs by ISIN, and
-  the import wizard does not show the holdings and prices counts that the API returns.
+- Fund and ETP prices without a provider turned on are trade prices or prices entered by hand; the price providers are
+  unofficial (D-0034) and there is no page for entering a price yet (API only). The import wizard does not show the
+  holdings, prices and loan-book counts that the API returns.
+- A broker account's uninvested cash shows as "Not broken down" unless a cash balance is on record: Avanza and
+  Montrose files have no balance column, so the holdings rebuild does not record one.
+- eToro positions are not imported as holdings. Newer statements have a Holdings sheet (positions by Position ID,
+  units, rate, value in USD, ISIN) at the start of the period and at mid-year snapshots only; between snapshots the
+  holdings would need rebuilding from Open Position and Closed Positions rows by Position ID, and leveraged or short
+  rows would need their equity worked out.
+- P2P loan books have no late principal or maturity bands (no export has them), and SaveLend's principal at cost keeps
+  claims sold on or written off. The P2P balances table has SEK and EUR columns; other currencies count in the total
+  only.
 - A broker account valued by its total has no screen to record positions by hand: they come from an importer.
   Until then its history stays undivided.
 - A read-model rebuild after a data change still reloads every table: about 3 s on PGlite at real scale, most of it

@@ -128,6 +128,17 @@ describe('Montrose month-end holdings', () => {
     ])
   })
 
+  it('also gives the holdings on the last day when the file ends inside a month', () => {
+    // Without the closing deposit the file ends on 2025-03-05; its month end has not happened when it is imported.
+    const short = MONTROSE_HOLDINGS.split('\r\n').filter((line) => !line.startsWith('2025-04-30')).join('\r\n')
+    const [h] = montroseMonthEndHoldings(parseMontroseTransactions(short))
+    expect(h!.positions.slice(-4).map((p) => [p.effectiveDate, p.unit, p.quantity])).toEqual([
+      ['2025-03-31', 'SE0000000901', '18.8456'], ['2025-03-31', 'XS0000000001', '0'],
+      ['2025-03-05', 'SE0000000901', '18.8456'], ['2025-03-05', 'XS0000000001', '0'],
+    ])
+    expect(new Set(h!.positions.map((p) => p.sourceFingerprint)).size).toBe(h!.positions.length)
+  })
+
   it('gives the same fingerprints when parsed again', () => {
     const again = montroseMonthEndHoldings(parseMontroseTransactions(MONTROSE_HOLDINGS))[0]!
     expect(again.positions.map((p) => p.sourceFingerprint)).toEqual(holdings!.positions.map((p) => p.sourceFingerprint))

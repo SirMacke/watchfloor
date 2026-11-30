@@ -30,6 +30,8 @@ it; otherwise set it on the Watchfloor account.
   differ it is assumed included, with one warning.
 - Security transfers and corporate actions import as "other" with their quantity.
 - **Holdings need the whole history.** They are counted from the first trade in the file; units bought before
-  the file starts are missing. The current month's holdings appear once the month has ended (import again then).
-- **Prices are trade prices.** A holding is valued at its last buy or sell, so a fund held without trading keeps
-  an old price until you enter one.
+  the file starts are missing. Holdings are stored at each month end and on the last day of the file, so
+  the current month's trades show straight away.
+- **Prices are trade prices** unless you add others. A holding is valued at its newest price on or before the month
+  end: its last buy or sell, a price entered by hand (`POST /api/instruments/:id/prices`), or one from a price
+  provider the instance turned on (`WATCHFLOOR_PRICE_PROVIDERS`, D-0034).
