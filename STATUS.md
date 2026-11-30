@@ -28,15 +28,27 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   `/api/assets/<class>/history` (`classHistory` in `details.ts`), asked for when a class is picked. What no
   account explains (a close published without them, cash in transit) is "Not split by account".
 - **History by holding:** the chart of a broker account or a crypto wallet is stacked by holding in the colours
-  of its holdings table: the largest holdings, "Other (n)", "Cash", and "Not broken down" for months before
-  holdings were recorded (`holdingHistory` in `apps/web/server/services/details.ts`). An account valued by its
-  total uses the positions on record at each month-end to explain the total; the column stays the valued
+  of its holdings table: the largest holdings, "Other (n)", "Cash", the remainder, and "Total only" for a month
+  without holdings on record (`holdingHistory` in `apps/web/server/services/details.ts`). An account valued by
+  its total uses the positions on record at each month-end to explain the total; the column stays the valued
   figure. An account with no holdings on record keeps one column per month and says so.
 - **Cash only on evidence:** on a broker account valued by its total, what the holdings at their prices leave
   of the total is "Cash" only as far as a cash balance on record says so (a pocket balance at least as new as
-  the holdings, `cashOf` in `details.ts`). The rest is "Not broken down", with a line saying what it is, in the
-  holdings table and in the chart. The table's head dates the prices ("At last trade prices, Aug–Oct 2026"),
-  and a price from before the month in progress carries its day.
+  the holdings, `cashOf` in `details.ts`). The rest is the remainder, named for what it holds (D-0034): "Price
+  change and cash", or "Price change" beside a cash balance. It is a quiet step under the holdings, above the
+  total, and an outlined segment in the chart. The table's head dates the prices ("At last trade prices,
+  Aug–Oct 2026"), and a price from before the month in progress carries its day.
+- **Account pages show what is known (D-0034):** a section is on a page only when there is data for it. A P2P
+  account always has its value history, the interest of twelve months and its money in and out; balances,
+  maturity, status and recovery come with a loan-book statement or event. A bank page has a side column that
+  sums the account up (interest paid, accrued interest, the change over a year, what its statements cover),
+  lists its currencies when there are several, and gives money in and out month by month. A broker page sums
+  up the last twelve months (paid in, taken out, growth) and lists money in and out without the rows that
+  moved nothing. An emptied or closed account is its history. No cost is shown for a coin without a purchase
+  on record. A chart marks a month (faint, dashed) only when that tells months apart: the month in progress,
+  and finished months that are not closed when closed ones are on screen; its key names what is marked
+  (`monthMarks` in `apps/web/app/utils/monthMarks.ts`). `apps/web/test/account-pages-check.mjs` checks every
+  account kind in a browser at 1440 and 390 px.
 - **Addresses (D-0025):** accounts at `/accounts/<slug>`, asset classes at `/assets/<class>`. The slug follows
   the account's name; account ids, slugs from before a rename and the old `/accounts/<class>` pages redirect
   with a 301. The API takes a slug or an id.
@@ -106,6 +118,11 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   the import wizard does not show the holdings and prices counts that the API returns.
 - A broker account valued by its total has no screen to record positions by hand: they come from an importer.
   Until then its history stays undivided.
+- A broker page's "Growth" of the last twelve months takes transfers as money paid in or taken out: a deposit
+  that was imported as something else, or not imported, counts as growth.
+- A P2P page's loan book reads the statement's SEK and EUR lines; a book in another currency is in the total only.
+- The month chart of a P2P page cannot draw a month of negative interest (a write-down): the column is left out
+  and the twelve-month total still counts it; the month's detail gives the figure.
 - A read-model rebuild after a data change still reloads every table: about 3 s on PGlite at real scale, most of it
   the ~60k movement rows. Next: reload only the tables a write changed (per-table versions).
 - A phone hides some columns with no way to show them short of turning it sideways: the 5-year change on the

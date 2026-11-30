@@ -436,7 +436,7 @@ export function buildDemoDataset(): DemoDataset {
   // ─── KF holdings: rebuilt from the trades of an imported file ────────────────
   // The KF is followed by its total. A transactions file gave its positions from June 2026 and, as the only
   // prices, those of its trades: there is no cash balance and no price since the last trade of each fund. Its page
-  // shows the funds at those prices and the rest of the value as "Not broken down", never as cash.
+  // shows the funds at those prices and the rest of the value as "Price change and cash", never as cash alone.
   const KF_FUNDS: { id: string, name: string, symbol: string, share: number, trades: [i: number, date: string, price: number][] }[] = [
     { id: 'ins_kf_world', name: 'Demo World Equity Fund', symbol: 'DWEF', share: .68, trades: [[53, '2026-05-20', 241.10], [56, '2026-08-14', 252.70]] },
     { id: 'ins_kf_bond', name: 'Demo Nordic Bond Fund', symbol: 'DNBF', share: .27, trades: [[53, '2026-05-20', 118.40], [58, '2026-10-09', 119.85]] },

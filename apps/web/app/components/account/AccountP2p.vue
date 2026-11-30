@@ -29,6 +29,8 @@ const interestMarks = useMonthMarks(() => props.detail.interest, month => Number
 const interestMonths = computed(() => props.detail.interest.map(month => ({
   year: month.year, month: month.month, state: month.state, values: month.values.map(value => Math.max(0, Number(value))),
   ...(interestMarks.provisional(month) ? { provisional: true } : {}),
+  // A month that lost value (a write-down) has no column to draw: its detail gives the figure.
+  ...(Number(month.values[0]) < 0 ? { rows: [['Value change', money(month.values[0]!)] as const] } : {}),
 })))
 const interestGuides = computed(() => niceScale(Math.max(1, ...interestMonths.value.map(month => month.values[0]!)), 3).marks)
 
