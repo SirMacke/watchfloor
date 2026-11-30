@@ -4,7 +4,7 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'dr
 import type { Database } from '../client'
 import {
   account, accountSlugAlias, accountValuationMode, auditEvent, closeRevision, entity, institution, instrument, milestone, movement, movementTag, observation,
-  ownershipInterest, person, pocket, price, rule, tag, type NewObservation,
+  ownershipInterest, person, pocket, price, rule, tag, type Json, type NewObservation,
 } from '../schema'
 import { slugify, uniqueSlug } from '../slug'
 import { monthEnd, monthStart } from './dates'
@@ -281,6 +281,24 @@ export async function movementsInMonth(db: Database, month: string) {
 
 /** Every revision, oldest first per month. */
 export const allCloseRevisions = (db: Database) => db.select().from(closeRevision).orderBy(closeRevision.month, closeRevision.revisionNo)
+
+/**
+ * Every close revision without its pinned inputs. A revision's `inputs` holds the whole valuation data it was closed
+ * with (megabytes on a real instance), and loading all of them ran the web process out of memory once a few dozen
+ * months were closed. Only the `format` marker is kept, so `isEngineRevision` still works; anything that needs the
+ * inputs themselves loads the months it needs with `closeRevisionsOf`.
+ */
+export const closeRevisionHeads = (db: Pick<Database, 'select'>) => db.select({
+  id: closeRevision.id, month: closeRevision.month, revisionNo: closeRevision.revisionNo, supersedes: closeRevision.supersedes,
+  policyVersion: closeRevision.policyVersion, results: closeRevision.results, contentHash: closeRevision.contentHash,
+  reason: closeRevision.reason, createdAt: closeRevision.createdAt,
+  inputs: sql<Json>`jsonb_build_object('format', ${closeRevision.inputs}->'format')`.as('inputs'),
+}).from(closeRevision).orderBy(closeRevision.month, closeRevision.revisionNo)
+
+/** The full revisions (with inputs) of the given months, oldest first per month. */
+export const closeRevisionsOf = (db: Database, months: string[]) => months.length
+  ? db.select().from(closeRevision).where(inArray(closeRevision.month, months.map(monthStart))).orderBy(closeRevision.month, closeRevision.revisionNo)
+  : Promise.resolve([] as (typeof closeRevision.$inferSelect)[])
 
 // ─── Own categorisation rules (D-0033) ──────────────────────────────────────
 
