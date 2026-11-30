@@ -340,3 +340,46 @@ on 31 December.
   source, as a revision of the original. A value is skipped, with the reason, when the note's balance differs from
   the stored value, the accrued part is not within it, the account is not cash, or a later value replaced it.
   Closed months keep their revisions: no total changes.
+
+## D-0034 — Fund and ETP prices: entered by hand, or from a provider the owner turns on (2026-11-30)
+
+Broker holdings imported from trades were valued at their last trade price, and no provider priced funds or ETPs by
+ISIN. Research (`research/2026-11-30-fund-prices.md`): keyless data exists for Swedish funds and Nordic ETPs, but no
+free source is both official and licensed for automated use.
+
+- **By hand, always.** `POST /api/instruments/:id/prices` (`{ date, price, currency? }`) stores a price with provider
+  `manual`, in the instrument's own currency, dated no later than today. A second price for the same day is a
+  correction (a new row; the newest recorded wins); the same figure again stores nothing. `GET /api/instruments`
+  lists the instruments a position names, with the newest price and its source.
+- **Providers are opt-in.** `WATCHFLOOR_PRICE_PROVIDERS` names them in the order they are asked; empty (the default)
+  calls nothing. Built in: `dnb-am`, a fund company's own daily NAV file (its terms allow private use), and `avanza`,
+  the unofficial JSON Avanza's pages load (no terms found, may change without notice: the owner decides). Not built
+  in: Morningstar and Nasdaq (terms forbid automated capture), Yahoo (forbidden, and a currency bug), Nordnet and
+  justETF (forbidden).
+- **What is stored.** For each instrument a position row holds with a quantity and whose symbol is an ISIN, the
+  first provider that answers gives daily prices from the month it was first held to today (or the month it was last
+  held); the last price of each month is stored with that provider. A price in another currency than the
+  instrument's is not used. `POST /api/jobs/price-backfill` and `/price-refresh` run it; the daily scheduler runs the
+  refresh after the FX refresh when a provider is on. Idempotent per instrument, unit, provider and date.
+- **Valuation is unchanged.** The engine takes the newest price on or before a month end, whatever its source, so a
+  trade price stays the fallback for months no provider covers. The holdings table already says "At prices from …"
+  when a price is not a trade price.
+- **Holdings on the file's last day.** Positions rebuilt from trades were stored at month ends only, and a month end
+  after the import date was dropped, so a month's trades never showed until a file from the next month came. The
+  same holdings are now also stored on the file's last day.
+
+## D-0035 — P2P loan book from the platform's own export (2026-11-30)
+
+P2P pages had no balances, maturity or status: no loan-book statements existed, only values.
+
+- **From complete histories only.** Kameo, FundingPartner and SaveLend exports that start at the first deposit give,
+  per account and currency, uninvested cash and outstanding principal at cost at every month end and on the file's
+  last day, stored as `loan_book_statement` rows with no impairment. A statement already stored for the account, day
+  and currency is kept, so committing an archived import again only adds missing ones.
+- **What the files cannot say** is left empty: late principal and maturity bands (no file has them) and write-offs.
+  SaveLend's export does not say which claims were sold on (`Forward flow`) or written off, so their principal stays
+  in the principal at cost; the platform's own figures can be lower.
+- **A cent below zero.** A platform that rounds each repayment's principal split can leave cash or principal a few
+  hundredths below zero in a complete history; the dip is taken from the other figure, so the book's total stays.
+- **The page** takes each account's newest statement per currency (an export's last day differs between its
+  currencies) and sums the accounts per currency.

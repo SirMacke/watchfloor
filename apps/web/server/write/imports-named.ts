@@ -13,9 +13,9 @@
  * - **Reconstruction (plan §6 rule 2):** for an account with movements and a same-scope anchor balance,
  *   month-end values are walked from the anchor and stored as `reconstructed`. A month that already has a
  *   manual, statement, API or imported value for that scope is left alone.
- * - **Holdings (Avanza, Montrose):** month-end positions per instrument rebuilt from the trades are stored as
- *   `reconstructed` position rows, with the last trade price per instrument and month as prices, whatever the
- *   month-end cash toggle says (`holdings: false` turns them off). On an account valued as one total they are shown
+ * - **Holdings (Avanza, Montrose):** positions per instrument rebuilt from the trades, at month ends and on the file's
+ *   last day, are stored as `reconstructed` position rows, with the last trade price per instrument and month as
+ *   prices, whatever the month-end cash toggle says (`holdings: false` turns them off). On an account valued as one total they are shown
  *   on the account page and not counted; the total stays the valued figure.
  */
 import { createHash } from 'node:crypto'
