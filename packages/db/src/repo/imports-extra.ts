@@ -173,6 +173,31 @@ export async function heldInstruments(db: Database) {
   return [...out.values()].filter(e => e.from).map(({ held, ...e }) => ({ ...e, stillHeld: [...held.values()].some(Boolean) }))
 }
 
+export const instrumentById = async (db: Database, id: string) =>
+  (await db.select().from(instrument).where(eq(instrument.id, id)).limit(1))[0]
+
+/**
+ * Stores a price entered by hand (provider `manual`). Unlike provider prices, entering another price for the same
+ * day is a correction: it is stored as a new row, and the newest recorded row of a day wins in the valuation.
+ * Entering the same figure again stores nothing.
+ */
+export async function insertManualPrice(db: Database, row: { instrumentId: string, effectiveDate: string, unit: string, amount: string }) {
+  const [latest] = await db.select({ amount: price.amount }).from(price)
+    .where(and(eq(price.instrumentId, row.instrumentId), eq(price.unit, row.unit), eq(price.provider, 'manual'), eq(price.effectiveDate, row.effectiveDate)))
+    .orderBy(desc(price.recordedAt)).limit(1)
+  if (latest && Number(latest.amount) === Number(row.amount)) return { inserted: false, corrected: false }
+  await db.insert(price).values({ ...row, provider: 'manual' })
+  return { inserted: true, corrected: !!latest }
+}
+
+/** The newest price of each instrument (any provider), by effective date and then by when it was recorded. */
+export async function latestPrices(db: Database, instrumentIds: string[]) {
+  if (!instrumentIds.length) return new Map<string, { date: string, amount: string, unit: string, provider: string }>()
+  const rows = await db.select({ instrumentId: price.instrumentId, date: price.effectiveDate, amount: price.amount, unit: price.unit, provider: price.provider })
+    .from(price).where(inArray(price.instrumentId, instrumentIds)).orderBy(price.effectiveDate, price.recordedAt)
+  return new Map(rows.map(r => [r.instrumentId, { date: String(r.date).slice(0, 10), amount: r.amount, unit: r.unit, provider: r.provider }]))
+}
+
 /** Latest stored price date per instrument and provider. */
 export async function latestPriceDates(db: Database, provider: string) {
   const rows = await db.select({ instrumentId: price.instrumentId, latest: sql<string>`max(${price.effectiveDate})` }).from(price)

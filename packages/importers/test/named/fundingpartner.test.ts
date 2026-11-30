@@ -83,6 +83,8 @@ describe('FundingPartner past transactions', async () => {
     ]])
     expect(r.warnings.map((w) => w.code)).not.toContain('partial-history')
     expect(r.balances[0]).toMatchObject({ cash: '-0.01', loans: '899.98', value: '899.97', complete: true })
+    // A loan book cannot hold negative cash: the cent comes off the principal, the book's total stays.
+    expect(r.loanBook!.at(-1)).toMatchObject({ cash: '0', principal: '899.97' })
   })
 
   it('runs end to end from the workbooks with one source per currency', async () => {

@@ -1,3 +1,4 @@
+import { Money } from '../shared.js'
 import type { LoanBookCandidate } from './common.js'
 import { monthEndsBetween } from './reconstruct.js'
 
@@ -21,8 +22,22 @@ export function loanBookPoints(accountRef: string, currency: string, days: Reado
   for (const monthEnd of monthEndsBetween(dates[0]!, last)) {
     if (monthEnd > last) break
     while (index + 1 < dates.length && dates[index + 1]! <= monthEnd) index += 1
-    out.push({ accountRef, date: monthEnd, currency, ...days.get(dates[index]!)! })
+    out.push({ accountRef, date: monthEnd, currency, ...nonNegative(days.get(dates[index]!)!) })
   }
-  if (out.at(-1)?.date !== last) out.push({ accountRef, date: last, currency, ...days.get(last)! })
+  if (out.at(-1)?.date !== last) out.push({ accountRef, date: last, currency, ...nonNegative(days.get(last)!) })
   return out
+}
+
+/**
+ * A platform that rounds each repayment's principal split can leave cash or principal a few hundredths below zero
+ * in a complete history. Neither can be negative, so the dip is taken from the other figure: the book's total stays.
+ */
+function nonNegative(day: LoanBookDay): LoanBookDay {
+  const cash = new Money(day.cash)
+  const principal = new Money(day.principal)
+  const total = cash.plus(principal)
+  if (total.isNegative()) return { cash: '0', principal: '0' }
+  if (cash.isNegative()) return { cash: '0', principal: total.toFixed() }
+  if (principal.isNegative()) return { cash: total.toFixed(), principal: '0' }
+  return day
 }

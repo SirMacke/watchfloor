@@ -603,16 +603,21 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   const ids = new Set(infos.map(i => i.row.id))
   const current = model.currentMonth
   const cutoff = endOf(current)
-  const statements = model.rows.loanBookStatement.filter(s => ids.has(s.accountId) && s.effectiveDate <= cutoff)
-  const date = statements.map(s => s.effectiveDate).sort().at(-1)
-  const latest = statements.filter(s => s.effectiveDate === date)
+  // The newest statement of each account and currency: an export's last day differs between its currencies.
+  const newest = new Map<string, Row<'loanBookStatement'>>()
+  for (const s of model.rows.loanBookStatement) {
+    if (!ids.has(s.accountId) || s.effectiveDate > cutoff) continue
+    const key = `${s.accountId}|${s.currency}`
+    if ((newest.get(key)?.effectiveDate ?? '') < s.effectiveDate) newest.set(key, s)
+  }
+  const latest = [...newest.values()]
   const at = asOfMonth(model, current)
   const fxOf = (currency: string) => resolveFx(fxInputs(model, current), currency, model.policy, at)?.rate ?? new Num(0)
   const inBase = (currency: string, value: string | Dec) => num(value as string).times(fxOf(currency))
-  const of = (currency: string) => latest.find(s => s.currency === currency)
-  const sek = of(model.policy.baseCurrency), eur = of('EUR')
+  const inCurrency = (currency: string, pick: (s: Row<'loanBookStatement'>) => Dec) =>
+    latest.filter(s => s.currency === currency).reduce((sum, row) => sum.plus(pick(row)), new Num(0))
   const line = (pick: (s: Row<'loanBookStatement'>) => Dec) => ({
-    sek: sek ? pick(sek) : new Num(0), eur: eur ? pick(eur) : new Num(0),
+    sek: inCurrency(model.policy.baseCurrency, pick), eur: inCurrency('EUR', pick),
     total: latest.reduce((s, row) => s.plus(inBase(row.currency, pick(row))), new Num(0)),
   })
   const rows: [string, ReturnType<typeof line>][] = [
@@ -642,7 +647,12 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   })
   const events = model.rows.loanBookEvent.filter(e => ids.has(e.accountId)).sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))
   const claim = events.find(e => e.kind === 'default')
-  const bands = sek?.maturityBands ?? {}
+  // Maturity bands are in the base currency, as statements state them; summed over the accounts that have them.
+  const bands: Record<string, string> = {}
+  for (const s of latest) {
+    if (s.currency !== model.policy.baseCurrency || !s.maturityBands) continue
+    for (const [band, value] of Object.entries(s.maturityBands)) bands[band] = num(bands[band] ?? '0').plus(value).toFixed()
+  }
   return {
     ...base(model, infos), kind: 'p2p',
     liquid: amount(rows[0]![1].total), overdue: amount(late.plus(impairment)),

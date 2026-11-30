@@ -9,7 +9,7 @@ import type {
 } from '../shared/types/imports'
 import { KEEPS_READ_MODEL } from '../server/write/routes'
 import type { CreatedResponse, EntryContext, ImportPreview, ImportResult } from '../shared/types/write'
-import type { BrokerDetail } from '../shared/types/dashboard'
+import type { BrokerDetail, P2PDetail } from '../shared/types/dashboard'
 import { NAMED_FORMAT_INFO, NAMED_FORMATS } from '@watchfloor/importers'
 import { decryptEnvelope, encryptEnvelope, loadKeyRing, parseKeyRing } from '../server/utils/crypto'
 import { resetArchiveConfig } from '../server/write/imports-archive'
@@ -145,6 +145,17 @@ describe('named imports', () => {
     expect(kameoTotals.map(o => [o.effectiveDate, Number(o.amount)]).sort().at(-1)).toEqual(['2025-02-25', 7045])
     const kameoBook = (await client.db.select().from(schema.loanBookStatement)).filter(b => b.accountId === kameoSek)
     expect(kameoBook.map(b => [b.effectiveDate, b.currency, Number(b.cash), Number(b.principal)]).sort()).toEqual([['2025-01-31', 'SEK', 6000, 4000], ['2025-02-25', 'SEK', 3545, 3500]])
+
+    // One account for both currencies: the page takes each currency's newest statement (SEK ends 25 Feb, NOK too here).
+    const kameoBoth = await account('Kameo both', { ...p2p, currencies: ['SEK', 'NOK'] })
+    const bothRequest = { files: [upload('kameo-transactions.csv')], named: { format: 'kameo-transactions', mapping: { 'kameo:SEK': kameoBoth, 'kameo:NOK': kameoBoth } } }
+    const bothPreview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', bothRequest)
+    expect((await ok<NamedImportResult>('POST', '/api/imports/named', { ...bothRequest, token: bothPreview.token })).loanBook).toBe(3)
+    await client.db.insert(schema.fxRate).values({ base: 'NOK', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '1', recordedAt: '2025-01-01T00:00:00Z' })
+    const both = accountDetail(await buildModel(client, new Date('2026-02-10T12:00:00Z')), kameoBoth) as P2PDetail
+    expect(both.balances.map(b => [b.label, b.sek, b.total])).toEqual([
+      ['Uninvested cash', '3545', '4525'], ['Principal', '3500', '3500'], ['Impairment', '0', '0'], ['Book value', '7045', '8025'],
+    ])
 
     const fpSek = await account('FundingPartner SEK', p2p)
     const fpEur = await account('FundingPartner EUR', { ...p2p, currencies: ['EUR'] })

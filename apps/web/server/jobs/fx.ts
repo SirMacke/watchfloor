@@ -83,6 +83,9 @@ export function configureMarket(next: MarketConfig) {
   Object.assign(config, next)
 }
 
+/** The injected fetch and sleep (tests), for every market-data client. */
+export const marketHttp = () => ({ ...(config.fetch ? { fetch: config.fetch } : {}), ...(config.sleep ? { sleep: config.sleep } : {}) })
+
 /** Riksbank, Frankfurter, ECB; `WATCHFLOOR_RIKSBANK_API_KEY` lifts the anonymous rate limit. */
 export const fxProviders = () => createFxProviders({
   ...(config.fetch ? { fetch: config.fetch } : {}), ...(config.sleep ? { sleep: config.sleep } : {}),
