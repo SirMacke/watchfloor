@@ -33,13 +33,13 @@ const props = withDefaults(defineProps<{
   guides?: number[]
   label: string
   cursor?: 'band' | 'line'
+  /** The word for a month's detail. Left out, it is what `monthMarks` says of the months given. */
   status?: (month: ColumnMonth) => string
-}>(), {
-  tick: 0, guides: undefined, cursor: 'band',
-  status: (month: ColumnMonth) => month.state === 'open' ? 'Not closed' : month.state === 'backfill' ? 'Backfilled' : 'Closed',
-})
+}>(), { tick: 0, guides: undefined, cursor: 'band', status: undefined })
 
 const total = (month: ColumnMonth) => month.values.reduce((sum, value) => sum + value, 0)
+const own = computed(() => monthMarks(props.months, total))
+const statusOf = (month: ColumnMonth) => props.status ? props.status(month) : own.value.status(month)
 const marks = computed(() => {
   if (props.guides) return props.guides
   const step = props.tick || 1
@@ -47,7 +47,7 @@ const marks = computed(() => {
   return Array.from({ length: Math.round(ceiling / step) + 1 }, (_, index) => index * step)
 })
 const tips = computed<MonthMark[]>(() => props.months.map(month => ({
-  year: month.year, month: month.month, status: props.status(month), value: money(total(month)),
+  year: month.year, month: month.month, status: statusOf(month), value: money(total(month)),
   rows: [
     // Read like the column: top segment first, each with its colour; series that hold nothing that month are left out.
     ...(props.series.length > 1 ? props.series.map((key, index) => [key.label, money(month.values[index] ?? 0), (key.hollow ? 'hollow:' : '') + key.color] as const)

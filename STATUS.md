@@ -45,10 +45,14 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   lists its currencies when there are several, and gives money in and out month by month. A broker page sums
   up the last twelve months (paid in, taken out, growth) and lists money in and out (deposits, withdrawals,
   payouts; one day's payouts as one row) without the rows that moved nothing. An emptied or closed account is its history. No cost is shown for a coin without a purchase
-  on record. A chart marks a month (faint, dashed) only when that tells months apart: the month in progress,
-  and finished months that are not closed when closed ones are on screen; its key names what is marked
-  (`monthMarks` in `apps/web/app/utils/monthMarks.ts`). `apps/web/test/account-pages-check.mjs` checks every
-  account kind in a browser at 1440 and 390 px.
+  on record. `apps/web/test/account-pages-check.mjs` checks every account kind in a browser at 1440 and 390 px.
+- **Marking months (D-0037, D-0038):** one rule for every chart of months (account and class pages, the Overview
+  and its drill-down, Cash flow), in `monthMarks` (`apps/web/app/utils/monthMarks.ts`). A month is set apart
+  (faint, dashed) only when that tells months apart: the month in progress, and finished months that are not
+  closed when closed ones are on screen. The chart's key names what is marked, and a month's detail says "Not
+  closed" only next to closed months. Where nothing is closed, only the month in progress is marked, and Cash
+  flow (finished months only) marks none and says in one line that its figures are provisional. The check above
+  also runs against an instance without closes (`UNCLOSED_URL`).
 - **Addresses (D-0025):** accounts at `/accounts/<slug>`, asset classes at `/assets/<class>`. The slug follows
   the account's name; account ids, slugs from before a rename and the old `/accounts/<class>` pages redirect
   with a 301. The API takes a slug or an id.
@@ -77,7 +81,7 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   of accounts covered and names the others, and a note under the chart counts the partial months
   (`apps/web/test/cashflow-partial-check.mjs` checks it in a browser at 1440 and 390 px). PDF
   statements and every named export record the months they list completely: an export over the period it states
-  (file name, report year or summary), months without rows included (D-0031; evidence per format in
+  (file name, report year or summary; also the per-currency files of Wise's yearly zip), months without rows included (D-0031; evidence per format in
   `docs/importers/README.md`); `POST /api/imports/archive/coverage` (`{"apply": true}`) records them for imports from
   before. A cash account marked savings only is not waited for (D-0032); P2P and broker accounts never are.
 - **Own categorisation rules (D-0033):** words in a movement's text → a category or an own transfer, kept in the
@@ -97,7 +101,10 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   file's last day, so a month's trades show before its month end.
 - **P2P loan book (D-0035):** Kameo, FundingPartner and SaveLend imports with a complete history store uninvested cash and
   principal at cost at each month end and on the file's last day, so the P2P pages have balances and a status split.
-  Committing an archived import again adds them. The page takes each currency's newest statement.
+  Committing an archived import again adds them. The page takes each currency's newest statement and gives each
+  currency the book holds its own column, in its own currency, beside the total in kronor (D-0038). Kameo and
+  FundingPartner keep each currency's book separate; sent to one account valued by components, each currency's
+  total is that currency's part of it.
 - **Broker deposits and payouts:** only deposits, withdrawals, dividends and interest, in the base currency, one row per
   day of payouts (eToro listed its trades there, and USD amounts under a SEK label).
 - **Speed:** previews and inspections no longer drop the read model, a write rebuilds it in the background straight
@@ -132,13 +139,15 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   holdings would need rebuilding from Open Position and Closed Positions rows by Position ID, and leveraged or short
   rows would need their equity worked out.
 - P2P loan books have no late principal or maturity bands (no export has them), and SaveLend's principal at cost keeps
-  claims sold on or written off. The P2P balances table has SEK and EUR columns; other currencies count in the total
-  only.
+  claims sold on or written off. Maturity bands are read from the statement in the reporting currency only.
+- A Kameo or FundingPartner account that gets several currencies and is valued as one total counts only the
+  latest currency's total in its value (the preview says so). It has to be valued per holding from its opening date
+  (`modeFrom` in `PATCH /api/accounts/<id>`; the account form switches from today only), with the archived import
+  committed again, or split into one account per currency; nothing converts an existing account by itself.
 - A broker account valued by its total has no screen to record positions by hand: they come from an importer.
   Until then its history stays undivided.
 - A broker page's "Growth" of the last twelve months takes transfers as money paid in or taken out: a deposit
   that was imported as something else, or not imported, counts as growth.
-- A P2P page's loan book reads the statement's SEK and EUR lines; a book in another currency is in the total only.
 - The month chart of a P2P page cannot draw a month of negative interest (a write-down): the column is left out
   and the twelve-month total still counts it; the month's detail gives the figure.
 - A read-model rebuild after a data change still reloads every table: about 3 s on PGlite at real scale, most of it
