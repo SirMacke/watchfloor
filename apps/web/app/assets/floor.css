@@ -469,7 +469,7 @@ a.account-key-item:hover span:first-of-type { text-decoration: underline; text-u
 .swatch-outline { border: 1px solid var(--quiet); background: none; }
 /* The top of a column that is counted but set apart (accrued interest not paid out yet): a lighter step of its colour. */
 .column-cap { fill: color-mix(in srgb, var(--cap-of) 50%, #fff); }
-/* Account charts (D-0034). A month whose figures can still change: a faint column with a dashed outline, as on
+/* Account charts (D-0036). A month whose figures can still change: a faint column with a dashed outline, as on
    Cash flow. A remainder (value that holdings and cash do not explain): an outline with a faint fill. Each has
    a swatch of the same make for the chart's key. */
 .column-provisional { fill-opacity: .24; stroke-width: 1; stroke-dasharray: 3 2.5; }

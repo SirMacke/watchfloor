@@ -6,6 +6,7 @@
 import { closePolicy, localDate } from '../write/context'
 import { useDatabase } from '../services/db'
 import { fxProviders, syncFx } from './fx'
+import { instrumentPriceProviders, syncInstrumentPrices } from './prices'
 import { startJob } from './runner'
 
 const CHECK_MS = 10 * 60 * 1000
@@ -41,6 +42,11 @@ export function tick(now = new Date()) {
   startJob('fx-refresh', 'schedule', async () => syncFx((await useDatabase()).db, {
     mode: 'refresh', target: policy.baseCurrency ?? 'SEK', today, providers: fxProviders(),
   }))
+  // Fund and ETP prices, only where the instance turned a provider on (D-0034).
+  const providers = instrumentPriceProviders()
+  if (providers.length) {
+    startJob('price-refresh', 'schedule', async () => syncInstrumentPrices((await useDatabase()).db, { mode: 'refresh', today, providers }))
+  }
   return true
 }
 

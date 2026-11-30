@@ -9,7 +9,7 @@ import type {
 } from '../shared/types/imports'
 import { KEEPS_READ_MODEL } from '../server/write/routes'
 import type { CreatedResponse, EntryContext, ImportPreview, ImportResult } from '../shared/types/write'
-import type { BrokerDetail } from '../shared/types/dashboard'
+import type { BrokerDetail, P2PDetail } from '../shared/types/dashboard'
 import { NAMED_FORMAT_INFO, NAMED_FORMATS } from '@watchfloor/importers'
 import { decryptEnvelope, encryptEnvelope, loadKeyRing, parseKeyRing } from '../server/utils/crypto'
 import { resetArchiveConfig } from '../server/write/imports-archive'
@@ -65,12 +65,13 @@ async function importTwice(files: ReturnType<typeof upload>[], assign: (key: str
   expect(result.inserted.observations).toBe(preview.counts.observations)
   expect(result.reconstructed).toBe(preview.reconstructed)
   expect(result.holdings).toBe(preview.holdings)
+  expect(result.loanBook).toBe(preview.loanBook)
 
   const again = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', request)
-  expect(again).toMatchObject({ alreadyImported: true, token: preview.token, reconstructed: 0, holdings: 0, links: [] })
+  expect(again).toMatchObject({ alreadyImported: true, token: preview.token, reconstructed: 0, holdings: 0, loanBook: 0, links: [] })
   expect(again.duplicates.existing).toBe(preview.counts.movements + preview.counts.observations)
   const second = await ok<NamedImportResult>('POST', '/api/imports/named', { ...request, token: again.token })
-  expect(second).toMatchObject({ importId: result.importId, inserted: { movements: 0, observations: 0 }, reconstructed: 0, holdings: 0, prices: 0, linked: 0 })
+  expect(second).toMatchObject({ importId: result.importId, inserted: { movements: 0, observations: 0 }, reconstructed: 0, holdings: 0, prices: 0, loanBook: 0, linked: 0 })
   const remembered = await ok<NamedInspectResponse>('POST', '/api/imports/named/inspect', { files })
   for (const s of remembered.sources) expect(s.rememberedAccountId).toBe(mapping[s.key] ?? null)
   return { inspected, preview, result }
@@ -97,6 +98,9 @@ describe('named imports', () => {
     const savelend = await importTwice([upload('savelend-primary.csv'), upload('savelend-andra-depa.csv')],
       key => key === 'savelend:primary' ? primary : second, { reconstruct: false })
     expect(savelend.result.linked).toBe(2)
+    const book = (await client.db.select().from(schema.loanBookStatement)).filter(b => b.accountId === primary || b.accountId === second)
+    expect(book.map(b => [b.accountId === primary ? 'primary' : 'second', b.effectiveDate, Number(b.cash), Number(b.principal), Number(b.impairment)]).sort())
+      .toEqual([['primary', '2025-01-31', 4254.0226, 750, 0], ['primary', '2025-02-28', 3374.2605, 630, 0], ['second', '2025-02-27', 100.75, 900, 0]])
 
     const wise = await account('Wise', { mode: 'components', type: 'multi_currency', currencies: ['EUR', 'SEK', 'USD'] })
     const w = await importTwice(['wise-EUR.csv', 'wise-SEK.csv', 'wise-USD.csv'].map(f => upload(f)), () => wise)
@@ -114,6 +118,10 @@ describe('named imports', () => {
     expect(e.inspected.format).toBe('etoro-statement')
     const totals = (await client.db.select().from(schema.observation)).filter(o => o.accountId === etoro)
     expect(totals.map(o => [o.scope, o.effectiveDate, Number(o.amount)]).sort()).toEqual([['account_total', '2024-12-31', 0], ['account_total', '2025-02-28', 430.55]])
+    // Deposits and payouts: no trades, fees or copy rows, and the USD amounts in SEK.
+    await client.db.insert(schema.fxRate).values({ base: 'USD', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '10', recordedAt: '2025-01-01T00:00:00Z' })
+    const detail = accountDetail(await buildModel(client, new Date('2026-02-10T12:00:00Z')), etoro) as BrokerDetail
+    expect(detail.flows.map(f => [f.type, f.amount])).toEqual([['Withdrawal', '-1000'], ['Dividend', '12'], ['Deposit', '5000']])
   }, 60_000)
 
   it('Montrose, Kameo, FundingPartner and Revolut import idempotently with their transfers linked', async () => {
@@ -135,6 +143,21 @@ describe('named imports', () => {
     const kameoTotals = (await client.db.select().from(schema.observation)).filter(o => o.accountId === kameoSek && o.sourceKind === 'import')
     expect(kameoTotals.every(o => o.scope === 'account_total')).toBe(true)
     expect(kameoTotals.map(o => [o.effectiveDate, Number(o.amount)]).sort().at(-1)).toEqual(['2025-02-25', 7045])
+    const kameoBook = (await client.db.select().from(schema.loanBookStatement)).filter(b => b.accountId === kameoSek)
+    expect(kameoBook.map(b => [b.effectiveDate, b.currency, Number(b.cash), Number(b.principal)]).sort()).toEqual([['2025-01-31', 'SEK', 6000, 4000], ['2025-02-25', 'SEK', 3545, 3500]])
+
+    // One account for both currencies: the page takes each currency's newest statement (SEK ends 25 Feb, NOK too here).
+    const kameoBoth = await account('Kameo both', { ...p2p, currencies: ['SEK', 'NOK'] })
+    const bothRequest = { files: [upload('kameo-transactions.csv')], named: { format: 'kameo-transactions', mapping: { 'kameo:SEK': kameoBoth, 'kameo:NOK': kameoBoth } } }
+    const bothPreview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', bothRequest)
+    expect((await ok<NamedImportResult>('POST', '/api/imports/named', { ...bothRequest, token: bothPreview.token })).loanBook).toBe(3)
+    await client.db.insert(schema.fxRate).values({ base: 'NOK', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '1', recordedAt: '2025-01-01T00:00:00Z' })
+    const both = accountDetail(await buildModel(client, new Date('2026-02-10T12:00:00Z')), kameoBoth) as P2PDetail
+    // The export states cash and principal. It says nothing of what is late or impaired: no row or status of zeros (D-0036).
+    expect(both.book!.balances.map(b => [b.label, b.sek, b.total])).toEqual([
+      ['Uninvested cash', '3545', '4525'], ['Principal', '3500', '3500'], ['Book value', '7045', '8025'],
+    ])
+    expect([both.book!.states, both.book!.maturity, both.book!.overdue, both.recovery]).toEqual([[], [], null, null])
 
     const fpSek = await account('FundingPartner SEK', p2p)
     const fpEur = await account('FundingPartner EUR', { ...p2p, currencies: ['EUR'] })

@@ -1,6 +1,7 @@
 /**
  * Job routes (in the write route table, so they go through the same gate, JSON check and audit):
- * `GET /api/jobs`, `POST /api/jobs/fx-backfill`, `POST /api/jobs/fx-refresh`, `POST /api/jobs/kraken`.
+ * `GET /api/jobs`, `POST /api/jobs/fx-backfill`, `POST /api/jobs/fx-refresh`, `POST /api/jobs/kraken`,
+ * `POST /api/jobs/price-backfill`, `POST /api/jobs/price-refresh`.
  * FX jobs run in the background and return the run at once; poll `GET /api/jobs`. A Kraken archive is parsed
  * and stored within the request.
  */
@@ -11,6 +12,7 @@ import { fileBytes } from '../write/imports-files'
 import * as v from '../write/validate'
 import { fxProviders, syncFx } from './fx'
 import { importKrakenArchive } from './kraken'
+import { instrumentPriceProviders, syncInstrumentPrices } from './prices'
 import { listRuns, startJob, waitForJob } from './runner'
 import { nextRun, refreshTime, schedulerEnabled } from './scheduler'
 
@@ -33,6 +35,20 @@ const fxJob = (mode: 'backfill' | 'refresh'): WriteHandler<JobRun> => async (ctx
 }
 export const fxBackfillHandler = fxJob('backfill')
 export const fxRefreshHandler = fxJob('refresh')
+
+/** Prices for held funds and ETPs from the providers turned on in `WATCHFLOOR_PRICE_PROVIDERS` (D-0034). */
+const priceJob = (mode: 'backfill' | 'refresh'): WriteHandler<JobRun> => async (ctx) => {
+  v.object(ctx.body ?? {}, [])
+  const providers = instrumentPriceProviders()
+  if (!providers.length) throw new WriteError(409, 'not_configured', 'No price provider is turned on: set WATCHFLOOR_PRICE_PROVIDERS, or enter prices by hand')
+  const today = localDate(ctx.now())
+  const db = ctx.db
+  const run = startJob(mode === 'backfill' ? 'price-backfill' : 'price-refresh', 'manual', () => syncInstrumentPrices(db, { mode, today, providers }))
+  await audit(ctx, `job.price-${mode}`, run.id)
+  return run
+}
+export const priceBackfillHandler = priceJob('backfill')
+export const priceRefreshHandler = priceJob('refresh')
 
 export const krakenHandler: WriteHandler<JobRun> = async (ctx) => {
   const body = v.object(ctx.body, ['fileName', 'content', 'pair'])

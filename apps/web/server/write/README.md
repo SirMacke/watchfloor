@@ -17,7 +17,8 @@ runs them through the real gate decision (`authorize`) on in-memory PGlite.
 | `POST /api/imports/inspect`, `/preview`, `POST /api/imports` | CSV header sniff (returns the detected `encoding`; a file with no header columns or binary content is refused with 422 `unreadable`); parse + compare; commit with the preview token. Without `csv.encoding` the file is read as UTF-8, else Windows-1252 |
 | `POST /api/imports/named/inspect`, `/named/preview`, `POST /api/imports/named` | Named formats (`NAMED_FORMATS` in `@watchfloor/importers`): detect + source accounts; map + compare; commit (`imports-named.ts`) |
 | `GET /api/imports/archive`, `POST /api/imports/archive/reparse` | Recent imports with archive state and a display `label` from the registry; decrypt an archived import and preview it again |
-| `GET /api/jobs`, `POST /api/jobs/fx-backfill`, `/fx-refresh`, `/kraken` | Market-data jobs (`server/jobs/README.md`) |
+| `GET /api/jobs`, `POST /api/jobs/fx-backfill`, `/fx-refresh`, `/kraken`, `/price-backfill`, `/price-refresh` | Market-data jobs (`server/jobs/README.md`) |
+| `GET /api/instruments`, `POST /api/instruments/:id/prices` | Held instruments with their newest price and its source; a price entered by hand, `{ date, price, currency? }`, in the instrument's currency (D-0034) |
 | `POST /api/closes`, `POST /api/closes/corrections` | Close a month; superseding revisions with a reason |
 | `POST /api/tags`, `PUT /api/movements/:id/tags`, `POST /api/milestones`, `DELETE /api/milestones/:id` | Tags and milestones |
 | `GET /api/rules`, `POST /api/rules`, `PATCH /api/rules/:id`, `DELETE /api/rules/:id` | Own categorisation rules (D-0033): `{ match, category }` or `{ match, flow }`, `enabled` |

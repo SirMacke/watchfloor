@@ -57,6 +57,20 @@ describe('SaveLend transactions', () => {
     expect(book.observations.filter((o) => o.scope === 'account_total').map((o) => o.amount)).toEqual(['5004.0226', '4004.2605'])
   })
 
+  it("gives each portfolio's loan book at month ends and on its last day", () => {
+    expect(result.loanBook).toEqual([
+      { accountRef: 'savelend:primary', date: '2025-01-31', currency: 'SEK', cash: '4254.0226', principal: '750' },
+      { accountRef: 'savelend:primary', date: '2025-02-28', currency: 'SEK', cash: '3374.2605', principal: '630' },
+      { accountRef: 'savelend:andra-depa', date: '2025-02-27', currency: 'SEK', cash: '100.75', principal: '900' },
+    ])
+  })
+
+  it('gives no loan book for a file that starts after the first deposit', () => {
+    const partial = parseSavelendTransactions([{ portfolio: 'late', input: 'Belopp,Typ,Datum, Valuta\n120.0000,Kapitalbelopp,2025-02-28, SEK\n' }])
+    expect(partial.loanBook).toEqual([])
+    expect(partial.warnings).toContainEqual(expect.objectContaining({ code: 'loan-book-unknown' }))
+  })
+
   it('rejects files that are not SaveLend exports', () => {
     expect(() => parseSavelendTransactions([{ portfolio: 'x', input: 'Date,Amount\n2025-01-01,1\n' }])).toThrow(ImportParseError)
   })

@@ -1,4 +1,4 @@
-// Checks the account pages of every kind (D-0034), by mouse at 1440 px and by touch at 390 px, on the synthetic
+// Checks the account pages of every kind (D-0036), by mouse at 1440 px and by touch at 390 px, on the synthetic
 // demo seed:
 //   - a section is on the page only when there is data for it: no table of zeros, no empty box, and no side
 //     column that holds one small thing beside a blank;
@@ -97,9 +97,9 @@ async function run(label, context, touch) {
   check(`${label} social: the month's detail says it is in progress`, detail.text, value => value.includes('In progress') && !value.includes('Not closed'))
   check(`${label} social: the detail is ${touch ? 'docked' : 'floating'}`, detail.docked, touch)
   const amounts = (await page.locator('.broker-flows tbody td:last-child').allInnerTexts()).map(flat)
-  check(`${label} social: money in and out lists seven movements`, amounts.length, 7)
+  check(`${label} social: money in and out lists six rows, one day's dividends as one`, [amounts.length, await text('.broker-flows tbody tr:first-child')], ([rows, first]) => rows === 6 && first.includes('2 payments'))
   check(`${label} social: none of them a zero`, amounts.filter(value => /^[+−-]?0$/.test(value)), list => list.length === 0)
-  check(`${label} social: and says how many rows moved nothing`, await text('.flows-omitted'), '4 entries on record have no amount and are not listed.')
+  check(`${label} social: and says how many rows moved nothing`, await text('.flows-omitted'), '1 entry on record has no amount and is not listed.')
   check(`${label} social: the last twelve months add up`, await text('.broker-year .money-steps'), value => /^Value 12 months ago [\d ]+ Growth \+[\d ]+ Value now [\d ]+$/.test(value))
 
   // 2. A broker account whose holdings do not explain all of its value.
@@ -133,6 +133,7 @@ async function run(label, context, touch) {
   check(`${label} crowd: then interest and money in and out`, (await page.locator('.book-grid h2').allInnerTexts()).map(flat).join(), 'Interest received,Money in and out')
   check(`${label} crowd: two deposits`, await count('.book-flows tbody tr'), 2)
   await open('p2p')
+  check(`${label} crowd: the old recovery row is no money in or out`, (await page.locator('.book-flows').innerText()).includes('Reallocation'), false)
   check(`${label} p2p: the loan book is whole`, (await page.locator('.book-grid h2').allInnerTexts()).map(flat).join(), 'Balances,Maturity,Status,Recovery,Value history,Money in and out')
   check(`${label} p2p: interest leads`, await text('.summary-chart h2'), 'Interest received')
   check(`${label} p2p: book value with what is liquid and overdue`, await text('.summary-value'), value => /^Book value [\d ]+SEK Liquid · cash only [\d ]+ SEK Overdue · excluded [\d ]+ SEK$/.test(value))

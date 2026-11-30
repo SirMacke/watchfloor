@@ -187,19 +187,23 @@ export interface SeriesKey {
   /** The page behind the series, when it has one: an account (`/accounts/<slug>`), or the class page for "Other accounts". */
   href?: string
   /**
-   * A remainder, not a holding: what an account's value exceeds its holdings and known cash by (D-0034). Drawn as
+   * A remainder, not a holding: what an account's value exceeds its holdings and known cash by (D-0036). Drawn as
    * an outline in `color` with a faint fill, in the chart and in its key.
    */
   hollow?: true
 }
 
-/** One row of an account's money in and out: a deposit, a withdrawal, interest, a dividend. Never a zero amount. */
+/**
+ * One row of an account's money in and out: a deposit, a withdrawal, interest or dividends. Trades, corporate
+ * actions and fees are not money in or out and are never listed, nor is a movement with a zero amount.
+ */
 export interface MoneyFlow {
   /** `YYYY-MM-DD`. */
   date: string
   type: string
+  /** The other party, or "n payments" for the payouts of one day folded into one row. */
   detail: string
-  /** In the reporting currency, at the rate of the movement's own day. */
+  /** In the reporting currency, at the rate of the movement's own day, with up to two decimals. */
   amount: Amount
 }
 
@@ -232,7 +236,7 @@ export interface BrokerDetail extends DetailBase {
     /**
      * Set on the last rows when they are not holdings. `cash`: money in the account, from a cash balance on record.
      * `unexplained`: the account's value minus the holdings at their prices and any known cash, named for what
-     * it holds: "Price change and cash", or "Price change" when the cash is on record (D-0034). The page lists
+     * it holds: "Price change and cash", or "Price change" when the cash is on record (D-0036). The page lists
      * it under the holdings, above the total.
      */
     rest?: 'cash' | 'unexplained'
@@ -264,7 +268,7 @@ export interface BrokerDetail extends DetailBase {
   year: { opening: Amount; paidIn: Amount; takenOut: Amount; growth: Amount | null } | null
   /** The latest deposits, withdrawals, dividends and other money movements, newest first. */
   flows: MoneyFlow[]
-  /** Movements on record with a zero amount (a position opened, a dividend of nothing): not listed in `flows`. */
+  /** Deposits, withdrawals and payouts on record with a zero amount: not listed in `flows`. */
   flowsOmitted: number
 }
 
@@ -297,7 +301,7 @@ export interface CryptoDetail extends DetailBase {
 /**
  * A P2P account. Every one has a value history, the interest of the last twelve months and its money in and
  * out. The loan book (`book`) and the recovery of a defaulted claim are there only when the data is: an account
- * followed by its value alone has neither, and its page shows no table of zeros (D-0034).
+ * followed by its value alone has neither, and its page shows no table of zeros (D-0036).
  */
 export interface P2PDetail extends DetailBase {
   kind: 'p2p'
@@ -317,11 +321,14 @@ export interface P2PDetail extends DetailBase {
   /** From the latest loan-book statement; null when no statement is on record. */
   book: {
     liquid: Amount
-    overdue: Amount
+    /** Late and impaired principal; null when no statement says what is late or impaired. */
+    overdue: Amount | null
     fx: { pair: string; rate: Amount }
+    /** Uninvested cash, principal, the impairment when there is one, and the book value. */
     balances: { label: string; sek: Amount; eur: Amount; total: Amount; isTotal?: boolean }[]
     /** Empty when the statement gives no maturity bands. */
     maturity: { label: string; value: Amount }[]
+    /** Empty when no statement says what is late or impaired (a book built from a platform's export, D-0035). */
     states: { label: string; value: Amount; tone: 'performing' | 'late' | 'default' }[]
   } | null
   /** A defaulted claim and what came back of it; null when no such event is on record. */

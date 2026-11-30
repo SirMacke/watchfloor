@@ -5,7 +5,7 @@ import type { P2PDetail } from '#shared/types/dashboard'
  * A P2P account. Every one has its value over time, the interest of the last twelve months and its money in and
  * out. An account with loan-book statements adds balances by currency, maturity, status and the recovery of a
  * defaulted claim. A section is on the page only when there is data for it: an account followed by its value
- * alone gets a page of what is known, never tables of zeros (D-0034).
+ * alone gets a page of what is known, never tables of zeros (D-0036).
  */
 const props = defineProps<{ detail: P2PDetail }>()
 
@@ -37,7 +37,7 @@ const interestGuides = computed(() => niceScale(Math.max(1, ...interestMonths.va
 /** The EUR column shows only when something is held in EUR. */
 const eur = computed(() => Boolean(book.value?.balances.some(row => Number(row.eur) !== 0)))
 const longest = computed(() => Math.max(1, ...(book.value?.maturity ?? []).map(band => Number(band.value))))
-const hasStates = computed(() => Boolean(book.value?.states.some(state => Number(state.value) !== 0)))
+const hasStates = computed(() => Boolean(book.value?.states.length))
 const paidIn = computed(() => Number(props.detail.moved.paidIn))
 const takenOut = computed(() => Number(props.detail.moved.takenOut))
 </script>
@@ -51,7 +51,7 @@ const takenOut = computed(() => Number(props.detail.moved.takenOut))
         <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
         <dl v-if="book" class="summary-notes">
           <div><dt>Liquid <small>· cash only</small></dt><dd>{{ money(book.liquid) }}</dd></div>
-          <div><dt>Overdue <small>· excluded</small></dt><dd>{{ money(book.overdue) }}</dd></div>
+          <div v-if="book.overdue !== null"><dt>Overdue <small>· excluded</small></dt><dd>{{ money(book.overdue) }}</dd></div>
         </dl>
         <dl v-else class="summary-notes">
           <div v-if="hasInterest"><dt>Interest <small>· 12 months</small></dt><dd class="credit">{{ signed(detail.interestTotal) }} SEK</dd></div>

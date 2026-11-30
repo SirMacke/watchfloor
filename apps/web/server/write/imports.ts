@@ -1,6 +1,6 @@
 import {
   accountModeAt, accountPockets, commitImport, createEntity, ensurePocket, existingFingerprints, findCompanyByName, findImportFile, getAccount,
-  getEntity, getImportFile, insertPrices, listImportFiles, recordCoverage, setImportArchive,
+  getEntity, getImportFile, insertLoanBookStatements, insertPrices, listImportFiles, recordCoverage, setImportArchive,
   statementLinesFor, type Database, type ImportCommit,
 } from '@watchfloor/db'
 import {
@@ -413,6 +413,7 @@ export const namedCommitHandler: WriteHandler<NamedImportResult> = async (ctx) =
     ? await commitImport(ctx.db, { ...built.commit, movements: [], observations: built.positions })
     : null
   const priced = await insertPrices(ctx.db, built.prices)
+  const booked = await insertLoanBookStatements(ctx.db, built.loanBook)
   const linked = await applyLinks(ctx.db, built.links)
   await recordCoverage(ctx.db, built.coverage)
   await archiveImport(ctx.db, result.importId, prepared.checksum, namedArchivePayload(prepared, options, built.commit.parserVersion), config)
@@ -423,7 +424,7 @@ export const namedCommitHandler: WriteHandler<NamedImportResult> = async (ctx) =
     importId: result.importId, inserted: result.inserted, updated: result.updated,
     duplicates: result.duplicates + (rebuilt?.duplicates ?? 0) + (held?.duplicates ?? 0),
     linked: grouped + linked, reconstructed: rebuilt?.inserted.observations ?? 0,
-    holdings: held?.inserted.observations ?? 0, prices: priced.inserted, archived: true,
+    holdings: held?.inserted.observations ?? 0, prices: priced.inserted, loanBook: booked.inserted, archived: true,
   }
 }
 

@@ -399,7 +399,50 @@ generic rule list (`spending-rules.json`) must never name.
   unclassified imported texts, the most frequent first, grouped with numbers as `*`, each with a way to make a rule
   from it, and the rules with how many movements each decides.
 
-## D-0034 — Account pages show what is known: no tables of zeros, marks that tell months apart, a named remainder (2026-11-30)
+## D-0034 — Fund and ETP prices: entered by hand, or from a provider the owner turns on (2026-11-30)
+
+Broker holdings imported from trades were valued at their last trade price, and no provider priced funds or ETPs by
+ISIN. Research (`research/2026-11-30-fund-prices.md`): keyless data exists for Swedish funds and Nordic ETPs, but no
+free source is both official and licensed for automated use.
+
+- **By hand, always.** `POST /api/instruments/:id/prices` (`{ date, price, currency? }`) stores a price with provider
+  `manual`, in the instrument's own currency, dated no later than today. A second price for the same day is a
+  correction (a new row; the newest recorded wins); the same figure again stores nothing. `GET /api/instruments`
+  lists the instruments a position names, with the newest price and its source.
+- **Providers are opt-in.** `WATCHFLOOR_PRICE_PROVIDERS` names them in the order they are asked; empty (the default)
+  calls nothing. Built in: `dnb-am`, a fund company's own daily NAV file (its terms allow private use), and `avanza`,
+  the unofficial JSON Avanza's pages load (no terms found, may change without notice: the owner decides). Not built
+  in: Morningstar and Nasdaq (terms forbid automated capture), Yahoo (forbidden, and a currency bug), Nordnet and
+  justETF (forbidden).
+- **What is stored.** For each instrument a position row holds with a quantity and whose symbol is an ISIN, the
+  first provider that answers gives daily prices from the month it was first held to today (or the month it was last
+  held); the last price of each month is stored with that provider. A price in another currency than the
+  instrument's is not used. `POST /api/jobs/price-backfill` and `/price-refresh` run it; the daily scheduler runs the
+  refresh after the FX refresh when a provider is on. Idempotent per instrument, unit, provider and date.
+- **Valuation is unchanged.** The engine takes the newest price on or before a month end, whatever its source, so a
+  trade price stays the fallback for months no provider covers. The holdings table already says "At prices from …"
+  when a price is not a trade price.
+- **Holdings on the file's last day.** Positions rebuilt from trades were stored at month ends only, and a month end
+  after the import date was dropped, so a month's trades never showed until a file from the next month came. The
+  same holdings are now also stored on the file's last day.
+
+## D-0035 — P2P loan book from the platform's own export (2026-11-30)
+
+P2P pages had no balances, maturity or status: no loan-book statements existed, only values.
+
+- **From complete histories only.** Kameo, FundingPartner and SaveLend exports that start at the first deposit give,
+  per account and currency, uninvested cash and outstanding principal at cost at every month end and on the file's
+  last day, stored as `loan_book_statement` rows with no impairment. A statement already stored for the account, day
+  and currency is kept, so committing an archived import again only adds missing ones.
+- **What the files cannot say** is left empty: late principal and maturity bands (no file has them) and write-offs.
+  SaveLend's export does not say which claims were sold on (`Forward flow`) or written off, so their principal stays
+  in the principal at cost; the platform's own figures can be lower.
+- **A cent below zero.** A platform that rounds each repayment's principal split can leave cash or principal a few
+  hundredths below zero in a complete history; the dip is taken from the other figure, so the book's total stays.
+- **The page** takes each account's newest statement per currency (an export's last day differs between its
+  currencies) and sums the accounts per currency.
+
+## D-0036 — Account pages show what is known: no tables of zeros, marks that tell months apart, a named remainder (2026-11-30)
 
 Owner, after looking at the account pages of a real instance: a broker chart's key said only "Not closed" (every
 column was drawn that way, because no month was closed yet); a table of deposits and payouts listed rows of 0;
@@ -413,7 +456,8 @@ loan-book statement existed; a bank page had one small box beside a blank column
   act where the account is live and data is missing (no holdings recorded, no statement imported).
 - **P2P.** Every P2P page has the value history, the interest of the last twelve months and money in and out.
   Balances by currency, maturity and status come from a loan-book statement, recovery from a default event; each
-  is there only then. With a loan book the interest chart leads (as before) and the value history follows; without
+  is there only then. A book built from a platform's export (D-0035) states cash and principal and nothing of
+  what is late or impaired: it gets no impairment row, no "Overdue" and no status of zeros. With a loan book the interest chart leads (as before) and the value history follows; without
   one the value history leads and the figure is called "Value", not "Book value".
 - **Bank.** The side column sums the account up: interest paid this year, accrued interest with its payout day
   (D-0030), the value twelve months ago and the change, the months its statements cover with a count of the months
@@ -423,9 +467,10 @@ loan-book statement existed; a bank page had one small box beside a blank column
   and the months after.
 - **Broker.** The side tile sums up the last twelve months as one sum: the value then, paid in, taken out, growth,
   the value now. Growth is said only when the account has movements on record; else the line is "Change". Money in
-  and out lists the movements that moved money, in the reporting currency at the rate of their day; a movement
-  with a zero amount (an importer's row for a position opened, a dividend of nothing) is never listed, and one
-  line says how many there are, so a missing amount in the data stays visible.
+  and out, on a broker and on a P2P page, lists deposits, withdrawals, dividends and interest in the reporting
+  currency at the rate of their day, the payouts of one day as one row. Trades, corporate actions and fees are
+  not money in or out and are not listed. A deposit, withdrawal or payout with a zero amount is never listed
+  either, and one line says how many there are, so a missing amount in the data stays visible.
 - **Marking months.** Refines "months that are not closed show as provisional" for account charts. A column is
   drawn apart (faint, with a dashed outline, the look Cash flow uses) only when that tells months apart: the month
   in progress always, since its value is not a month-end yet; a finished month that is not closed, when closed

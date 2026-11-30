@@ -178,10 +178,20 @@ export function monthEndHoldings(movements: readonly NamedMovementCandidate[], o
         prices.set(`${key}|${m.date.slice(0, 7)}`, { key, date: m.date, price: new Money(m.price).toFixed(), currency })
       }
     }
+    const positions = reconstructMonthEndPositions(own, { accountRef, to })
+    // The month end after the file's last day has not happened when the file is imported, so it would be dropped
+    // and the month's trades never shown. The same holdings are also given on the last day itself.
+    const lastMonthEnd = positions.at(-1)?.effectiveDate
+    if (lastMonthEnd && to < lastMonthEnd) {
+      for (const p of positions.filter((x) => x.effectiveDate === lastMonthEnd)) {
+        positions.push({ ...p, effectiveDate: to,
+          sourceFingerprint: stableFingerprint(['reconstructed', accountRef, 'position', to, p.unit, p.quantity ?? null, p.anchorDate]) })
+      }
+    }
     return {
       accountRef,
       instruments: [...instruments.values()].sort((a, b) => (a.key < b.key ? -1 : 1)),
-      positions: reconstructMonthEndPositions(own, { accountRef, to }),
+      positions,
       prices: [...prices.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.key < b.key ? -1 : 1)),
     }
   })

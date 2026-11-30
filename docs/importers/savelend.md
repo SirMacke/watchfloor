@@ -15,6 +15,10 @@ portfolios pair up.
   principal repayments, interest, late-payment fees, service fees and preliminary tax.
 - Per portfolio: month-end cash, principal at cost, interest year to date, and the account total
   (cash + principal).
+- The loan book per portfolio (D-0035): uninvested cash and principal at cost at each month end and on the file's
+  last day, for the P2P page's balances, when the file starts at the first deposit (else a `loan-book-unknown`
+  warning). The file does not say which claims were sold on (`Forward flow`) or written off, so their principal stays
+  in the principal at cost; SaveLend's own "utlånat" figure can be lower.
 
 ## Quirks
 

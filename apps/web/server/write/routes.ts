@@ -10,7 +10,8 @@ import {
   archiveCoverageHandler, archiveListHandler, commitHandler, inspectHandler, namedCommitHandler, namedPreviewHandler, previewHandler, reparseHandler,
 } from './imports'
 import { namedInspectHandler } from './imports-named'
-import { fxBackfillHandler, fxRefreshHandler, jobsHandler, krakenHandler } from '../jobs/handlers'
+import { fxBackfillHandler, fxRefreshHandler, jobsHandler, krakenHandler, priceBackfillHandler, priceRefreshHandler } from '../jobs/handlers'
+import { instrumentsHandler, manualPriceHandler } from './prices'
 import { contextHandler, movementsHandler } from './reads'
 import { createRuleHandler, deleteRuleHandler, listRulesHandler, updateRuleHandler } from './rules'
 import { createMilestoneHandler, createTagHandler, deleteMilestoneHandler, setMovementTagsHandler } from './tags'
@@ -41,6 +42,10 @@ export const WRITE_ROUTES = {
   'POST /api/jobs/fx-backfill': fxBackfillHandler,
   'POST /api/jobs/fx-refresh': fxRefreshHandler,
   'POST /api/jobs/kraken': krakenHandler,
+  'POST /api/jobs/price-backfill': priceBackfillHandler,
+  'POST /api/jobs/price-refresh': priceRefreshHandler,
+  'GET /api/instruments': instrumentsHandler,
+  'POST /api/instruments/:id/prices': manualPriceHandler,
   'POST /api/closes': closeMonthHandler,
   'POST /api/closes/corrections': correctionHandler,
   'POST /api/tags': createTagHandler,

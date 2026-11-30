@@ -13,6 +13,8 @@ the first deposit to today.
 - Deposits, withdrawals, loan payouts (as purchases), refunds of cancelled loans, amortisations, interest,
   late interest, currency exchanges (paired across currencies).
 - A daily account total per currency: available cash + reserved cash + outstanding loans at cost.
+- The loan book per currency (D-0035): uninvested cash (available + reserved) and outstanding loans at each month
+  end and on the file's last day, for the P2P page's balances. Late principal and maturity are not in the file.
 
 ## Quirks
 

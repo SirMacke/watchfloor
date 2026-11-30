@@ -123,6 +123,8 @@ export interface NamedImportPreview extends Omit<ImportPreview, 'parser' | 'mont
   holdings: number
   /** Trade prices in the files for the mapped accounts; prices already stored are skipped at commit. */
   prices: number
+  /** P2P loan-book statements (month ends and the last day) for mapped P2P accounts; stored ones are skipped at commit. */
+  loanBook: number
   notes: string[]
 }
 export interface NamedImportResult extends ImportResult {
@@ -132,6 +134,8 @@ export interface NamedImportResult extends ImportResult {
   holdings: number
   /** Trade prices added. */
   prices: number
+  /** P2P loan-book statements added. */
+  loanBook: number
   archived: boolean
 }
 
@@ -165,7 +169,7 @@ export interface ReparseResponse {
 
 // ─── Market-data jobs ────────────────────────────────────────────────────────
 
-export type JobKind = 'fx-backfill' | 'fx-refresh' | 'kraken-import'
+export type JobKind = 'fx-backfill' | 'fx-refresh' | 'kraken-import' | 'price-backfill' | 'price-refresh'
 export interface JobRun {
   id: string
   kind: JobKind
@@ -179,6 +183,35 @@ export interface JobRun {
 export interface JobsResponse {
   runs: JobRun[]
   scheduler: { enabled: boolean; nextRun: string | null; time: string }
+}
+/** `GET /api/instruments`: instruments a position names, with the newest price on record (D-0034). */
+export interface InstrumentsResponse {
+  instruments: {
+    id: string
+    name: string
+    /** ISIN, else symbol or name. */
+    symbol: string
+    kind: string
+    currency: string
+    /** First and last day a position row holds a quantity of it. */
+    heldFrom: string
+    heldTo: string
+    /** True while some account's latest position row still holds it. */
+    held: boolean
+    /** `provider` is `trade:<format>`, `manual`, a price provider id (`dnb-am`, `avanza`) or `kraken`. */
+    price: { date: string; amount: string; currency: string; provider: string } | null
+  }[]
+}
+/** `POST /api/instruments/:id/prices` with `{ date, price, currency? }`. */
+export interface ManualPriceResult {
+  instrumentId: string
+  date: string
+  price: string
+  currency: string
+  /** False when the same price for that day was already entered. */
+  inserted: boolean
+  /** True when it replaces another price entered for that day. */
+  corrected: boolean
 }
 export interface KrakenImportRequest extends ImportFileInput {
   /** Pair when the file name does not tell, e.g. `XBTEUR`. */

@@ -170,23 +170,35 @@ function baseAmount(model: Model, movement: { amount: string; unit: string; effe
   const rates = market(model).fx.get(movement.unit)
   return value * (latestAt(rates, movement.effectiveDate.slice(0, 10))?.rate ?? rates?.[0]?.rate ?? 0)
 }
-const FLOW_NAME: Record<string, string> = { dividend: 'Dividend', interest: 'Interest', fee: 'Fee', tax: 'Tax', refund: 'Refund', investment_reallocation: 'Reallocation' }
+/** Money in and out of an investment account: deposits, withdrawals and payouts. Trades, corporate actions and fees move nothing in or out. */
+const MONEY_FLOWS = new Set(['transfer', 'dividend', 'interest'])
 /** What a movement is called in a list of an account's money in and out. */
 const flowName = (movement: MovementRow) => movement.flowType === 'transfer' ? (Number(movement.amount) >= 0 ? 'Deposit' : 'Withdrawal')
-  : FLOW_NAME[movement.flowType] ?? capital(movement.flowType)
+  : capital(movement.flowType)
 /**
- * The latest money in and out of these accounts, newest first, in the base currency. A movement with a zero
- * amount moved nothing (an importer's row for a position opened, a dividend of nothing): it is counted in
- * `omitted`, never listed.
+ * The latest money in and out of these accounts, newest first, in the base currency: deposits, withdrawals,
+ * dividends and interest. The payouts of one day are one row (a copy portfolio is paid dozens of cent-sized
+ * dividends a day). A movement with a zero amount moved nothing: it is counted in `omitted`, never listed.
  */
 function moneyFlows(model: Model, infos: AccountInfo[], limit: number) {
-  const all = rowsOf(model, infos).filter(m => m.effectiveDate.slice(0, 7) <= model.currentMonth)
+  const all = rowsOf(model, infos).filter(m => MONEY_FLOWS.has(m.flowType) && m.effectiveDate.slice(0, 7) <= model.currentMonth)
   const moved = all.filter(m => Number(m.amount) !== 0)
     .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate) || a.id.localeCompare(b.id))
+  const rows: { date: string; type: string; detail: string; value: number; count: number }[] = []
+  for (const m of moved) {
+    const type = flowName(m), last = rows.at(-1)
+    if (m.flowType !== 'transfer' && last?.count && last.date === m.effectiveDate && last.type === type) {
+      last.count += 1
+      last.detail = `${last.count} payments`
+      last.value += baseAmount(model, m)
+    } else {
+      rows.push({ date: m.effectiveDate, type, detail: counterpart(model, m), value: baseAmount(model, m), count: m.flowType === 'transfer' ? 0 : 1 })
+    }
+  }
   return {
-    rows: moved.slice(0, limit).map((m): MoneyFlow => ({ date: m.effectiveDate, type: flowName(m), detail: counterpart(model, m), amount: amount(baseAmount(model, m)) })),
+    rows: rows.slice(0, limit).map((row): MoneyFlow => ({ date: row.date, type: row.type, detail: row.detail, amount: amount(row.value, 2) })),
     omitted: all.length - moved.length,
-    label: moved.length > limit ? `Latest ${limit} of ${moved.length}` : moved.length === 1 ? '1 in all' : `${moved.length} in all`,
+    label: rows.length > limit ? `Latest ${limit} of ${rows.length}` : rows.length === 1 ? '1 in all' : `${rows.length} in all`,
   }
 }
 /** What was moved into and out of an account in these months, in the base currency: `count` picks the movements. */
@@ -234,7 +246,7 @@ const undividedOf = (color: string) => `color-mix(in srgb, ${color} 44%, #1d1d1d
 /** The outline of a remainder (`hollow`): the class colour, paler, so it is no holding's colour. */
 const remainderOf = (color: string) => `color-mix(in srgb, ${color} 62%, #c9ced6)`
 /**
- * What the holdings at their prices, and a cash balance on record, leave of an account's value (D-0034). It is
+ * What the holdings at their prices, and a cash balance on record, leave of an account's value (D-0036). It is
  * named for what it holds: the price changes since those prices and, where no cash balance says how much cash
  * there is, the cash. It is never called cash alone (D-0029).
  */
@@ -641,16 +653,21 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   const ids = new Set(infos.map(i => i.row.id))
   const current = model.currentMonth
   const cutoff = endOf(current)
-  const statements = model.rows.loanBookStatement.filter(s => ids.has(s.accountId) && s.effectiveDate <= cutoff)
-  const date = statements.map(s => s.effectiveDate).sort().at(-1)
-  const latest = statements.filter(s => s.effectiveDate === date)
+  // The newest statement of each account and currency: an export's last day differs between its currencies.
+  const newest = new Map<string, Row<'loanBookStatement'>>()
+  for (const s of model.rows.loanBookStatement) {
+    if (!ids.has(s.accountId) || s.effectiveDate > cutoff) continue
+    const key = `${s.accountId}|${s.currency}`
+    if ((newest.get(key)?.effectiveDate ?? '') < s.effectiveDate) newest.set(key, s)
+  }
+  const latest = [...newest.values()]
   const at = asOfMonth(model, current)
   const fxOf = (currency: string) => resolveFx(fxInputs(model, current), currency, model.policy, at)?.rate ?? new Num(0)
   const inBase = (currency: string, value: string | Dec) => num(value as string).times(fxOf(currency))
-  const of = (currency: string) => latest.find(s => s.currency === currency)
-  const sek = of(model.policy.baseCurrency), eur = of('EUR')
+  const inCurrency = (currency: string, pick: (s: Row<'loanBookStatement'>) => Dec) =>
+    latest.filter(s => s.currency === currency).reduce((sum, row) => sum.plus(pick(row)), new Num(0))
   const line = (pick: (s: Row<'loanBookStatement'>) => Dec) => ({
-    sek: sek ? pick(sek) : new Num(0), eur: eur ? pick(eur) : new Num(0),
+    sek: inCurrency(model.policy.baseCurrency, pick), eur: inCurrency('EUR', pick),
     total: latest.reduce((s, row) => s.plus(inBase(row.currency, pick(row))), new Num(0)),
   })
   const rows: [string, ReturnType<typeof line>][] = [
@@ -661,6 +678,8 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   const impairment = latest.reduce((s, row) => s.plus(inBase(row.currency, num(row.impairment))), new Num(0))
   const principal = rows[1]![1].total
   const performing = principal.minus(late).minus(impairment)
+  /** Some statement says what is late or impaired: only then is there a status to show. */
+  const statusKnown = latest.some(s => s.latePrincipal !== null || !num(s.impairment).isZero())
 
   // Interest: each month's own change of the loan book after flows (the waterfall's income line).
   const trail = model.months.slice(-12)
@@ -680,7 +699,12 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   })
   const events = model.rows.loanBookEvent.filter(e => ids.has(e.accountId)).sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))
   const claim = events.find(e => e.kind === 'default')
-  const bands = sek?.maturityBands ?? {}
+  // Maturity bands are in the base currency, as statements state them; summed over the accounts that have them.
+  const bands: Record<string, string> = {}
+  for (const s of latest) {
+    if (s.currency !== model.policy.baseCurrency || !s.maturityBands) continue
+    for (const [band, value] of Object.entries(s.maturityBands)) bands[band] = num(bands[band] ?? '0').plus(value).toFixed()
+  }
   const own = rowsOf(model, infos)
   const moved = movedIn(model, own, trail, isTransfer)
   const recent = moneyFlows(model, infos, 8)
@@ -695,15 +719,17 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
     interest: interest.some(i => Number(i.values[0]) !== 0) ? interest : [],
     moved: { paidIn: amount(moved.paidIn), takenOut: amount(moved.takenOut) },
     flows: recent.rows, flowsPeriod: recent.label,
-    // The loan book is what a statement says. Without one there is no balance, maturity or status to show.
+    // The loan book is what a statement says. Without one there is no balance, maturity or status to show; a
+    // statement built from a platform's export (D-0035) has cash and principal and says nothing of what is late
+    // or impaired, so those are left out rather than shown as 0.
     book: !latest.length ? null : {
-      liquid: amount(rows[0]![1].total), overdue: amount(late.plus(impairment)),
+      liquid: amount(rows[0]![1].total), overdue: statusKnown ? amount(late.plus(impairment)) : null,
       fx: { pair: `EUR/${model.policy.baseCurrency}`, rate: amount(fxOf('EUR'), 4) },
-      balances: [...rows, ['Book value', book] as const].map(([label, values]) => ({
+      balances: [...rows.filter(([label]) => label !== 'Impairment' || !impairment.isZero()), ['Book value', book] as const].map(([label, values]) => ({
         label, sek: amount(values.sek, 2), eur: amount(values.eur, 2), total: amount(values.total), ...(label === 'Book value' ? { isTotal: true } : {}),
       })),
       maturity: Object.entries(bands).sort(([a], [b]) => bandOrder(a) - bandOrder(b)).map(([key, value]) => ({ label: BANDS[key] ?? key, value: amount(value) })),
-      states: [
+      states: !statusKnown ? [] : [
         { label: 'Performing', value: amount(performing), tone: 'performing' },
         { label: 'Late', value: amount(late), tone: 'late' },
         { label: 'Default', value: amount(impairment), tone: 'default' },

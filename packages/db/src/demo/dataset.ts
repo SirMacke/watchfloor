@@ -575,13 +575,13 @@ export function buildDemoDataset(): DemoDataset {
     if (p.p2pWindDown) transfer(accountId('p2p'), savings, day(3), day(4), Math.round(p.p2pWindDown), 'P2P withdrawal')
     for (const [i, amount] of CROWD_MOVES) if (i === p.i) transfer(accountId('p2p'), accountId('crowd'), day(10), day(12), amount, 'Moved to Demo Crowd')
   }
-  // The social-trading portfolio is followed by its total: no holdings, only what its export lists of money in
-  // and out, in USD. The export also has rows that move nothing (a position opened, a dividend rounded to
-  // nothing); the account page leaves those out.
+  // The social-trading portfolio is followed by its total: no holdings, only what its export lists, in USD. Its
+  // page shows the money in and out: two dividends of one day as one row, and not the rows that are no such
+  // thing (a position opened, a fee) or that moved nothing (a dividend rounded to nothing).
   const social = accountId('social'), usd = { unit: 'USD', importRef: 'imp_social_csv' }
   for (const [date, amount] of [['2020-09-14', 3300], ['2021-03-08', 2000]] as const) move(social, date, amount, 'transfer', 'Deposit', { ...usd, counterparty: 'Card deposit' })
   for (const [date, amount, payer] of [['2025-12-15', 21.4, 'Demo Health Corp'], ['2026-03-16', 18.75, 'Example Utilities Inc'], ['2026-06-15', 24.1, 'Demo Health Corp'],
-    ['2026-09-14', 19.6, 'Example Utilities Inc'], ['2026-09-30', 0, 'Demo Robotics Inc']] as const) move(social, date, amount, 'dividend', 'Dividend', { ...usd, counterparty: payer })
+    ['2026-09-14', 19.6, 'Example Utilities Inc'], ['2026-09-14', 0.35, 'Demo Robotics Inc'], ['2026-09-30', 0, 'Demo Robotics Inc']] as const) move(social, date, amount, 'dividend', 'Dividend', { ...usd, counterparty: payer })
   for (const [date, name] of [['2026-08-04', 'Demo Robotics Inc'], ['2026-10-12', 'Example Utilities Inc'], ['2026-11-09', 'Demo Health Corp']] as const)
     move(social, date, 0, 'investment_reallocation', 'Open Position', { ...usd, counterparty: name })
   move(social, '2026-10-01', -4.2, 'fee', 'Overnight fee', { ...usd, counterparty: 'Social trading' })

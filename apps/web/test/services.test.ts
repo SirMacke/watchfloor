@@ -338,7 +338,7 @@ describe('account details', () => {
   it('broker: without a cash balance the rest of the value is not called cash', async () => {
     // The KF's positions were rebuilt from the trades of a file. The only prices are those of the trades, and
     // nothing says how much cash there is: the value beyond the funds at those prices is the price change since
-    // then and any cash, and is named so (D-0034). Months before the positions are known only by their total.
+    // then and any cash, and is named so (D-0036). Months before the positions are known only by their total.
     const kf = await getAccountDetail('acc_kf') as BrokerDetail
     expect(kf.holdings.map(h => [h.name, h.rest, h.priced])).toEqual([
       ['Demo World Equity Fund', undefined, '2026-08-14'], ['Demo Nordic Bond Fund', undefined, '2026-10-09'], ['Price change and cash', 'unexplained', undefined],
@@ -441,11 +441,14 @@ describe('account details', () => {
   })
 
   it('broker: money in and out lists what moved, in the reporting currency, and never a zero amount', async () => {
-    // The social-trading export has rows that move nothing (a position opened, a dividend of nothing).
+    // The social-trading export also has positions opened, a fee and a dividend of nothing: none is money in or out.
     const social = await getAccountDetail('acc_social') as BrokerDetail
-    expect(social.flowsOmitted).toBe(4)
+    expect(social.flowsOmitted).toBe(1)
     for (const flow of social.flows) expect(Number(flow.amount)).not.toBe(0)
-    expect(social.flows.map(flow => flow.type)).toEqual(['Fee', 'Dividend', 'Dividend', 'Dividend', 'Dividend', 'Deposit', 'Deposit'])
+    expect(social.flows.map(flow => flow.type)).toEqual(['Dividend', 'Dividend', 'Dividend', 'Dividend', 'Deposit', 'Deposit'])
+    // Two dividends of one day are one row.
+    expect(social.flows[0]).toMatchObject({ date: '2026-09-14', type: 'Dividend', detail: '2 payments' })
+    expect(social.flows[1]).toMatchObject({ date: '2026-06-15', detail: 'Demo Health Corp' })
     // Amounts are USD in the export: the page shows them in SEK at the rate of their day.
     const deposit = social.flows.at(-1)!
     expect(deposit).toMatchObject({ date: '2020-09-14', type: 'Deposit', detail: 'Card deposit' })

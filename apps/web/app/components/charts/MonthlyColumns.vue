@@ -18,7 +18,7 @@ export interface ColumnMonth {
   cap?: number
   /**
    * The month's figures can still change: it is in progress, or it is not closed while others on screen are
-   * (`useMonthMarks`, D-0034). Its column is faint with a dashed outline, and the chart's key says why.
+   * (`useMonthMarks`, D-0036). Its column is faint with a dashed outline, and the chart's key says why.
    */
   provisional?: boolean
   rows?: (readonly [label: string, value: string, swatch?: string])[]

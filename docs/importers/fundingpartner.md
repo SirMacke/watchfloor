@@ -13,6 +13,8 @@ from your first deposit to today. Import all currency files together so transfer
 - Deposits, automatic payouts to your bank, loan disbursements (purchases), borrower payments split into
   principal, gross interest and platform fee, currency transfers.
 - A daily account total per currency: cash + disbursed − repaid principal.
+- The loan book per currency (D-0035): uninvested cash and outstanding principal at each month end and on the
+  file's last day, for the P2P page's balances. Late principal and maturity are not in the file.
 
 ## Quirks
 

@@ -53,7 +53,16 @@ export class PoliteHttp {
 
   /** GET with spacing and retries. 204 and 404 come back as status with an empty body for the caller to read as "no data". */
   get(url: string): Promise<HttpResponse> {
-    const run = this.chain.then(() => this.attempt(url))
+    return this.enqueue(url)
+  }
+
+  /** POST of a JSON body, with the same spacing, retries and status handling as `get`. */
+  postJson(url: string, body: unknown): Promise<HttpResponse> {
+    return this.enqueue(url, { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  private enqueue(url: string, send?: { method: string; body: string }): Promise<HttpResponse> {
+    const run = this.chain.then(() => this.attempt(url, send))
     this.chain = run.catch(() => undefined)
     return run
   }
@@ -64,7 +73,7 @@ export class PoliteHttp {
     this.nextAt = this.now() + (this.options.minIntervalMs ?? 0)
   }
 
-  private async attempt(url: string): Promise<HttpResponse> {
+  private async attempt(url: string, send?: { method: string; body: string }): Promise<HttpResponse> {
     const maxRetries = this.options.maxRetries ?? 3
     const maxWait = this.options.maxWaitMs ?? 120_000
     for (let attempt = 0; ; attempt += 1) {
@@ -72,7 +81,8 @@ export class PoliteHttp {
       this.requests.push(url)
       let response: Awaited<ReturnType<FetchLike>>
       try {
-        response = await this.fetchImpl(url, { headers: { accept: 'application/json, text/csv;q=0.9', ...this.options.headers } })
+        const headers = { accept: 'application/json, text/csv;q=0.9', ...(send ? { 'content-type': 'application/json' } : {}), ...this.options.headers }
+        response = await this.fetchImpl(url, send ? { headers, method: send.method, body: send.body } : { headers })
       } catch (error) {
         if (attempt >= maxRetries) throw new MarketDataError(`Request failed: ${(error as Error).message}`)
         await this.sleep(Math.min(maxWait, 1000 * 2 ** attempt))

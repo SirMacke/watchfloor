@@ -282,7 +282,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       const rows = await page.locator('.broker-holdings tbody th').evaluateAll(nodes => nodes.map(node => node.innerText.trim()))
       expect('only holdings in the body', rows.length, 2)
       expect('no cash row', rows.some(row => row === 'Cash'), false)
-      // The rest of the value is a step under the holdings, named for what it holds (D-0034).
+      // The rest of the value is a step under the holdings, named for what it holds (D-0036).
       const remainder = page.locator('.broker-holdings tfoot .remainder-row')
       expect('the rest is named, and not cash', (await remainder.locator('th').innerText()).replace(/\s+/g, ' ').trim(), text => text.startsWith('Price change and cash'))
       expect('as a signed step', (await remainder.locator('td').nth(2).innerText()).trim(), text => /^\+[\d\s]+$/.test(text))
