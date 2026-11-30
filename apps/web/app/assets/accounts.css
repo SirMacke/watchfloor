@@ -83,12 +83,12 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 }
 
 .broker-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
+/* No tax, no year to sum up and no movement on record: the side tile is left out and the chart takes the width. */
+.broker-layout.is-single { grid-template-columns: minmax(0, 1fr); }
 .broker-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); min-width: 0; }
 .broker-history .change { margin-top: 8px; }
 .broker-history .chart-subhead { padding-top: 8px; border-top: 1px solid var(--edge); }
 .broker-history .detail-plot { height: clamp(145px, 17vh, 185px); }
-.broker-open-key { display: flex; align-items: center; gap: 5px; }
-.broker-open-key i { border: 1px solid var(--broker); background: color-mix(in srgb, var(--broker), var(--panel-solid) 64%); }
 .broker-holdings .statement-head { padding-inline: 1px; }
 .broker-holdings .statement-scroll { border: 1px solid var(--edge); }
 .broker-holdings .statement-table { min-width: 610px; }
@@ -116,9 +116,17 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 .tax-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; margin-top: 11px; font-size: 13px; }
 .tax-inputs dt { color: var(--muted); }
 .tax-inputs dd { text-align: right; }
-.broker-flows { margin-top: 20px; padding-top: 13px; border-top: 1px solid var(--edge); }
-/* No tax block (a plain brokerage account): flows lead the tile. */
-.broker-flows:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+/* The side tile: the tax estimate where there is one, the last twelve months, then the latest money in and out. */
+.broker-activity > section + section { margin-top: 20px; padding-top: 13px; border-top: 1px solid var(--edge); }
+/* The last twelve months as one sum: what it held, what was paid in and taken out, the growth, and what it holds now. */
+.money-steps { display: grid; gap: 7px; margin: 2px 0 0; font-size: 13px; }
+.money-steps > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.money-steps dt { color: var(--muted); }
+.money-steps dd { font: 13px var(--mono); white-space: nowrap; }
+.money-steps .money-total { margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--edge); }
+.money-steps .money-total :is(dt, dd) { color: var(--ink); font-weight: 600; }
+/* Movements without an amount are not listed: one quiet line says how many. */
+.flows-omitted { margin-top: 9px; color: var(--quiet); font-size: 12px; line-height: 1.45; }
 .broker-holdings .empty-line { padding: 14px 16px; background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); }
 /* The history split by holding: the key sits beside the heading, and the stack gets the height to be read. */
 .holding-chart-head { justify-content: start; align-items: baseline; gap: 6px 14px; }
@@ -127,11 +135,12 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 .holding-chart-head .series-key span { white-space: nowrap; }
 .broker-history.is-split .detail-plot { height: clamp(190px, 25vh, 290px); }
 .holding-swatch { margin-right: 9px; }
-/* The day of a price that is not from this month, and the rows that are not holdings: cash, and what is not broken down. */
+/* The day of a price that is not from this month, and the row that is money, not a holding. */
 .position-priced { margin-inline-start: 6px; color: var(--stale); font-size: 12px; }
 .broker-holdings .statement-table tbody .is-rest th { font-weight: 400; color: var(--muted); }
-.holdings-note { max-width: 86ch; margin: 8px 1px 0; color: var(--quiet); font-size: 12px; line-height: 1.45; }
-.holdings-note b { color: var(--muted); font-weight: 550; }
+/* The remainder (D-0034) is not a holding: a quiet step under them, from what they add up to to the total. */
+.broker-holdings .statement-table tfoot .remainder-row > :is(th, td) { background: var(--panel-solid); color: var(--muted); font-weight: 400; }
+.broker-holdings .statement-table tfoot .remainder-row + .total-row > :is(th, td) { border-top: 1px solid var(--edge); }
 @media (max-width: 520px) {
   .holding-chart-head { flex-wrap: wrap; }
   .holding-chart-head h3 { flex-basis: 100%; }
@@ -158,11 +167,13 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 .holdings-empty-mark b { border: 1px solid color-mix(in srgb, var(--broker) 55%, #1d1d1d); border-radius: 2px; }
 .holdings-empty-mark b:first-child { border-radius: 4px 4px 2px 2px; }
 .phone-note { display: none; margin: 0 1px 7px; color: var(--quiet); font-size: 12px; }
-.broker-flows .statement-table :is(th, td):nth-child(2) { padding-inline: 12px; }
-.broker-flows .statement-table :is(th, td):nth-child(2),
-.broker-flows .statement-table :is(th, td):nth-child(3) { text-align: left; font-family: var(--sans); }
-.broker-flows .statement-table td:nth-child(3) { white-space: normal; padding-inline-end: 9px; }
-.broker-flows .statement-table tbody th { font-family: var(--mono); }
+/* Money in and out (`MoneyFlows`), on a broker and a P2P page: date, what it was, who with, and the amount. */
+.statement-table.money-flows :is(th, td):nth-child(2) { padding-inline: 12px; }
+.statement-table.money-flows :is(th, td):nth-child(2),
+.statement-table.money-flows :is(th, td):nth-child(3) { text-align: left; font-family: var(--sans); }
+.statement-table.money-flows td:nth-child(3) { white-space: normal; padding-inline-end: 9px; }
+.statement-table.money-flows tbody th { font-family: var(--mono); }
+.statement-table.money-flows tbody .credit { color: var(--positive); }
 
 @media (max-width: 1020px) {
   .broker-layout { grid-template-columns: minmax(0, 1fr); }
@@ -178,6 +189,7 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
   .broker-holdings .statement-table { min-width: 0; }
   .broker-holdings .statement-table :is(th, td) { padding-inline: 9px; }
   .broker-holdings .statement-table th:first-child { min-width: 0; white-space: normal; }
+  .remainder-since { display: none; }
   .accounts-head { padding-bottom: 0; }
   .accounts-total { gap: 6px; }
   .accounts-side { gap: 10px; }
@@ -218,7 +230,7 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 @media (max-width: 520px) {
   .broker-history .chart-number { font-size: clamp(36px, 12vw, 57px); }
   .broker-activity .statement-table { font-size: 12px; }
-  .broker-flows .statement-table :is(th, td):nth-child(2) { padding-inline: 8px; }
+  .statement-table.money-flows :is(th, td):nth-child(2) { padding-inline: 8px; }
 }
 
 /* Touch: rows and the links above them are at least 44 px (`--tap`). */

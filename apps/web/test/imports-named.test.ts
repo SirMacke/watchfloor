@@ -289,10 +289,10 @@ describe('named imports', () => {
     // what it is, and the page can say that the price is the fund's last trade, of February 2025.
     expect(after.holdings.map(h => [h.name, h.kind, h.units, h.price, h.value, h.rest, h.priced])).toEqual([
       ['Exempel Global', 'Fund', '18.8456', '103.5', '1951', undefined, '2025-02-25'],
-      ['Not broken down', undefined, null, null, '3049', 'unexplained', undefined],
+      ['Price change and cash', undefined, null, null, '3049', 'unexplained', undefined],
     ])
     expect(after.pricing).toEqual({ from: '2025-02-25', to: '2025-02-25', lastTrade: true })
-    expect(after.series.map(s => s.label)).toEqual(['Exempel Global', 'Exempel ETP Guld', 'Not broken down'])
+    expect(after.series.map(s => s.label)).toEqual(['Exempel Global', 'Exempel ETP Guld', 'Price change and cash'])
 
     // Avanza: a fund and a share in another currency, sold in full; only the fund is held at the last month end.
     const avanza = await account('Holdings Avanza ISK', broker)
@@ -300,7 +300,7 @@ describe('named imports', () => {
     expect(a.preview).toMatchObject({ holdings: 5, prices: 4 })
     const detail = accountDetail(await buildModel(client, built), avanza) as BrokerDetail
     expect(detail.holdings.map(h => [h.name, h.kind, h.units, h.price, h.rest])).toEqual([
-      ['Testfond Sverige', 'Fund', '5', '160', undefined], ['Not broken down', undefined, null, null, 'unexplained'],
+      ['Testfond Sverige', 'Fund', '5', '160', undefined], ['Price change and cash', undefined, null, null, 'unexplained'],
     ])
     expect(detail.holdings.some(h => h.name === 'Cash')).toBe(false)
 

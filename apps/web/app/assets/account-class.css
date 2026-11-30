@@ -50,6 +50,9 @@ a.class-row:focus-visible { position: relative; z-index: 1; outline-offset: -2px
 .account-columns { display: grid; grid-template-columns: minmax(0, 2.08fr) minmax(0, 1fr); gap: 20px var(--gap); align-items: start; }
 .account-columns > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .account-columns section { min-width: 0; grid-area: auto; }
+/* Nothing for the side column to say: the chart takes the width, a table keeps a readable one. */
+.account-columns.is-single { grid-template-columns: minmax(0, 1fr); }
+.account-columns.is-single .account-movements { max-width: 940px; }
 .movements-table td, .movements-table th { vertical-align: baseline; }
 .movements-table tbody th { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 .account-empty { padding: 14px 16px; color: var(--muted); font-size: 14px; }
@@ -65,6 +68,11 @@ a.class-row:focus-visible { position: relative; z-index: 1; outline-offset: -2px
 }
 @media (max-width: 960px) {
   .account-columns { grid-template-columns: minmax(0, 1fr); }
+  /* In one column a bank page reads: the balance, the account summed up, its transactions, then the months. */
+  .bank-detail .account-columns > div { display: contents; }
+  .bank-detail :is(.account-summary, .account-pockets) { order: 1; }
+  .bank-detail .account-movements { order: 2; }
+  .bank-detail .account-moved { order: 3; }
 }
 @media (max-width: 620px) {
   .detail-actions { margin-top: 0; gap: 12px; }

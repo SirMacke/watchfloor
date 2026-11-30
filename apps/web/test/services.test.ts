@@ -124,7 +124,7 @@ describe('accounts', () => {
   it('every account links to its own page, whose value matches the list', async () => {
     const accounts = await getAccounts()
     const rows = accounts.groups.flatMap(group => group.accounts.map(row => ({ row, loan: group.asset === 'loan' })))
-    expect(rows).toHaveLength(23)
+    expect(rows).toHaveLength(24)
     for (const { row, loan } of rows) {
       // The address is the account's slug: lowercase words and digits joined by hyphens.
       expect(row.href).toMatch(/^\/accounts\/[a-z0-9]+(-[a-z0-9]+)*$/)
@@ -275,7 +275,7 @@ describe('account details', () => {
     const labels = detail.series.map(series => series.label)
     // The five largest holdings now, the long tail as one, cash, and the months before positions were recorded.
     expect(labels).toEqual(['Global Index Fund A', 'Nordic Index Fund', 'Demo Industri AB', 'Nordtech AB', 'Emerging Markets Fund',
-      'Other (4)', 'Cash', 'Not broken down'])
+      'Other (4)', 'Cash', 'Total only'])
     expect(new Set(detail.series.map(series => series.color)).size).toBe(detail.series.length)
     const month = (key: string) => detail.history.find(m => `${m.year}-${String(m.month).padStart(2, '0')}` === key)!
     for (const row of detail.history) {
@@ -284,7 +284,7 @@ describe('account details', () => {
       expect(sum(row.values)).toBe(Number(row.value))
       for (const value of row.values) expect(Number(value)).toBeGreaterThanOrEqual(0)
     }
-    const undivided = labels.indexOf('Not broken down'), cash = labels.indexOf('Cash'), other = labels.indexOf('Other (4)')
+    const undivided = labels.indexOf('Total only'), cash = labels.indexOf('Cash'), other = labels.indexOf('Other (4)')
     // Before June 2023 only the total is known.
     expect(month('2023-05').values[undivided]).toBe(month('2023-05').value)
     expect(sum(month('2023-05').values.slice(0, undivided))).toBe(0)
@@ -325,9 +325,11 @@ describe('account details', () => {
     expect(Number(rests[0]!.value)).toBeGreaterThan(0)
     expect(rests[0]!.units).toBeNull()
     expect(sum(isk.holdings.map(h => h.value))).toBe(Number(isk.value))
-    // From June 2023 every month has positions and a cash balance: nothing is left unexplained.
-    const unexplained = isk.series.findIndex(series => series.label === 'Not broken down')
-    for (const row of isk.history.filter(m => m.year > 2023 || (m.year === 2023 && m.month >= 6))) expect(row.values[unexplained]).toBe('0')
+    // From June 2023 every month has positions and a cash balance: nothing is left unexplained, so the chart has
+    // no remainder, and the months known only by their total end there.
+    expect(isk.series.some(series => series.hollow)).toBe(false)
+    const undivided = isk.series.findIndex(series => series.label === 'Total only')
+    for (const row of isk.history.filter(m => m.year > 2023 || (m.year === 2023 && m.month >= 6))) expect(row.values[undivided]).toBe('0')
     // Market prices of the day: not the price of a trade.
     expect(isk.pricing).toEqual({ from: '2026-11-26', to: '2026-11-26', lastTrade: false })
     for (const row of isk.holdings.filter(h => !h.rest)) expect(row.priced).toBe('2026-11-26')
@@ -335,25 +337,30 @@ describe('account details', () => {
 
   it('broker: without a cash balance the rest of the value is not called cash', async () => {
     // The KF's positions were rebuilt from the trades of a file. The only prices are those of the trades, and
-    // nothing says how much cash there is: the value beyond the funds at those prices is "Not broken down".
+    // nothing says how much cash there is: the value beyond the funds at those prices is the price change since
+    // then and any cash, and is named so (D-0034). Months before the positions are known only by their total.
     const kf = await getAccountDetail('acc_kf') as BrokerDetail
     expect(kf.holdings.map(h => [h.name, h.rest, h.priced])).toEqual([
-      ['Demo World Equity Fund', undefined, '2026-08-14'], ['Demo Nordic Bond Fund', undefined, '2026-10-09'], ['Not broken down', 'unexplained', undefined],
+      ['Demo World Equity Fund', undefined, '2026-08-14'], ['Demo Nordic Bond Fund', undefined, '2026-10-09'], ['Price change and cash', 'unexplained', undefined],
     ])
     expect(kf.holdings.some(h => h.name === 'Cash')).toBe(false)
-    expect(kf.series.map(series => series.label)).toEqual(['Demo World Equity Fund', 'Demo Nordic Bond Fund', 'Not broken down'])
+    expect(kf.series.map(series => [series.label, series.hollow])).toEqual([['Demo World Equity Fund', undefined], ['Demo Nordic Bond Fund', undefined],
+      ['Price change and cash', true], ['Total only', undefined]])
+    // A month is the one or the other: the funds with a remainder, or the total alone.
+    for (const row of kf.history) expect(Number(row.values[3]) === 0 || sum(row.values.slice(0, 3)) === 0).toBe(true)
     // The prices are the last trades', and the oldest of them is months old: the page says so.
     expect(kf.pricing).toEqual({ from: '2026-08-14', to: '2026-10-09', lastTrade: true })
     const rest = kf.holdings.at(-1)!
     expect(Number(rest.value)).toBeGreaterThan(0)
-    expect(rest.color).toBe(kf.series.at(-1)!.color)
+    expect(rest.color).toBe(kf.series[2]!.color)
+    expect(new Set(kf.series.map(series => series.color)).size).toBe(kf.series.length)
     expect(sum(kf.holdings.map(h => h.value))).toBe(Number(kf.value))
     for (const row of kf.history) {
       expect(sum(row.values)).toBe(Number(row.value))
-      // Before the file's first month-end only the total is known: the whole column is not broken down.
+      // Before the file's first month-end only the total is known: the whole column is "Total only".
       if (row.year < 2026 || row.month < 6) expect(row.values.at(-1)).toBe(row.value)
     }
-    near(kf.history.at(-1)!.values.at(-1)!, Number(rest.value))
+    near(kf.history.at(-1)!.values[2]!, Number(rest.value))
   })
 
   it('broker: the tax estimate exists only where a schablon rule applies, under the right name', async () => {
@@ -392,12 +399,100 @@ describe('account details', () => {
     const detail = await getAccountDetail('acc_p2p') as P2PDetail
     expect(detail.kind).toBe('p2p')
     expect(detail.title).toBe('Demo P2P · Loan book')
-    expect(detail.value).toBe('91300')
-    near(detail.balances.find(b => b.isTotal)!.total, 91300)
-    expect(detail.states.map(s => s.value)).toEqual(['78069', '5900', '3700'])
-    expect(detail.maturity.map(m => m.label)).toEqual(['≤3 months', '3–6 months', '6–12 months', '>12 months'])
-    expect(detail.recovery.map(r => r.event)).toEqual(['Default', 'Recovered · cash', 'Unrecovered · written off'])
+    // The P2P class is this loan book and the account at a second platform (21 694).
+    expect(detail.value).toBe('69606')
+    const book = detail.book!
+    near(book.balances.find(b => b.isTotal)!.total, 69606)
+    expect(book.states.map(s => s.value)).toEqual(['56375', '5900', '3700'])
+    expect(book.maturity.map(m => m.label)).toEqual(['≤3 months', '3–6 months', '6–12 months', '>12 months'])
+    expect(sum(book.maturity.map(m => m.value))).toBe(56375)
+    expect(detail.recovery!.steps.map(r => r.event)).toEqual(['Default', 'Recovered · cash', 'Unrecovered · written off'])
     expect(detail.interest).toHaveLength(12)
+    // Its value history and money in and out are on the page as well.
+    expect(detail.history.at(-1)!.value).toBe(detail.value)
+    expect(detail.flows[0]).toEqual({ date: '2026-11-03', type: 'Withdrawal', detail: 'Demo Bank · Savings', amount: '-1500' })
+    expect(detail.moved).toEqual({ paidIn: '0', takenOut: '18000' })
+  })
+
+  it('p2p: an account followed by its value alone has no loan book, and no zeros in its place', async () => {
+    const detail = await getAccountDetail('acc_crowd') as P2PDetail
+    expect(detail.kind).toBe('p2p')
+    expect(detail.value).toBe('21694')
+    expect(detail.book).toBeNull()
+    expect(detail.recovery).toBeNull()
+    // What is known: the value month by month from the first deposit, the interest it earned, and the money paid in.
+    expect(detail.history[0]).toMatchObject({ year: 2024, month: 6, value: '15000' })
+    expect(detail.history.at(-1)).toMatchObject({ year: 2026, month: 11, state: 'open', value: '21694' })
+    expect(detail.valuedAt).toBe('2026-11-26')
+    expect(detail.interest).toHaveLength(12)
+    for (const month of detail.interest) expect(Number(month.values[0])).toBeGreaterThan(0)
+    expect(sum(detail.interest.map(month => month.values[0]!))).toBe(Number(detail.interestTotal))
+    expect(detail.flows.map(flow => [flow.date, flow.type, flow.detail, flow.amount])).toEqual([
+      ['2025-08-12', 'Deposit', 'Demo P2P · Loan book', '3000'], ['2024-06-12', 'Deposit', 'Demo P2P · Loan book', '15000'],
+    ])
+    expect(detail.moved).toEqual({ paidIn: '0', takenOut: '0' })
+    // The two accounts are the class.
+    const cls = await getAccountDetail('p2p') as ClassDetail
+    expect(Number(cls.value)).toBe(91300)
+    // An account that closed years ago has nothing but its history.
+    const old = await getAccountDetail('acc_old_p2p') as P2PDetail
+    expect([old.book, old.recovery, old.interest, old.flows]).toEqual([null, null, [], []])
+    expect(old.history.some(month => Number(month.value) > 0)).toBe(true)
+  })
+
+  it('broker: money in and out lists what moved, in the reporting currency, and never a zero amount', async () => {
+    // The social-trading export has rows that move nothing (a position opened, a dividend of nothing).
+    const social = await getAccountDetail('acc_social') as BrokerDetail
+    expect(social.flowsOmitted).toBe(4)
+    for (const flow of social.flows) expect(Number(flow.amount)).not.toBe(0)
+    expect(social.flows.map(flow => flow.type)).toEqual(['Fee', 'Dividend', 'Dividend', 'Dividend', 'Dividend', 'Deposit', 'Deposit'])
+    // Amounts are USD in the export: the page shows them in SEK at the rate of their day.
+    const deposit = social.flows.at(-1)!
+    expect(deposit).toMatchObject({ date: '2020-09-14', type: 'Deposit', detail: 'Card deposit' })
+    expect(Number(deposit.amount)).toBeGreaterThan(3300 * 7)
+    // The last twelve months: nothing was paid in, so the whole change is growth.
+    const year = social.year!
+    expect([year.paidIn, year.takenOut]).toEqual(['0', '0'])
+    expect(Number(year.opening) + Number(year.growth)).toBe(Number(social.value))
+    // The ISK is paid into every month: opening, deposits and growth add up to the value.
+    const isk = await getAccountDetail('acc_isk') as BrokerDetail
+    expect(isk.flowsOmitted).toBe(0)
+    expect(Number(isk.year!.paidIn)).toBeGreaterThan(0)
+    expect(Number(isk.year!.opening) + Number(isk.year!.paidIn) - Number(isk.year!.takenOut) + Number(isk.year!.growth)).toBe(Number(isk.value))
+    // An emptied account has no last year to sum up, and no change to show.
+    const depot = await getAccountDetail('acc_depot') as BrokerDetail
+    expect([depot.year, depot.yearChange, depot.flows]).toEqual([null, null, []])
+  })
+
+  it('bank: the summary has the year before, money in and out by month and what the statements cover', async () => {
+    const savings = await getAccountDetail('acc_savings') as BankDetail
+    expect(savings.accrued).toMatchObject({ amount: '7581' })
+    expect(Number(savings.yearAgo)).toBeGreaterThan(0)
+    expect(savings.moved).toHaveLength(12)
+    expect(savings.moved.at(-1)).toMatchObject({ year: 2026, month: 11 })
+    for (const month of savings.moved) expect(Number(month.paidIn) + Number(month.takenOut)).toBeGreaterThan(0)
+    expect(savings.statements).toEqual({ from: '2022-01-01', to: '2026-10-31', missing: 0 })
+    // The card feed was down in February 2025: that month is not covered by a complete statement.
+    const spending = await getAccountDetail('acc_spending') as BankDetail
+    expect(spending.statements).toEqual({ from: '2022-01-01', to: '2026-10-31', missing: 1 })
+    // A loan: what was paid month by month (a repayment is a movement below zero), and nothing said about
+    // statements that do not exist.
+    const loan = await getAccountDetail('acc_student_loan') as BankDetail
+    expect(loan.statements).toBeUndefined()
+    expect(loan.moved.map(month => [month.paidIn, month.takenOut])).toEqual(Array.from({ length: 12 }, () => ['0', '2600']))
+    expect(Number(loan.yearAgo) - Number(loan.value)).toBe(12 * 2600)
+    const closed = await getAccountDetail('acc_old_savings') as BankDetail
+    expect([closed.yearAgo === null || Number(closed.yearAgo) === 0, closed.moved]).toEqual([true, []])
+  })
+
+  it('crypto: a cost is shown only when a purchase is on record', async () => {
+    // Nothing was ever recorded as moved into the cold wallet: its cost is unknown, not zero.
+    const wallet = await getAccountDetail('acc_btc_wallet') as CryptoDetail
+    expect(wallet.unrealised).toBeNull()
+    expect(wallet.holdings.map(coin => [coin.averageCost, coin.unrealised])).toEqual([[null, null]])
+    const exchange = await getAccountDetail('acc_exchange') as CryptoDetail
+    expect(exchange.unrealised).not.toBeNull()
+    for (const coin of exchange.holdings) expect(Number(coin.averageCost)).toBeGreaterThan(0)
   })
 
   it('physical: the registers of the accounts value the class at its last review', async () => {
@@ -559,7 +654,7 @@ describe('data and meta', () => {
   it('lines up coverage with the months and marks the gaps', async () => {
     const [data, meta] = await Promise.all([getData(), getMeta()])
     expect(meta).toEqual({ demo: true, currency: 'SEK', timezone: 'Europe/Stockholm' })
-    expect(data.accounts).toHaveLength(23)
+    expect(data.accounts).toHaveLength(24)
     expect(data.months).toHaveLength(PRELUDE_MONTHS + 60)
     for (const account of data.accounts) {
       expect(account.coverage).toHaveLength(data.months.length)

@@ -21,6 +21,8 @@ const TAP = 44
 const PAGES = [
   ['overview', '/'], ['overview-class', '/?class=brokerage'], ['accounts', '/accounts'], ['class-cash', '/assets/cash'],
   ['class-crypto', '/assets/crypto'], ['account-broker', '/accounts/demo-broker-isk'], ['account-bank', '/accounts/demo-bank-spending'],
+  ['account-broker-total', '/accounts/social-trading-usd-portfolio'], ['account-savings', '/accounts/demo-bank-savings'],
+  ['account-p2p', '/accounts/demo-p2p-loan-book'], ['account-p2p-value', '/accounts/demo-crowd-business-loans'], ['account-crypto', '/accounts/cold-wallet-btc'],
   ['account-company', '/accounts/demo-konsult-ab'], ['account-physical', '/accounts/mining-rigs-3'], ['cashflow', '/cashflow'],
   ['planning', '/planning'], ['data', '/data'], ['entry-accounts', '/entry/accounts'], ['entry-account-new', '/entry/accounts?new'],
   ['entry-value', '/entry/value'], ['entry-import', '/entry/import'], ['entry-close', '/entry/close'], ['entry-tags', '/entry/tags'],

@@ -88,6 +88,8 @@ const ACCOUNTS: AccountSpec[] = [
   { id: 'acc_holding', key: 'holding', cls: 'company', name: 'Exempel Holding AB', type: 'company_equity', holder: 'ent_person', institution: 'inst_books', tier: 'illiquid', freshness: 62, opened: '2021-03-01', mode: 'total', unit: SEK, sourceKind: 'import', company: 'ent_holding' },
   { id: 'acc_konsult', key: 'konsult', cls: 'company', name: 'Demo Konsult AB', type: 'company_equity', holder: 'ent_person', institution: 'inst_books', tier: 'illiquid', freshness: 62, opened: '2024-09-02', mode: 'total', unit: SEK, sourceKind: 'import', company: 'ent_konsult' },
   { id: 'acc_p2p', key: 'p2p', cls: 'p2p', name: 'Demo P2P · Loan book', type: 'p2p_loan_book', holder: 'ent_person', institution: 'inst_p2p', tier: 'months', freshness: 45, opened: '2020-02-01', mode: 'total', unit: SEK, sourceKind: 'statement' },
+  // Followed by its value alone: no loan-book statement, so its page has no balances, maturity or status to show.
+  { id: 'acc_crowd', key: 'crowd', cls: 'p2p', name: 'Demo Crowd · Business loans', type: 'p2p_loan_book', holder: 'ent_person', institution: 'inst_crowd', tier: 'months', freshness: 45, opened: '2024-06-01', mode: 'total', unit: SEK, sourceKind: 'import' },
   { id: 'acc_rigs', key: 'rigs', cls: 'physical', name: 'Mining rigs (3)', type: 'physical_register', holder: 'ent_person', institution: 'inst_register', tier: 'months', freshness: 30, opened: '2023-08-18', mode: 'total', unit: SEK, sourceKind: 'derived' },
   { id: 'acc_camera', key: 'camera', cls: 'physical', name: 'Camera & audio kit', type: 'physical_register', holder: 'ent_person', institution: 'inst_register', tier: 'months', freshness: 30, opened: '2021-05-21', mode: 'total', unit: SEK, sourceKind: 'derived' },
   { id: 'acc_resale', key: 'resale', cls: 'physical', name: 'Resale stock', type: 'physical_register', holder: 'ent_person', institution: 'inst_register', tier: 'months', freshness: 30, opened: '2021-11-05', mode: 'total', unit: SEK, sourceKind: 'derived' },
@@ -105,6 +107,15 @@ const ACCOUNTS: AccountSpec[] = [
   { id: 'acc_student_loan', key: 'student_loan', cls: 'liability', name: 'Demo Lender · Student loan', type: 'student_loan', holder: 'ent_person', institution: 'inst_lender', tier: 'n/a', freshness: 400, opened: '2015-09-01', mode: 'total', unit: SEK, sourceKind: 'statement', maturity: '2031-12-31' },
 ]
 const accountId = (key: string) => ACCOUNTS.find(a => a.key === key)!.id
+
+/**
+ * The second P2P account: part of the loan book moved to another platform in June 2024 and topped up in August
+ * 2025, growing by its interest since. It is carved out of the persona's P2P class, so the class totals stay
+ * those of the mockups; the loan book is the rest.
+ */
+const CROWD_MOVES: [i: number, amount: number][] = [[30, 15000], [44, 3000]]
+const CROWD_MONTHLY = 1.007
+const crowdValue = (i: number) => Math.round(CROWD_MOVES.reduce((sum, [from, amount]) => sum + (i < from ? 0 : amount * CROWD_MONTHLY ** (i - from)), 0))
 
 /** Deterministic reference rates at each month-end, anchored on the latest REFERENCE quotes. Negative `i` is the prelude. */
 function quotes(i: number) {
@@ -154,7 +165,8 @@ export function buildDemoDataset(): DemoDataset {
   )
   for (const [id, name] of [['inst_bank', 'Demo Bank'], ['inst_broker', 'Demo Broker'], ['inst_social', 'Social trading'],
     ['inst_books', 'Company books'], ['inst_p2p', 'Demo P2P'], ['inst_register', 'Physical assets'], ['inst_exchange', 'Demo Exchange'],
-    ['inst_chain', 'Cold wallets (on-chain)'], ['inst_lender', 'Demo Lender'], ['inst_old_bank', 'Old Bank'], ['inst_old_p2p', 'Old P2P']] as const) d.institution.push({ id, name })
+    ['inst_chain', 'Cold wallets (on-chain)'], ['inst_lender', 'Demo Lender'], ['inst_old_bank', 'Old Bank'], ['inst_old_p2p', 'Old P2P'],
+    ['inst_crowd', 'Demo Crowd']] as const) d.institution.push({ id, name })
   d.connection.push(
     { id: 'conn_bank', institutionId: 'inst_bank', name: 'Demo Bank via PSD2 (demo)', authState: 'consent_expired', consentExpiry: at('2026-11-17', '09:00:00'), verifiedReadOnly: true },
     { id: 'conn_broker', institutionId: 'inst_broker', name: 'Demo Broker read-only API (demo)', authState: 'ok', verifiedReadOnly: true },
@@ -179,6 +191,7 @@ export function buildDemoDataset(): DemoDataset {
   importFile('imp_sie_holding', 'sie4', at('2026-11-05'))
   importFile('imp_sie_konsult', 'sie4', at('2026-11-05'))
   importFile('imp_social_csv', 'generic-csv', at('2026-11-02'))
+  importFile('imp_crowd_csv', 'generic-csv', at('2026-11-20'))
 
   // ─── Prices and FX ───────────────────────────────────────────────────────────
   const quoteRows = new Map<number, { fx: Record<'EUR' | 'USD' | 'GBP', string | null>, price: Record<'BTC' | 'ETH', string> }>()
@@ -245,16 +258,19 @@ export function buildDemoDataset(): DemoDataset {
     // Companies: equity mode, book equity from the monthly statements.
     observe(p, 'holding', { amount: money(holdingEquity.get(p.key)!), unit: SEK, importRef: 'imp_sie_holding' })
     if (konsultEquity.has(p.key)) observe(p, 'konsult', { amount: money(konsultEquity.get(p.key)!), unit: SEK, importRef: 'imp_sie_konsult' })
-    // P2P: months 3 and 4 have no statement (unknown, shown as a gap).
+    // P2P: months 3 and 4 have no statement (unknown, shown as a gap). The loan book is the class less the
+    // account at the second platform, which is known by its value alone.
+    const crowd = crowdValue(p.i), book = p.v.p2p - crowd
     if (p.gap?.key !== 'p2p') {
       if (p.revised) {
-        const first = observe(p, 'p2p', { amount: money(p.v.p2p + 1800), unit: SEK })
-        observe(p, 'p2p', { amount: money(p.v.p2p), unit: SEK, revisionOf: first.id!, sourceFingerprint: `acc_p2p:${p.key}:total:rev2`,
+        const first = observe(p, 'p2p', { amount: money(book + 1800), unit: SEK })
+        observe(p, 'p2p', { amount: money(book), unit: SEK, revisionOf: first.id!, sourceFingerprint: `acc_p2p:${p.key}:total:rev2`,
           recordedAt: at('2026-04-21'), reason: 'Late statement corrected a double-counted repayment' }, 'total:rev2')
       } else {
-        observe(p, 'p2p', { amount: money(p.v.p2p), unit: SEK, importRef: latest ? 'imp_p2p_2026_11' : null })
+        observe(p, 'p2p', { amount: money(book), unit: SEK, importRef: latest ? 'imp_p2p_2026_11' : null })
       }
     }
+    if (crowd) observe(p, 'crowd', { amount: money(crowd), unit: SEK, importRef: latest ? 'imp_crowd_csv' : null })
     // Physical register accounts.
     if (p.i === 19) physicalBefore = p.v.physical
     const phys = physicalSplit(p, physicalBefore || p.v.physical)
@@ -447,18 +463,22 @@ export function buildDemoDataset(): DemoDataset {
   for (const p of persona) {
     if (p.gap?.key === 'p2p') continue
     const date = p.i === 59 ? '2026-11-23' : monthEnd(p.key), fx = quotes(p.i).EUR
+    // What the statement adds up to: the account's value, which is the class less the second platform.
+    const book = p.v.p2p - crowdValue(p.i)
     const impairment = p.key >= '2026-08' ? 3700 : 0
     const evidence = impairment ? 'Demo P2P impairment schedule (claim 12 in default)' : null
     if (p.i === 59) {
+      // Principal is what is left of the value after the EUR part, the cash and the impairment; the bands add up to what performs.
+      const principal = Math.round(book - 2500 * fx - 4590 + 3700)
       d.loanBookStatement.push(
-        { id: hashId('lb', p.key, 'SEK'), accountId: 'acc_p2p', effectiveDate: date, currency: SEK, cash: '4590', principal: '63000', impairment: '3700',
-          impairmentEvidence: evidence, latePrincipal: '5900', maturityBands: { '<=3m': '28800', '3-6m': '25600', '6-12m': '17200', '>12m': String(63000 + Math.round(2250 * fx) - 5900 - 3700 - 71600) } },
+        { id: hashId('lb', p.key, 'SEK'), accountId: 'acc_p2p', effectiveDate: date, currency: SEK, cash: '4590', principal: String(principal), impairment: '3700',
+          impairmentEvidence: evidence, latePrincipal: '5900', maturityBands: { '<=3m': '21800', '3-6m': '17600', '6-12m': '11200', '>12m': String(principal + Math.round(2250 * fx) - 5900 - 3700 - 50600) } },
         { id: hashId('lb', p.key, 'EUR'), accountId: 'acc_p2p', effectiveDate: date, currency: 'EUR', cash: '250', principal: '2250', impairment: '0' },
       )
       continue
     }
     const eurNet = round2(2500 * p.v.p2p / 91300)
-    const sekNet = new Decimal(p.v.p2p).minus(new Decimal(eurNet).times(fx)).toDecimalPlaces(2).toNumber()
+    const sekNet = new Decimal(book).minus(new Decimal(eurNet).times(fx)).toDecimalPlaces(2).toNumber()
     const sekCash = Math.round(sekNet * .07), eurCash = round2(eurNet * .1)
     d.loanBookStatement.push(
       { id: hashId('lb', p.key, 'SEK'), accountId: 'acc_p2p', effectiveDate: date, currency: SEK, cash: dec(sekCash),
@@ -553,7 +573,18 @@ export function buildDemoDataset(): DemoDataset {
     if (p.sweep) { transfer(savings, accountId('isk'), day(28), day(28), p.sweep * .6, 'Cash sweep'); transfer(savings, accountId('kf'), day(28), day(28), p.sweep * .4, 'Cash sweep') }
     if (p.cryptoSale) transfer(accountId('exchange'), savings, day(15), day(16), Math.round(p.cryptoSale), 'Crypto profit-taking')
     if (p.p2pWindDown) transfer(accountId('p2p'), savings, day(3), day(4), Math.round(p.p2pWindDown), 'P2P withdrawal')
+    for (const [i, amount] of CROWD_MOVES) if (i === p.i) transfer(accountId('p2p'), accountId('crowd'), day(10), day(12), amount, 'Moved to Demo Crowd')
   }
+  // The social-trading portfolio is followed by its total: no holdings, only what its export lists of money in
+  // and out, in USD. The export also has rows that move nothing (a position opened, a dividend rounded to
+  // nothing); the account page leaves those out.
+  const social = accountId('social'), usd = { unit: 'USD', importRef: 'imp_social_csv' }
+  for (const [date, amount] of [['2020-09-14', 3300], ['2021-03-08', 2000]] as const) move(social, date, amount, 'transfer', 'Deposit', { ...usd, counterparty: 'Card deposit' })
+  for (const [date, amount, payer] of [['2025-12-15', 21.4, 'Demo Health Corp'], ['2026-03-16', 18.75, 'Example Utilities Inc'], ['2026-06-15', 24.1, 'Demo Health Corp'],
+    ['2026-09-14', 19.6, 'Example Utilities Inc'], ['2026-09-30', 0, 'Demo Robotics Inc']] as const) move(social, date, amount, 'dividend', 'Dividend', { ...usd, counterparty: payer })
+  for (const [date, name] of [['2026-08-04', 'Demo Robotics Inc'], ['2026-10-12', 'Example Utilities Inc'], ['2026-11-09', 'Demo Health Corp']] as const)
+    move(social, date, 0, 'investment_reallocation', 'Open Position', { ...usd, counterparty: name })
+  move(social, '2026-10-01', -4.2, 'fee', 'Overnight fee', { ...usd, counterparty: 'Social trading' })
   // Company capital flows (net worth unchanged).
   move(accountId('savings'), '2024-09-02', -25000, 'investment_reallocation', 'Share capital Demo Konsult AB', { counterparty: 'Demo Konsult AB' })
   for (const r of REPAYMENTS) move(accountId('savings'), r.date, r.amount, 'investment_reallocation', 'Repaid conditional contribution', { counterparty: 'Exempel Holding AB' })

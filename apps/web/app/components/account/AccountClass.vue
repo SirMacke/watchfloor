@@ -10,7 +10,7 @@ const props = defineProps<{ detail: ClassDetail }>()
 const liability = computed(() => props.detail.asset === 'loan')
 const { ranges, range, months: shown, note } = useHistoryRange(() => props.detail.history)
 /** Only the accounts that held something in the months on screen. */
-const { series, months, guides } = useStackedHistory(() => props.detail.series, () => shown.value)
+const { series, months, guides, stateKey, status } = useStackedHistory(() => props.detail.series, () => shown.value)
 
 const change = computed(() => {
   if (props.detail.yearAgo === null) return null
@@ -62,13 +62,11 @@ const side = computed(() => Boolean(props.detail.currencies || props.detail.coin
       </div>
       <div class="chart-subhead class-chart-head">
         <h3>History by account</h3>
-        <div class="series-key" aria-label="Accounts in the chart">
-          <span v-for="key in series" :key="key.label"><i class="swatch" aria-hidden="true" :style="{ '--swatch': key.color }" />{{ key.label }}</span>
-        </div>
+        <SeriesKeys :series="series" :state="stateKey" label="Accounts in the chart" />
         <span v-if="note" class="mono class-note">{{ note }}</span>
       </div>
       <MonthlyColumns class="class-plot" :months="months" :series="series" :guides="guides"
-        :status="month => month.state === 'open' ? 'Not closed' : month.state === 'backfill' ? 'Backfilled' : 'Closed'"
+        :status="status"
         :label="`Month-end ${liability ? 'debt' : 'value'} per account in SEK. Arrow keys explore months. Escape closes details.`" />
     </section>
     <div class="class-lower" :class="{ 'with-side': side }">

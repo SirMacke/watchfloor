@@ -186,15 +186,32 @@ export interface SeriesKey {
   color: string
   /** The page behind the series, when it has one: an account (`/accounts/<slug>`), or the class page for "Other accounts". */
   href?: string
+  /**
+   * A remainder, not a holding: what an account's value exceeds its holdings and known cash by (D-0034). Drawn as
+   * an outline in `color` with a faint fill, in the chart and in its key.
+   */
+  hollow?: true
+}
+
+/** One row of an account's money in and out: a deposit, a withdrawal, interest, a dividend. Never a zero amount. */
+export interface MoneyFlow {
+  /** `YYYY-MM-DD`. */
+  date: string
+  type: string
+  detail: string
+  /** In the reporting currency, at the rate of the movement's own day. */
+  amount: Amount
 }
 
 export interface BrokerDetail extends DetailBase {
   kind: 'broker'
-  yearChange: number
+  /** Change of the value over twelve months; null when the account held nothing a year ago. */
+  yearChange: number | null
   /**
    * The history split by holding, bottom of the stack first: the largest holdings, "Other" for the rest, "Cash"
-   * where a cash balance is on record, and "Not broken down" for what the holdings on record do not explain
-   * (all of a month without recorded holdings). One series ("Value") when none were ever recorded.
+   * where a cash balance is on record, the remainder that the holdings at their prices do not explain ("Price
+   * change and cash", or "Price change" beside a cash balance; `hollow`), and "Total only" for a month without
+   * recorded holdings. One series ("Value") when none were ever recorded.
    */
   series: SeriesKey[]
   /** `values` matches `series` and adds up to `value`. */
@@ -213,9 +230,10 @@ export interface BrokerDetail extends DetailBase {
     share: number
     change: number | null
     /**
-     * Set on the last row when it is not a holding. `cash`: money in the account, from a cash balance on record.
-     * `unexplained`: the account's value minus the holdings at their prices and any known cash. It is not cash:
-     * it holds the price changes since those prices, and trades or cash that are not on record.
+     * Set on the last rows when they are not holdings. `cash`: money in the account, from a cash balance on record.
+     * `unexplained`: the account's value minus the holdings at their prices and any known cash, named for what
+     * it holds: "Price change and cash", or "Price change" when the cash is on record (D-0034). The page lists
+     * it under the holdings, above the total.
      */
     rest?: 'cash' | 'unexplained'
   }[]
@@ -237,13 +255,24 @@ export interface BrokerDetail extends DetailBase {
     taxRate: number
   } | null
   accountId: string
-  flows: { date: string; type: string; detail: string; amount: Amount }[]
+  /**
+   * The last twelve months as one line of arithmetic: `opening` (the value twelve months ago, or 0 when the account
+   * is younger) plus what was paid in, less what was taken out, plus `growth` is the value now. `growth` is null
+   * when the account has no movement on record at all: then nothing says how much of the change was paid in.
+   * Null when the account held nothing in those months.
+   */
+  year: { opening: Amount; paidIn: Amount; takenOut: Amount; growth: Amount | null } | null
+  /** The latest deposits, withdrawals, dividends and other money movements, newest first. */
+  flows: MoneyFlow[]
+  /** Movements on record with a zero amount (a position opened, a dividend of nothing): not listed in `flows`. */
+  flowsOmitted: number
 }
 
 export interface CryptoDetail extends DetailBase {
   kind: 'crypto'
-  unrealised: Amount
-  /** As on a broker page: the largest coins, "Other", "Cash" (money on an exchange) and "Not broken down". */
+  /** Value above cost; null when no purchase is on record, so the cost is unknown and not zero. */
+  unrealised: Amount | null
+  /** As on a broker page: the largest coins, "Other", "Cash" (money on an exchange) and "Total only". */
   series: SeriesKey[]
   history: SeriesMonth[]
   holdings: {
@@ -255,8 +284,9 @@ export interface CryptoDetail extends DetailBase {
     price: Amount
     value: Amount
     share: number
-    averageCost: Amount
-    unrealised: Amount
+    /** Null, like `unrealised`, when no purchase is on record. */
+    averageCost: Amount | null
+    unrealised: Amount | null
     locations: { name: string; units: Amount; value: Amount; share: number }[]
   }[]
   locations: { name: string; channel: string; value: Amount; icon: 'exchange' | 'btc' | 'evm'; freshness: Freshness; age: string }[]
@@ -264,20 +294,42 @@ export interface CryptoDetail extends DetailBase {
   movements: { date: string; type: string; route: string; quantity: string }[]
 }
 
+/**
+ * A P2P account. Every one has a value history, the interest of the last twelve months and its money in and
+ * out. The loan book (`book`) and the recovery of a defaulted claim are there only when the data is: an account
+ * followed by its value alone has neither, and its page shows no table of zeros (D-0034).
+ */
 export interface P2PDetail extends DetailBase {
   kind: 'p2p'
-  liquid: Amount
-  overdue: Amount
-  fx: { pair: string; rate: Amount }
+  /** Month-end values, from the first month the account held anything. */
+  history: (Period & { value: Amount })[]
+  /** The day of the latest value on record (`YYYY-MM-DD`); null when there is none. */
+  valuedAt: string | null
   interestPeriod: string
   interestTotal: Amount
+  /** The last twelve months; empty when none of them has any interest. */
   interest: SeriesMonth[]
-  balances: { label: string; sek: Amount; eur: Amount; total: Amount; isTotal?: boolean }[]
-  maturity: { label: string; value: Amount }[]
-  states: { label: string; value: Amount; tone: 'performing' | 'late' | 'default' }[]
-  recovered: Amount
-  claim: string
-  recovery: { date: string; event: string; amount: Amount; signed?: boolean; tone: 'default' | 'recovered' | 'written-off' }[]
+  /** Paid in and taken out over those twelve months (transfers, also between own accounts). */
+  moved: { paidIn: Amount; takenOut: Amount }
+  /** The latest money movements, newest first; none with a zero amount. */
+  flows: MoneyFlow[]
+  flowsPeriod: string
+  /** From the latest loan-book statement; null when no statement is on record. */
+  book: {
+    liquid: Amount
+    overdue: Amount
+    fx: { pair: string; rate: Amount }
+    balances: { label: string; sek: Amount; eur: Amount; total: Amount; isTotal?: boolean }[]
+    /** Empty when the statement gives no maturity bands. */
+    maturity: { label: string; value: Amount }[]
+    states: { label: string; value: Amount; tone: 'performing' | 'late' | 'default' }[]
+  } | null
+  /** A defaulted claim and what came back of it; null when no such event is on record. */
+  recovery: {
+    recovered: Amount
+    claim: string
+    steps: { date: string; event: string; amount: Amount; signed?: boolean; tone: 'default' | 'recovered' | 'written-off' }[]
+  } | null
 }
 
 export interface PhysicalDetail extends DetailBase {
@@ -305,7 +357,8 @@ export interface PhysicalDetail extends DetailBase {
     gain?: Amount
     carrying?: Amount
   }[]
-  comps: { label: string; rows: { date: string; platform: string; price: Amount }[]; median: Amount }
+  /** Resale listings behind a valuation by comparison; null when no item is valued that way. */
+  comps: { label: string; rows: { date: string; platform: string; price: Amount }[]; median: Amount } | null
 }
 
 export interface BankDetail extends DetailBase {
@@ -320,6 +373,19 @@ export interface BankDetail extends DetailBase {
   accrued?: { amount: Amount; available: Amount; paidOn: string }
   interestYtd: Amount
   heldAt: string
+  /** The value twelve months ago (what was owed, for a loan); null when the account had no value then. */
+  yearAgo: Amount | null
+  /**
+   * Money in and out per month over the last twelve months, oldest first, in the reporting currency: every
+   * movement on record, own transfers included. Empty when none is on record in those months, and for a loan.
+   */
+  moved: { year: number; month: number; paidIn: Amount; takenOut: Amount }[]
+  /**
+   * The months the account's statements list completely (`coverage_interval`): from the first day covered to the
+   * last, with the count of whole months in between that no complete statement covers. Absent when none is on
+   * record, and on a page of several accounts.
+   */
+  statements?: { from: string; to: string; missing: number }
   /** Currencies held now. A currency the account can hold but holds nothing of is left out. */
   pockets: { currency: string; native: Amount; fx: Amount; sek: Amount; color: string }[]
   /** One series per currency that held something in any month of `history`. */

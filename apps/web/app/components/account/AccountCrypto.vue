@@ -15,8 +15,10 @@ const ICONS = {
 const STATUS = { ok: 'OK', stale: 'Stale', action: 'Action', manual: 'Manual' }
 // Months before anything was held are not history.
 const held = computed(() => props.detail.history.slice(Math.max(0, props.detail.history.findIndex(month => month.values.some(value => Number(value) !== 0)))))
-const { ranges, range, months: shown } = useHistoryRange(() => held.value)
-const { series, months, guides } = useStackedHistory(() => props.detail.series, () => shown.value, { guides: 3 })
+const { ranges, range, months: shown } = useHistoryRange(() => held.value, { empty: month => month.values.every(value => Number(value) === 0) })
+const { series, months, guides, stateKey, status } = useStackedHistory(() => props.detail.series, () => shown.value, { guides: 3 })
+/** Cost and result are shown only when a purchase is on record: without one the cost is unknown, not zero. */
+const costKnown = computed(() => props.detail.unrealised !== null)
 const expanded = ref(new Set<string>())
 function toggle(symbol: string) {
   const next = new Set(expanded.value)
@@ -32,7 +34,7 @@ function toggle(symbol: string) {
       <div class="summary-value">
         <h2 class="label">Market value</h2>
         <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
-        <div class="summary-notes">
+        <div v-if="detail.unrealised !== null" class="summary-notes">
           <p><span>Unrealised</span><strong class="delta" :data-direction="Number(detail.unrealised) < 0 ? 'down' : 'up'">{{ signed(detail.unrealised) }} SEK</strong></p>
         </div>
       </div>
@@ -41,10 +43,10 @@ function toggle(symbol: string) {
           <h2>{{ detail.series.length > 1 ? 'History by coin' : 'History' }}</h2>
           <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
         </div>
-        <MonthlyColumns :months="months" :series="series" :guides="guides" :status="month => month.state === 'open' ? 'Not closed' : ''"
+        <MonthlyColumns :months="months" :series="series" :guides="guides" :status="status"
           label="Month-end value in SEK, stacked by coin. Arrow keys explore months. Escape closes details." />
-        <div class="series-key" aria-label="Coins in the chart">
-          <span v-for="key in series" :key="key.label"><i class="swatch" aria-hidden="true" :style="{ '--swatch': key.color }" />{{ key.label }}</span>
+        <div class="summary-foot">
+          <SeriesKeys :series="series" :state="stateKey" label="Coins in the chart" />
           <span class="series-unit">SEK</span>
         </div>
       </div>
@@ -52,11 +54,14 @@ function toggle(symbol: string) {
     <div class="account-columns">
     <section class="ledger" aria-labelledby="holdings-heading">
       <div class="section-head"><h2 id="holdings-heading">Holdings</h2><span class="meta">SEK</span></div>
-      <p class="phone-note">Price, average cost and unrealised result show on a wider screen.</p>
+      <p class="phone-note">{{ costKnown ? 'Price, average cost and unrealised result show on a wider screen.' : 'The price shows on a wider screen.' }}</p>
       <div class="statement-scroll" tabindex="0" role="region" aria-label="Holdings by coin">
         <table class="statement-table holdings">
           <thead>
-            <tr><th scope="col">Coin</th><th scope="col">Units</th><th scope="col" class="wide-only">Price</th><th scope="col">Value</th><th scope="col">Share</th><th scope="col" class="wide-only">Avg. cost / unit</th><th scope="col" class="wide-only">Unrealised</th></tr>
+            <tr>
+              <th scope="col">Coin</th><th scope="col">Units</th><th scope="col" class="wide-only">Price</th><th scope="col">Value</th><th scope="col">Share</th>
+              <template v-if="costKnown"><th scope="col" class="wide-only">Avg. cost / unit</th><th scope="col" class="wide-only">Unrealised</th></template>
+            </tr>
           </thead>
           <tbody>
             <template v-for="coin in detail.holdings" :key="coin.symbol">
@@ -68,13 +73,17 @@ function toggle(symbol: string) {
                   <span class="coin-name">{{ coin.name }}</span>
                 </th>
                 <td>{{ units(coin.units) }}</td><td class="wide-only">{{ fmt(coin.price) }}</td><td>{{ fmt(coin.value) }}</td>
-                <td>{{ percent(coin.share) }}</td><td class="wide-only">{{ fmt(coin.averageCost) }}</td><td class="gain wide-only">{{ signed(coin.unrealised) }}</td>
+                <td>{{ percent(coin.share) }}</td>
+                <template v-if="costKnown && coin.averageCost !== null && coin.unrealised !== null">
+                  <td class="wide-only">{{ fmt(coin.averageCost) }}</td>
+                  <td class="wide-only" :class="Number(coin.unrealised) < 0 ? 'loss' : 'gain'">{{ signed(coin.unrealised) }}</td>
+                </template>
               </tr>
               <template v-if="expanded.has(coin.symbol)">
                 <tr v-for="place in coin.locations" :key="coin.symbol + place.name" class="sub-row">
                   <th scope="row">{{ place.name }}</th>
                   <td>{{ units(place.units) }}</td><td class="wide-only">{{ fmt(coin.price) }}</td><td>{{ fmt(place.value) }}</td>
-                  <td>{{ percent(place.share) }}</td><td class="wide-only">—</td><td class="wide-only">—</td>
+                  <td>{{ percent(place.share) }}</td><template v-if="costKnown"><td class="wide-only">—</td><td class="wide-only">—</td></template>
                 </tr>
               </template>
             </template>
@@ -98,10 +107,9 @@ function toggle(symbol: string) {
           </li>
         </ul>
       </section>
-      <section aria-labelledby="movements-heading">
+      <section v-if="detail.movements.length" aria-labelledby="movements-heading">
         <div class="section-head"><h2 id="movements-heading">Transfers in and out</h2><span class="meta">{{ detail.movementsPeriod }}</span></div>
-        <p v-if="!detail.movements.length" class="account-empty-line">None recorded.</p>
-        <ul v-else class="entries">
+        <ul class="entries">
           <li v-for="(movement, index) in detail.movements" :key="index">
             <span class="day">{{ movement.date }}</span>
             <div class="entry-label"><b>{{ movement.type }}</b><small>{{ movement.route }}</small></div>

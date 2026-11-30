@@ -109,8 +109,8 @@ async function pages(context, label, touch) {
   const detail = (await tip.innerText()).replace(/\s+/g, ' ')
   check(`${label}: the month's detail names both parts`, detail, value => /Available [\d ]+ SEK/.test(value) && /Accrued [\d ]+ SEK/.test(value))
   if (touch) check(`${label}: the detail is docked`, await tip.evaluate(node => node.classList.contains('is-docked')), true)
-  check(`${label}: Held now lists accrued interest and what is available`, (await page.locator('.pockets-table tfoot').innerText()).replace(/\s+/g, ' '),
-    value => value.includes('Accrued interest') && value.includes('Available'))
+  check(`${label}: the summary lists accrued interest with the day it is paid`, (await page.locator('.account-facts .fact-accrued').innerText()).replace(/\s+/g, ' '),
+    value => /^Accrued interest ?paid 31 Dec [\d ]+$/.test(value.trim()))
   await noScroll('the savings page')
   await shot(page, `savings-${label}`)
 
