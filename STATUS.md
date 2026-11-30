@@ -120,7 +120,9 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - Close many past months at once ("close everything up to").
 - Create and edit a plan in the UI; let the Overview forecast use the built-in assumptions.
 - A settings page; a button for the FX backfill; creating an SIE4 owner in the form.
-- Remaining audit items: U14 (dates), U17, U18, U20–U22, U25–U28.
+- Remaining audit items: U14 (dates), U17, U18, U20–U22, U25–U28 (defined in
+  `research/2026-11-29-ui-audit.md`; the mobile and performance fix list is in
+  `research/2026-11-29-mobile-performance.md`).
 - Draw negative net worth on the history chart.
 - M4: a worker process and API connectors (PSD2 via Enable Banking, exchanges).
 
