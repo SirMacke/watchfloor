@@ -33,5 +33,4 @@ rows, savings from cash-only rows); ISK and AF look the same in the file, so che
   the files start are missing. Holdings are stored at each month end and on the last day of the files, so
   the current month's trades show straight away.
 - **Prices are trade prices** unless you add others. A holding is valued at its newest price on or before the month
-  end: its last buy or sell, a price entered by hand (`POST /api/instruments/:id/prices`), or one from a price
-  provider the instance turned on (`WATCHFLOOR_PRICE_PROVIDERS`, D-0034).
+  end: its last buy or sell, or a price entered by hand (`POST /api/instruments/:id/prices`).

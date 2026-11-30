@@ -1,5 +1,7 @@
 # Free, keyless daily prices for Swedish funds and Nordic ETPs (2026-11-30)
 
+> **Not adopted.** The `dnb-am` and `avanza` providers built from this note were removed (D-0036). Kept as history.
+
 Question: which sources can a self-hosted app query server-side, by ISIN, for the daily price or NAV of a Swedish
 fund or a Nordic exchange-traded product (ETP, ETN), once per instrument per day plus a one-off backfill of a few
 years of month ends? Endpoints were called keyless with `curl` on 2026-11-30, a few requests each. The test cases

@@ -79,12 +79,10 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   the column, and the Accounts list and the cash class page add a line. Enter value has an optional field for it
   (`accrued` beside `balance` in the API). `POST /api/values/accrued-notes` (`{"apply": true}`) splits values that
   only say it in their note. `apps/web/test/accrued-check.mjs` checks the pages in a browser at 1440 and 390 px.
-- **Fund and ETP prices (D-0034):** a price can be entered by hand per instrument (`POST /api/instruments/:id/prices`,
-  `GET /api/instruments` lists held instruments with their newest price and source). Opt-in providers by ISIN
-  (`WATCHFLOOR_PRICE_PROVIDERS`: `dnb-am`, a fund company's own NAV file; `avanza`, unofficial) store the last price of
-  each month for held instruments (`POST /api/jobs/price-backfill`, `/price-refresh`, and the daily scheduler). Trade
-  prices stay the fallback. Holdings rebuilt from trades are also stored on the file's last day, so a month's trades
-  show before its month end (`research/2026-11-30-fund-prices.md`).
+- **Fund and ETP prices (D-0034, D-0036):** holdings are valued at trade prices, or at a price entered by hand per
+  instrument (`POST /api/instruments/:id/prices`; `GET /api/instruments` lists held instruments with their newest
+  price and source). No online fund price provider (D-0036). Holdings rebuilt from trades are also stored on the
+  file's last day, so a month's trades show before its month end.
 - **P2P loan book (D-0035):** Kameo, FundingPartner and SaveLend imports with a complete history store uninvested cash and
   principal at cost at each month end and on the file's last day, so the P2P pages have balances and a status split.
   Committing an archived import again adds them. The page takes each currency's newest statement.
@@ -102,7 +100,7 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 
 - Close many past months at once ("close everything up to").
 - Create and edit a plan in the UI; let the Overview forecast use the built-in assumptions.
-- A settings page; buttons for FX backfill and price jobs; creating an SIE4 owner in the form.
+- A settings page; a button for the FX backfill; creating an SIE4 owner in the form.
 - Remaining audit items: U14 (dates), U17, U18, U20–U22, U25–U28.
 - Draw negative net worth on the history chart.
 - M4: a worker process and API connectors (PSD2 via Enable Banking, exchanges).
@@ -113,9 +111,8 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - Planning's P2P wind-down is a fixed figure.
 - The cash class page does not list transfers in transit.
 - Entry tables for tags and the CSV column step use the older styling.
-- Fund and ETP prices without a provider turned on are trade prices or prices entered by hand; the price providers are
-  unofficial (D-0034) and there is no page for entering a price yet (API only). The import wizard does not show the
-  holdings, prices and loan-book counts that the API returns.
+- Fund and ETP prices are trade prices or prices entered by hand (D-0036), and there is no page for entering a price
+  yet (API only). The import wizard does not show the holdings, prices and loan-book counts that the API returns.
 - A broker account's uninvested cash shows as "Not broken down" unless a cash balance is on record: Avanza and
   Montrose files have no balance column, so the holdings rebuild does not record one.
 - eToro positions are not imported as holdings. Newer statements have a Holdings sheet (positions by Position ID,

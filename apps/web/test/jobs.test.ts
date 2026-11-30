@@ -33,14 +33,9 @@ const fakeFetch: FetchLike = async (url) => {
     const rates = Object.fromEntries(days(frank[1]!, frank[2]!).map(date => [date, Object.fromEntries(symbols.map(s => [s, s === 'SEK' ? 11.5 : 1.25]))]))
     return response(200, JSON.stringify({ base: 'EUR', rates }))
   }
-  const nav = /anevis-solutions\.com\/dnb\/([A-Z0-9]{12})-webreport\.json$/.exec(url)
-  if (nav?.[1] === FUND) {
-    const data = days('2024-12-20', '2025-03-07').map((date, i) => [date, 100 + i / 4])
-    return response(200, JSON.stringify({ lineChartData: [{ elementName: 'priceLineChart', additionalData: { currency: 'SEK' }, series: [{ data }] }] }))
-  }
   return response(404, '')
 }
-/** An invented fund ISIN (valid check digit). */
+/** An invented fund ISIN. */
 const FUND = 'SE00000000F0'
 
 let client: Client
@@ -104,29 +99,15 @@ describe('market-data jobs', () => {
     expect(second.result).toMatchObject({ inserted: 0 })
   })
 
-  it('fund prices: off unless a provider is named; month ends and the latest NAV of held funds; idempotent', async () => {
+  it('fund prices by hand: held instruments with their newest price; a correction for a day is a new row', async () => {
     const person = (await ok<CreatedResponse>('POST', '/api/entities', { name: 'Fund Holder', kind: 'person' })).id
     const isk = (await ok<CreatedResponse>('POST', '/api/accounts', { name: 'Fund ISK', type: 'isk', holderId: person, institutionName: 'Example',
       reportingClass: 'broker', liquidityTier: 'days', freshnessDays: 45, openedOn: '2025-01-01', mode: 'components', currencies: ['SEK'] })).id
     await ok('POST', `/api/accounts/${isk}/values`, { month: '2025-01', date: '2025-01-10', pockets: [{ currency: 'SEK', amount: '0' }],
       holdings: [{ symbol: FUND, name: 'Exempelfond', kind: 'fund', quantity: '10', price: '90', priceCurrency: 'SEK' }] })
-    delete process.env.WATCHFLOOR_PRICE_PROVIDERS
-    expect((await call('POST', '/api/jobs/price-backfill', {})).status).toBe(409)
-
-    process.env.WATCHFLOOR_PRICE_PROVIDERS = 'avanza, dnb-am'
-    try {
-      const done = await run('/api/jobs/price-backfill')
-      // Avanza has no such fund (the fake answers 404); the fund company's NAV feed does.
-      expect(done).toMatchObject({ state: 'done', kind: 'price-backfill', result: { instruments: 1, inserted: 3, providers: { [`Exempelfond (${FUND})`]: 'dnb-am' } } })
-      const stored = (await client.db.select().from(schema.price)).filter(p => p.provider === 'dnb-am')
-      expect(stored.map(p => [p.effectiveDate, Number(p.amount), p.unit]).sort()).toEqual([['2025-01-31', 107.5, 'SEK'], ['2025-02-28', 112.5, 'SEK'], ['2025-03-07', 113.75, 'SEK']])
-      expect((await run('/api/jobs/price-refresh')).result).toMatchObject({ inserted: 0 })
-    } finally {
-      delete process.env.WATCHFLOOR_PRICE_PROVIDERS
-    }
     const listed = await ok<InstrumentsResponse>('GET', '/api/instruments')
     const fund = listed.instruments.find(i => i.symbol === FUND)!
-    expect(fund).toMatchObject({ name: 'Exempelfond', currency: 'SEK', held: true, heldFrom: '2025-01-10', price: { date: '2025-03-07', provider: 'dnb-am' } })
+    expect(fund).toMatchObject({ name: 'Exempelfond', currency: 'SEK', held: true, heldFrom: '2025-01-10', price: { date: '2025-01-10', amount: '90', currency: 'SEK' } })
 
     // By hand: a correction for the same day is a new row; the same figure again stores nothing.
     const url = `/api/instruments/${fund.id}/prices`
