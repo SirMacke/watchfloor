@@ -74,7 +74,6 @@ Losing the key makes the archived originals unreadable; imported rows in the dat
 | `WATCHFLOOR_SCHEDULER` | on in production unless the demo is served | `1`/`0`: daily FX refresh inside the web process |
 | `WATCHFLOOR_FX_REFRESH_AT` | `17:30` | Local time after which the daily refresh runs |
 | `WATCHFLOOR_RIKSBANK_API_KEY` | unset | Riksbank API key: 200 calls per minute instead of the anonymous limit |
-| `WATCHFLOOR_PRICE_PROVIDERS` | unset (off) | Daily prices for held funds and ETPs by ISIN, from the providers named, in order: `dnb-am` (a fund company's own NAV file), `avanza` (the unofficial JSON Avanza's pages load; may change without notice, no published terms). Without it, enter prices by hand (`POST /api/instruments/:id/prices`); trade prices from broker imports are the fallback either way |
 
 These jobs are the app's only outgoing requests besides Cloudflare's key endpoint in `cloudflare` mode.
 

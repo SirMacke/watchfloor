@@ -442,7 +442,24 @@ P2P pages had no balances, maturity or status: no loan-book statements existed, 
 - **The page** takes each account's newest statement per currency (an export's last day differs between its
   currencies) and sums the accounts per currency.
 
-## D-0036 — Account pages show what is known: no tables of zeros, marks that tell months apart, a named remainder (2026-11-30)
+## D-0036 — No online fund and ETP price providers (2026-11-30)
+
+Supersedes the provider part of D-0034 ("Providers are opt-in" and "What is stored"). The owner's view: an account's
+value comes from its statements and month-end totals, and what matters is how much was added in a month against what
+is gain or loss; holdings only break that value down. Two unofficial providers and a job to keep them running are
+more than that needs.
+
+- **Removed:** the `dnb-am` and `avanza` clients in `packages/market`, `WATCHFLOOR_PRICE_PROVIDERS`, and
+  `POST /api/jobs/price-backfill`, `/price-refresh` and their daily scheduled run. Nothing calls a fund or ETP price
+  source on the internet.
+- **Kept from D-0034:** prices entered by hand (`POST /api/instruments/:id/prices`, `GET /api/instruments`), trade
+  prices as the valuation of holdings (the newest price on or before a month end, whatever its source), and holdings
+  on the file's last day.
+- **Unchanged:** the Kraken crypto prices and the Riksbank/ECB FX jobs.
+- `research/2026-11-30-fund-prices.md` stays as history, marked not adopted. Prices a provider already stored in an
+  instance stay in its `price` table and are still used; nothing new is added.
+
+## D-0037 — Account pages show what is known: no tables of zeros, marks that tell months apart, a named remainder (2026-11-30)
 
 Owner, after looking at the account pages of a real instance: a broker chart's key said only "Not closed" (every
 column was drawn that way, because no month was closed yet); a table of deposits and payouts listed rows of 0;

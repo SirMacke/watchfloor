@@ -56,7 +56,7 @@ Contract rules:
   do not explain (`Price change and cash`, or `Price change` beside a cash balance; `hollow` on its series),
   and `Total only` for a month without recorded holdings. The holdings table rows carry the colour of their
   series.
-- A detail has a part only when there is data for it (D-0036): `P2PDetail.book` and `recovery` are null without
+- A detail has a part only when there is data for it (D-0037): `P2PDetail.book` and `recovery` are null without
   a loan-book statement or event, `PhysicalDetail.comps` is null without listings, `CryptoDetail.unrealised` and
   a coin's `averageCost` are null without a purchase on record, `BrokerDetail.year` is null for an account that
   held nothing in the last twelve months. `MoneyFlow` rows (broker `flows`, P2P `flows`) are deposits,

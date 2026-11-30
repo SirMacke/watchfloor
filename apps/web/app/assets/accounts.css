@@ -138,7 +138,7 @@ a.account-row:focus-visible { position: relative; z-index: 1; outline-offset: -2
 /* The day of a price that is not from this month, and the row that is money, not a holding. */
 .position-priced { margin-inline-start: 6px; color: var(--stale); font-size: 12px; }
 .broker-holdings .statement-table tbody .is-rest th { font-weight: 400; color: var(--muted); }
-/* The remainder (D-0036) is not a holding: a quiet step under them, from what they add up to to the total. */
+/* The remainder (D-0037) is not a holding: a quiet step under them, from what they add up to to the total. */
 .broker-holdings .statement-table tfoot .remainder-row > :is(th, td) { background: var(--panel-solid); color: var(--muted); font-weight: 400; }
 .broker-holdings .statement-table tfoot .remainder-row + .total-row > :is(th, td) { border-top: 1px solid var(--edge); }
 @media (max-width: 520px) {

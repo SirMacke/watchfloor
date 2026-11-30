@@ -153,7 +153,7 @@ describe('named imports', () => {
     expect((await ok<NamedImportResult>('POST', '/api/imports/named', { ...bothRequest, token: bothPreview.token })).loanBook).toBe(3)
     await client.db.insert(schema.fxRate).values({ base: 'NOK', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '1', recordedAt: '2025-01-01T00:00:00Z' })
     const both = accountDetail(await buildModel(client, new Date('2026-02-10T12:00:00Z')), kameoBoth) as P2PDetail
-    // The export states cash and principal. It says nothing of what is late or impaired: no row or status of zeros (D-0036).
+    // The export states cash and principal. It says nothing of what is late or impaired: no row or status of zeros (D-0037).
     expect(both.book!.balances.map(b => [b.label, b.sek, b.total])).toEqual([
       ['Uninvested cash', '3545', '4525'], ['Principal', '3500', '3500'], ['Book value', '7045', '8025'],
     ])

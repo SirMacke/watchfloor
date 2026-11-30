@@ -4,7 +4,7 @@ import { monthKey } from '../../shared/utils/format'
 export interface MarkedMonth { year: number; month: number; state?: MonthState }
 
 /**
- * Which months of an account chart are drawn as provisional, and what the chart's key calls them (D-0036).
+ * Which months of an account chart are drawn as provisional, and what the chart's key calls them (D-0037).
  *
  * A column is drawn apart only when that tells months apart:
  * - the month in progress (the last one on screen, while it is open) always, because its value is not a

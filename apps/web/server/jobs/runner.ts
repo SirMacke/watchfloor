@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import type { JobKind, JobRun } from '../../shared/types/imports'
 import { invalidateReadModels } from '../services/db'
 
-const FAMILY: Record<JobKind, string> = { 'fx-backfill': 'fx', 'fx-refresh': 'fx', 'kraken-import': 'kraken', 'price-backfill': 'prices', 'price-refresh': 'prices' }
+const FAMILY: Record<JobKind, string> = { 'fx-backfill': 'fx', 'fx-refresh': 'fx', 'kraken-import': 'kraken' }
 const KEEP = 20
 
 interface State { runs: JobRun[], active: Map<string, { run: JobRun, done: Promise<JobRun> }> }

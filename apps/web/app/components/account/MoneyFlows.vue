@@ -3,7 +3,7 @@ import type { MoneyFlow } from '#shared/types/dashboard'
 
 /**
  * An account's latest deposits, withdrawals, interest and dividends, on a broker or a P2P page. Every row
- * moved money: movements with no amount are left out, and one line says how many there are (D-0036). An amount
+ * moved money: movements with no amount are left out, and one line says how many there are (D-0037). An amount
  * under ten kronor keeps its decimals, so a small payout is not shown as 0.
  */
 const props = withDefaults(defineProps<{

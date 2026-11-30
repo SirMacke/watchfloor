@@ -5,7 +5,7 @@ import type { P2PDetail } from '#shared/types/dashboard'
  * A P2P account. Every one has its value over time, the interest of the last twelve months and its money in and
  * out. An account with loan-book statements adds balances by currency, maturity, status and the recovery of a
  * defaulted claim. A section is on the page only when there is data for it: an account followed by its value
- * alone gets a page of what is known, never tables of zeros (D-0036).
+ * alone gets a page of what is known, never tables of zeros (D-0037).
  */
 const props = defineProps<{ detail: P2PDetail }>()
 

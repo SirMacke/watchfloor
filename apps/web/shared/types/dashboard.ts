@@ -187,7 +187,7 @@ export interface SeriesKey {
   /** The page behind the series, when it has one: an account (`/accounts/<slug>`), or the class page for "Other accounts". */
   href?: string
   /**
-   * A remainder, not a holding: what an account's value exceeds its holdings and known cash by (D-0036). Drawn as
+   * A remainder, not a holding: what an account's value exceeds its holdings and known cash by (D-0037). Drawn as
    * an outline in `color` with a faint fill, in the chart and in its key.
    */
   hollow?: true
@@ -236,7 +236,7 @@ export interface BrokerDetail extends DetailBase {
     /**
      * Set on the last rows when they are not holdings. `cash`: money in the account, from a cash balance on record.
      * `unexplained`: the account's value minus the holdings at their prices and any known cash, named for what
-     * it holds: "Price change and cash", or "Price change" when the cash is on record (D-0036). The page lists
+     * it holds: "Price change and cash", or "Price change" when the cash is on record (D-0037). The page lists
      * it under the holdings, above the total.
      */
     rest?: 'cash' | 'unexplained'
@@ -301,7 +301,7 @@ export interface CryptoDetail extends DetailBase {
 /**
  * A P2P account. Every one has a value history, the interest of the last twelve months and its money in and
  * out. The loan book (`book`) and the recovery of a defaulted claim are there only when the data is: an account
- * followed by its value alone has neither, and its page shows no table of zeros (D-0036).
+ * followed by its value alone has neither, and its page shows no table of zeros (D-0037).
  */
 export interface P2PDetail extends DetailBase {
   kind: 'p2p'

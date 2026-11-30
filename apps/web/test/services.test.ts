@@ -338,7 +338,7 @@ describe('account details', () => {
   it('broker: without a cash balance the rest of the value is not called cash', async () => {
     // The KF's positions were rebuilt from the trades of a file. The only prices are those of the trades, and
     // nothing says how much cash there is: the value beyond the funds at those prices is the price change since
-    // then and any cash, and is named so (D-0036). Months before the positions are known only by their total.
+    // then and any cash, and is named so (D-0037). Months before the positions are known only by their total.
     const kf = await getAccountDetail('acc_kf') as BrokerDetail
     expect(kf.holdings.map(h => [h.name, h.rest, h.priced])).toEqual([
       ['Demo World Equity Fund', undefined, '2026-08-14'], ['Demo Nordic Bond Fund', undefined, '2026-10-09'], ['Price change and cash', 'unexplained', undefined],

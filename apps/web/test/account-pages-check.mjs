@@ -1,4 +1,4 @@
-// Checks the account pages of every kind (D-0036), by mouse at 1440 px and by touch at 390 px, on the synthetic
+// Checks the account pages of every kind (D-0037), by mouse at 1440 px and by touch at 390 px, on the synthetic
 // demo seed:
 //   - a section is on the page only when there is data for it: no table of zeros, no empty box, and no side
 //     column that holds one small thing beside a blank;

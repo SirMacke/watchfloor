@@ -246,7 +246,7 @@ const undividedOf = (color: string) => `color-mix(in srgb, ${color} 44%, #1d1d1d
 /** The outline of a remainder (`hollow`): the class colour, paler, so it is no holding's colour. */
 const remainderOf = (color: string) => `color-mix(in srgb, ${color} 62%, #c9ced6)`
 /**
- * What the holdings at their prices, and a cash balance on record, leave of an account's value (D-0036). It is
+ * What the holdings at their prices, and a cash balance on record, leave of an account's value (D-0037). It is
  * named for what it holds: the price changes since those prices and, where no cash balance says how much cash
  * there is, the cash. It is never called cash alone (D-0029).
  */

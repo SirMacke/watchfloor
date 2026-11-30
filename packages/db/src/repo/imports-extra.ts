@@ -198,13 +198,6 @@ export async function latestPrices(db: Database, instrumentIds: string[]) {
   return new Map(rows.map(r => [r.instrumentId, { date: String(r.date).slice(0, 10), amount: r.amount, unit: r.unit, provider: r.provider }]))
 }
 
-/** Latest stored price date per instrument and provider. */
-export async function latestPriceDates(db: Database, provider: string) {
-  const rows = await db.select({ instrumentId: price.instrumentId, latest: sql<string>`max(${price.effectiveDate})` }).from(price)
-    .where(eq(price.provider, provider)).groupBy(price.instrumentId)
-  return new Map(rows.map(r => [r.instrumentId, String(r.latest).slice(0, 10)]))
-}
-
 /** Latest stored fix per base currency into `quote`, any provider. */
 export async function latestFxDates(db: Database, quote: string) {
   const rows = await db.select({ base: fxRate.base, latest: sql<string>`max(${fxRate.effectiveDate})` }).from(fxRate)
