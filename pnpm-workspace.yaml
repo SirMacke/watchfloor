@@ -6,3 +6,8 @@ onlyBuiltDependencies:
   - "@parcel/watcher"
 overrides:
   typescript: ~5.9.3
+  # Security floors for transitive dependencies (Dependabot alerts). Each is scoped to the vulnerable
+  # range, so unaffected lines (minimatch 3 and 5 under exceljs) stay as they are.
+  "minimatch@>=7.0.0 <11.0.1": ^11.0.1
+  "uuid@<11.1.1": ^11.1.1
+  "esbuild@<0.25.0": ^0.25.0
