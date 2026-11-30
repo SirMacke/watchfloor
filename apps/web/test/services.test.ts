@@ -403,6 +403,15 @@ describe('account details', () => {
     expect(detail.value).toBe('69606')
     const book = detail.book!
     near(book.balances.find(b => b.isTotal)!.total, 69606)
+    // A column per currency the book holds, each in its own currency: kronor first, then EUR and NOK. Only the
+    // total is converted, at the rates the page states.
+    expect(book).toMatchObject({ base: 'SEK', currencies: ['SEK', 'EUR', 'NOK'] })
+    expect(book.fx.map(rate => rate.pair)).toEqual(['EUR/SEK', 'NOK/SEK'])
+    for (const row of book.balances) {
+      expect(row.amounts).toHaveLength(3)
+      near(Number(row.amounts[0]) + Number(row.amounts[1]) * Number(book.fx[0]!.rate) + Number(row.amounts[2]) * Number(book.fx[1]!.rate), Number(row.total))
+    }
+    expect(book.balances.find(b => b.isTotal)!.amounts.slice(1)).toEqual(['2500', '8000'])
     expect(book.states.map(s => s.value)).toEqual(['56375', '5900', '3700'])
     expect(book.maturity.map(m => m.label)).toEqual(['≤3 months', '3–6 months', '6–12 months', '>12 months'])
     expect(sum(book.maturity.map(m => m.value))).toBe(56375)

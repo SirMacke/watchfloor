@@ -50,8 +50,9 @@ interface Column {
   /** Months after the last actual month. */
   step: number
 }
+/** The word for a month's detail. A month that is not closed takes its word from `monthMarks` (`statusOf`). */
 const STATUS: Record<MonthState, string> = {
-  open: 'Open', closed: 'Closed', backfill: 'Backfilled', unknown: 'Partial', incomplete: 'Incomplete', plan: 'Forecast',
+  open: '', closed: 'Closed', backfill: 'Backfilled', unknown: 'Partial', incomplete: 'Incomplete', plan: 'Forecast',
 }
 const STRIDE_NAME: Record<number, string> = { 3: 'Quarter-end values', 6: 'Half-year values', 12: 'Year-end values' }
 const toColumn = (d: WealthMonth, projected: boolean, step: number): Column => ({
@@ -91,6 +92,12 @@ const series = computed(() => {
 const past = computed(() => series.value.filter(d => !d.projected).length)
 const current = computed(() => series.value[past.value - 1])
 const projected = computed(() => series.value.slice(past.value))
+/**
+ * A month that is not closed says so only next to closed months on screen; the month in progress says that
+ * (D-0038). Where nothing is closed, a finished month carries no word.
+ */
+const monthWords = computed(() => monthMarks(series.value.slice(0, past.value), d => Math.abs(d.net) + d.debt))
+const statusOf = (d: Column) => d.state === 'open' ? monthWords.value.status(d) : STATUS[d.state]
 /** Index of the column that covers a month: the first one ending in or after it. */
 const columnOf = (month: string) => series.value.findIndex(d => d.key >= month)
 /** The month before a column's period starts, so `after < month <= key` picks what the column covers. */
@@ -335,7 +342,7 @@ const tip = computed(() => {
   const account = onFlag.value ? undefined : seriesOf(aimed.value)
   const again = touched.value ? 'Tap again' : 'Click'
   return {
-    title: monthName(d, true), status: STATUS[d.state], value: money(worth(d)),
+    title: monthName(d, true), status: statusOf(d), value: money(worth(d)),
     tagName: tagRows.length ? tag!.label : '', tagRows, accounts, values, range, note: notes.map(event => event.label).join(' · '),
     gap: d.gap && (!only || d.gap.asset === only) ? d.gap.source + ' · ' + d.gap.reason : '',
     aim: account?.label ?? (only ? undefined : aim?.label),

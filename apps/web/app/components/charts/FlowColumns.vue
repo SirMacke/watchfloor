@@ -2,10 +2,11 @@
 /**
  * Income and spending side by side per month. A tagged purchase is hatched inside
  * the spending column. A month without a complete spending feed shows "?" instead
- * of a short column. A month that is not closed yet is drawn as a dashed outline:
- * its figures are provisional. A month whose spending is partial (D-0027) keeps its
- * column, outlined in the colour of incomplete coverage, and names the accounts
- * without a complete statement in the tooltip.
+ * of a short column. A month that is not closed yet is drawn as a dashed outline
+ * when closed months are on screen too (`monthMarks`, D-0038): where none is closed,
+ * every month is equally provisional and none is drawn apart. A month whose spending
+ * is partial (D-0027) keeps its column, outlined in the colour of incomplete coverage,
+ * and names the accounts without a complete statement in the tooltip.
  */
 export interface FlowBar {
   year: number
@@ -15,8 +16,10 @@ export interface FlowBar {
   rows: (readonly [string, string])[]
   /** Tagged spending already included in `spending`. */
   tagged: number
-  /** True for a month that is not closed yet. */
+  /** True for a month drawn apart: not closed, next to closed ones (`monthMarks`). */
   open?: boolean
+  /** The word for the month's detail: "Closed", "Not closed", or none where nothing on screen is closed. */
+  status?: string
   /** Set when `spending` is a partial figure: how many cash accounts have a complete statement, and the others by name. */
   partial?: { covered: number; accounts: number; missing: string[] }
 }
@@ -62,7 +65,7 @@ const tip = computed(() => {
   const known = month.spending !== null, partial = month.partial
   // The savings rate of a single month is shown only when its spending is complete.
   const saved = known && !partial && month.income > 0 ? percent((month.income - month.spending!) / month.income, 1) + ' saved' : '—'
-  const status = !known ? 'Incomplete' : partial ? `Partial · ${partial.covered} of ${partial.accounts} accounts` : month.open ? 'Not closed' : 'Closed'
+  const status = !known ? 'Incomplete' : partial ? `Partial · ${partial.covered} of ${partial.accounts} accounts` : month.status ?? ''
   const missing = partial?.missing.length
     ? partial.missing.slice(0, NAMED).join(', ') + (partial.missing.length > NAMED ? ` +${partial.missing.length - NAMED} more` : '')
     : null

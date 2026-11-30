@@ -8,6 +8,10 @@ In Wise's web app, open each balance → **Statements**, choose the period and d
 delivers a ZIP with one CSV per currency balance: unzip it and import all CSVs together, so conversions pair
 across currencies.
 
+Keep the names Wise gives the files (`statement_<balance id>_<currency>_<from>_<to>.csv`): the two dates state
+the period the export covers, so every month of it counts as complete in Cash flow, also months without a
+transaction. A renamed file counts only over the months between its first and last row.
+
 ## What you get
 
 - Card payments, direct debits, transfers, money added, conversions (both legs linked), interest, fees

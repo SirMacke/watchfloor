@@ -90,6 +90,42 @@ describe('named format detection and runs', () => {
     expect(periodFromFileName('x_2025-01-01_2025-02-01_2025-03-01.csv')).toBeUndefined()
     expect(periodFromFileName('x_2025-12-31_2025-01-01.csv')).toBeUndefined()
     expect(periodFromFileName('x_2025-02-30_2025-03-31.csv')).toBeUndefined()
+    // Wise names the per-currency files of its yearly zip by balance id and currency: the id is not a date, also
+    // when its digits could be read as one.
+    expect(periodFromFileName('statement_12345678_SEK_2025-01-01_2025-12-31.csv'))
+      .toEqual({ from: '2025-01-01', to: '2025-12-31', evidence: 'file name' })
+    expect(periodFromFileName('statement_20240115_EUR_2025-01-01_2025-12-31.csv')).toMatchObject({ from: '2025-01-01', to: '2025-12-31' })
+    expect(periodFromFileName('statement_2025-01-01_2025-12-31_csv.zip')).toMatchObject({ from: '2025-01-01', to: '2025-12-31' })
+    expect(periodFromFileName('export_12345678_20250101_20251231.csv')).toMatchObject({ from: '2025-01-01', to: '2025-12-31' })
+    // Mixed separators are no date; three dates without dashes stay unclear.
+    expect(periodFromFileName('x_2025-0101_2025-12-31.csv')).toBeUndefined()
+    expect(periodFromFileName('x_20240115_20250101_20251231.csv')).toBeUndefined()
+  })
+
+  it('Wise: a per-currency file of the yearly zip covers the year its name states, not only the months with rows (D-0031)', async () => {
+    const header = fixtureText('wise-SEK.csv').split('\n')[0]!
+    // Synthetic: a SEK balance used only between April and June 2025.
+    const quiet = [header,
+      'CARD-900,05-06-2025,"05-06-2025 12:00:00.000",-40.00,SEK,"Card transaction",,160.00,,,,,,,"Exempel Cafe",,,,,0,,DEBIT,CARD',
+      'TRANSFER-800,20-04-2025,"20-04-2025 09:00:00.000",200.00,SEK,"Topped up balance",,200.00,,,,,,,,,,,,0,,CREDIT,MONEY_ADDED',
+    ].join('\n') + '\n'
+    const bytes = new TextEncoder().encode(quiet)
+    // Renamed, the file states nothing: only May lies wholly between its first and last row.
+    const renamed = await runNamedImport('wise-statement', [{ fileName: 'wise-sek.csv', bytes }], { asOf: '2026-02-10' })
+    expect(renamed.result.warnings).toEqual([])
+    expect(renamed.coverage).toEqual([{ accountRef: 'wise', from: '2025-05-01', to: '2025-05-31' }])
+    const named = await runNamedImport('wise-statement', [{ fileName: 'statement_12345678_SEK_2025-01-01_2025-12-31.csv', bytes }], { asOf: '2026-02-10' })
+    expect(named.coverage).toEqual([{ accountRef: 'wise', from: '2025-01-01', to: '2025-12-31' }])
+    // The whole zip: a currency file without rows next to it, and the year before, join into one span.
+    const zip = await runNamedImport('wise-statement', [
+      { fileName: 'statement_12345678_SEK_2025-01-01_2025-12-31.csv', bytes },
+      { fileName: 'statement_12345679_USD_2025-01-01_2025-12-31.csv', bytes: new TextEncoder().encode(header + '\n') },
+      { fileName: 'statement_12345678_SEK_2024-01-01_2024-12-31.csv', bytes: new TextEncoder().encode(header + '\n') },
+    ], { asOf: '2026-02-10' })
+    expect(zip.coverage).toEqual([{ accountRef: 'wise', from: '2024-01-01', to: '2025-12-31' }])
+    // Imported during the year, the export cannot list what had not happened yet.
+    const early = await runNamedImport('wise-statement', [{ fileName: 'statement_12345678_SEK_2025-01-01_2025-12-31.csv', bytes }], { asOf: '2025-09-15' })
+    expect(early.coverage).toEqual([{ accountRef: 'wise', from: '2025-01-01', to: '2025-08-31' }])
   })
 
   it('export coverage: a stated period counts its months without rows, cut at the import date (D-0031)', () => {

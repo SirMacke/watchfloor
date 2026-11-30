@@ -666,8 +666,13 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
   const inBase = (currency: string, value: string | Dec) => num(value as string).times(fxOf(currency))
   const inCurrency = (currency: string, pick: (s: Row<'loanBookStatement'>) => Dec) =>
     latest.filter(s => s.currency === currency).reduce((sum, row) => sum.plus(pick(row)), new Num(0))
+  // One column per currency the book holds something in: the reporting currency first, then by code. A currency
+  // whose statement is all zeros (a currency account that was emptied) has no column.
+  const reporting = model.policy.baseCurrency
+  const holds = (s: Row<'loanBookStatement'>) => !num(s.cash).isZero() || !num(s.principal).isZero() || !num(s.impairment).isZero()
+  const currencies = [...new Set(latest.filter(holds).map(s => s.currency))].sort((a, b) => Number(b === reporting) - Number(a === reporting) || a.localeCompare(b))
   const line = (pick: (s: Row<'loanBookStatement'>) => Dec) => ({
-    sek: inCurrency(model.policy.baseCurrency, pick), eur: inCurrency('EUR', pick),
+    amounts: currencies.map(currency => inCurrency(currency, pick)),
     total: latest.reduce((s, row) => s.plus(inBase(row.currency, pick(row))), new Num(0)),
   })
   const rows: [string, ReturnType<typeof line>][] = [
@@ -724,9 +729,10 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
     // or impaired, so those are left out rather than shown as 0.
     book: !latest.length ? null : {
       liquid: amount(rows[0]![1].total), overdue: statusKnown ? amount(late.plus(impairment)) : null,
-      fx: { pair: `EUR/${model.policy.baseCurrency}`, rate: amount(fxOf('EUR'), 4) },
+      base: reporting, currencies,
+      fx: currencies.filter(currency => currency !== reporting).map(currency => ({ pair: `${currency}/${reporting}`, rate: amount(fxOf(currency), 4) })),
       balances: [...rows.filter(([label]) => label !== 'Impairment' || !impairment.isZero()), ['Book value', book] as const].map(([label, values]) => ({
-        label, sek: amount(values.sek, 2), eur: amount(values.eur, 2), total: amount(values.total), ...(label === 'Book value' ? { isTotal: true } : {}),
+        label, amounts: values.amounts.map(value => amount(value, 2)), total: amount(values.total), ...(label === 'Book value' ? { isTotal: true } : {}),
       })),
       maturity: Object.entries(bands).sort(([a], [b]) => bandOrder(a) - bandOrder(b)).map(([key, value]) => ({ label: BANDS[key] ?? key, value: amount(value) })),
       states: !statusKnown ? [] : [

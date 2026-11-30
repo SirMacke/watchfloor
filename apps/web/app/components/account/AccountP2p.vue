@@ -34,8 +34,12 @@ const interestMonths = computed(() => props.detail.interest.map(month => ({
 })))
 const interestGuides = computed(() => niceScale(Math.max(1, ...interestMonths.value.map(month => month.values[0]!)), 3).marks)
 
-/** The EUR column shows only when something is held in EUR. */
-const eur = computed(() => Boolean(book.value?.balances.some(row => Number(row.eur) !== 0)))
+/**
+ * The balances have a column per currency the book holds, each in its own currency, and the total in SEK. A book
+ * in kronor alone is one column: its figures are the total.
+ */
+const split = computed(() => Boolean(book.value && book.value.currencies.some(currency => currency !== book.value!.base)))
+const rates = computed(() => (book.value?.fx ?? []).map(fx => `${fx.pair} ${Number(fx.rate).toFixed(3)}`).join(' · '))
 const longest = computed(() => Math.max(1, ...(book.value?.maturity ?? []).map(band => Number(band.value))))
 const hasStates = computed(() => Boolean(book.value?.states.length))
 const paidIn = computed(() => Number(props.detail.moved.paidIn))
@@ -94,13 +98,21 @@ const takenOut = computed(() => Number(props.detail.moved.takenOut))
       </section>
       <template v-if="book">
         <section aria-labelledby="balances-heading">
-          <div class="section-head"><h2 id="balances-heading">Balances</h2><span v-if="eur" class="meta">{{ book.fx.pair }} {{ Number(book.fx.rate).toFixed(3) }}</span></div>
+          <div class="section-head"><h2 id="balances-heading">Balances</h2><span v-if="split" class="meta balances-rates">{{ rates }}</span></div>
           <div class="statement-scroll">
             <table class="statement-table balances">
-              <thead><tr><th scope="col">Balance</th><template v-if="eur"><th scope="col">SEK</th><th scope="col">EUR</th></template><th scope="col">{{ eur ? 'Total · SEK' : 'SEK' }}</th></tr></thead>
+              <thead>
+                <tr>
+                  <th scope="col">Balance</th>
+                  <template v-if="split"><th v-for="currency in book.currencies" :key="currency" scope="col">{{ currency }}</th></template>
+                  <th scope="col">{{ split ? `Total · ${book.base}` : book.base }}</th>
+                </tr>
+              </thead>
               <tbody>
                 <tr v-for="row in book.balances" :key="row.label" :class="{ 'total-row': row.isTotal }">
-                  <th scope="row">{{ row.label }}</th><template v-if="eur"><td>{{ fmt(row.sek) }}</td><td>{{ fmt(row.eur) }}</td></template><td>{{ fmt(row.total) }}</td>
+                  <th scope="row">{{ row.label }}</th>
+                  <template v-if="split"><td v-for="(value, index) in row.amounts" :key="book.currencies[index]">{{ fmt(value) }}</td></template>
+                  <td>{{ fmt(row.total) }}</td>
                 </tr>
               </tbody>
             </table>

@@ -16,6 +16,20 @@ the first deposit to today.
 - The loan book per currency (D-0035): uninvested cash (available + reserved) and outstanding loans at each month
   end and on the file's last day, for the P2P page's balances. Late principal and maturity are not in the file.
 
+## Several currencies
+
+Each currency keeps its own totals and its own loan book, in that currency; nothing is converted at import. Map
+each currency to an account in one of two ways:
+
+- **One account per currency** (for example "Kameo SEK" and "Kameo NOK"), each valued as one total.
+- **One account for all of them**, with **Value entry: Per holding** and every currency listed. Each currency's
+  total is then that currency's part of the account and is counted at its own rate each month.
+
+An account valued as one total has room for one currency's total: with two currencies mapped to it only the
+latest would count, and the preview says so. To change such an account, set its value entry to Per holding from
+its opening date (`PATCH /api/accounts/<id>` with `mode: "components"` and `modeFrom`; the account form switches
+from today only) and commit the import again. The P2P page shows a column per currency either way.
+
 ## Quirks
 
 - The file is UTF-8 but some fields may carry Latin-1 bytes; they are repaired automatically (one

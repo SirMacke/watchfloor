@@ -2,15 +2,17 @@
 // demo seed:
 //   - a section is on the page only when there is data for it: no table of zeros, no empty box, and no side
 //     column that holds one small thing beside a blank;
-//   - a chart marks a month only when that tells months apart, and its key names what it marks;
+//   - a chart marks a month only when that tells months apart, and its key and its months' details name what is
+//     marked: on account pages, class pages, the Overview's drill-down and Cash flow (D-0038);
 //   - a broker account's remainder reads as a step under the holdings, and its money in and out lists what moved;
 //   - a P2P account followed by its value alone shows its value, interest and money in and out, and an account
-//     with a loan book keeps the whole book;
+//     with a loan book keeps the whole book, with a column for each currency it holds;
 //   - a bank account's side column sums the account up.
 // Usage: start the demo (`pnpm demo`), then
 //   BASE_URL=http://127.0.0.1:3000 node test/account-pages-check.mjs
 // UNCLOSED_URL (a second instance started with WATCHFLOOR_DEMO_CLOSES=0) also checks the charts of an instance
-// where no month is closed. OUT (a folder) saves a screenshot of each page. Exits 1 when a check fails.
+// where no month is closed, by mouse and by touch. OUT (a folder) saves a screenshot of each page. Exits 1 when a
+// check fails.
 import { mkdir } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 
@@ -137,6 +139,10 @@ async function run(label, context, touch) {
   check(`${label} p2p: the loan book is whole`, (await page.locator('.book-grid h2').allInnerTexts()).map(flat).join(), 'Balances,Maturity,Status,Recovery,Value history,Money in and out')
   check(`${label} p2p: interest leads`, await text('.summary-chart h2'), 'Interest received')
   check(`${label} p2p: book value with what is liquid and overdue`, await text('.summary-value'), value => /^Book value [\d ]+SEK Liquid · cash only [\d ]+ SEK Overdue · excluded [\d ]+ SEK$/.test(value))
+  check(`${label} p2p: the balances have a column per currency the book holds, then the total`, (await page.locator('.balances thead th').allInnerTexts()).map(flat).join(), 'Balance,SEK,EUR,NOK,Total · SEK')
+  check(`${label} p2p: each row has a figure per currency`, await page.locator('.balances tbody tr').evaluateAll(rows => rows.every(row => row.querySelectorAll('td').length === 4)))
+  check(`${label} p2p: the head gives the rate of each other currency`, await text('.balances-rates'), value => /^EUR\/SEK \d+\.\d{3} · NOK\/SEK \d\.\d{3}$/.test(value))
+  check(`${label} p2p: the table fits its box`, await page.locator('.balances').evaluate(table => table.closest('.statement-scroll').scrollWidth - table.closest('.statement-scroll').clientWidth), value => value <= 0)
   await open('oldP2p')
   check(`${label} old p2p: a closed account is its history and nothing else`, [await count('.book-grid section'), await count('.summary-chart .plot')], ([sections, plots]) => sections === 0 && plots === 1)
 
@@ -184,17 +190,64 @@ await run('1440-mouse', desktop, false)
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce', timezoneId: 'Europe/Stockholm' })
 await run('390-touch', phone, true)
 
-// An instance where no month is closed: every month is equally provisional, so only the one in progress is marked.
+// An instance where no month is closed: every month is equally provisional, so only the one in progress is marked,
+// in the columns, in the key and in each month's detail. No chart says "Not closed" of every month (D-0038).
 if (unclosed) {
-  const page = await desktop.newPage()
-  for (const [name, path, plot] of [['social', PAGES.social, '.broker-history'], ['savings', PAGES.savings, '.account-history'], ['class', '/assets/brokerage', '.class-history']]) {
-    await page.goto(unclosed + path, { waitUntil: 'networkidle' })
-    await page.waitForTimeout(300)
-    check(`unclosed ${name}: one column is drawn apart, not all of them`, await page.locator(`${plot} .plot g[data-provisional]`).count(), 1)
-    check(`unclosed ${name}: and the key says which`, flat(await page.locator(`${plot} .state-key`).innerText()), 'Month in progress')
-    if (out) await page.screenshot({ path: `${out}/unclosed-${name}.png`, fullPage: true })
+  for (const [label, context, touch] of [['1440-mouse', desktop, false], ['390-touch', phone, true]]) {
+    const page = await context.newPage()
+    const go = async (path, name) => {
+      await page.goto(unclosed + path, { waitUntil: 'networkidle' })
+      await page.waitForTimeout(300)
+      if (out && name) await page.screenshot({ path: `${out}/unclosed-${name}-${label}.png`, fullPage: true })
+    }
+    /** The detail of a month of a chart, counted back from the latest one. */
+    const detailOf = async (plot, back) => {
+      const hits = page.locator(`${plot} .hit`)
+      const hit = hits.nth(await hits.count() - 1 - back)
+      await page.locator(plot).first().scrollIntoViewIfNeeded()
+      const at = await hit.boundingBox()
+      if (touch) await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height * .6)
+      else await page.mouse.move(at.x + at.width / 2, at.y + at.height * .6)
+      const tip = page.locator(`${plot} .tooltip`).first()
+      await tip.waitFor()
+      return flat(await tip.innerText())
+    }
+    const unsaid = value => !/Not closed|\bOpen\b/.test(value)
+    for (const [name, path, tile, plot] of [
+      ['social', PAGES.social, '.broker-history', '.broker-history .plot'], ['savings', PAGES.savings, '.account-history', '.account-history .plot'],
+      ['crowd', PAGES.crowd, '.summary-chart', '.summary-chart .plot'], ['p2p', PAGES.p2p, '.summary-chart', '.summary-chart .plot'],
+      ['brokerage class', '/assets/brokerage', '.class-history', '.class-plot'], ['p2p class', '/assets/p2p', '.class-history', '.class-plot'],
+      ['cash class', '/assets/cash', '.class-history', '.class-plot'],
+    ]) {
+      await go(path, name.replace(' ', '-'))
+      check(`unclosed ${label} ${name}: one column is drawn apart, not all of them`, await page.locator(`${tile} .plot g[data-provisional]`).count(), 1)
+      check(`unclosed ${label} ${name}: and the key says which`, flat(await page.locator(`${tile} .state-key`).innerText()), 'Month in progress')
+      check(`unclosed ${label} ${name}: a finished month's detail does not say "Not closed"`, await detailOf(plot, 3), unsaid)
+      check(`unclosed ${label} ${name}: the latest month's detail says it is in progress`, await detailOf(plot, 0), value => value.includes('In progress') && unsaid(value))
+      check(`unclosed ${label} ${name}: the page says "Not closed" nowhere`, (await page.locator('main').innerText()).includes('Not closed'), false)
+    }
+    await go(PAGES.rigs)
+    check(`unclosed ${label} rigs: a finished month's detail does not say "Not closed"`, await detailOf('.plot', 3), unsaid)
+
+    // The Overview: all classes, and one class split by account.
+    for (const [name, path] of [['overview', '/?range=12&forecast=0'], ['drill-down', '/?class=p2p&range=12&forecast=0']]) {
+      await go(path, name)
+      check(`unclosed ${label} ${name}: a finished month's detail has no word for its state`, await detailOf('.wealth-plot', 3), unsaid)
+      check(`unclosed ${label} ${name}: the latest month's detail says it is in progress`, await detailOf('.wealth-plot', 0), value => value.includes('In progress') && unsaid(value))
+    }
+
+    // Cash flow holds finished months only: none is drawn apart, and one quiet line says the figures are provisional.
+    await go('/cashflow', 'cashflow')
+    check(`unclosed ${label} cashflow: no column is drawn apart`, await page.locator('.flow-chart .provisional').count(), 0)
+    check(`unclosed ${label} cashflow: the key has no entry for months that are not closed`, flat(await page.locator('.flow-chart-head .series-key').innerText()), value => !/closed/i.test(value))
+    const notes = (await page.locator('.flow-report .provisional-note').allInnerTexts()).map(flat)
+    check(`unclosed ${label} cashflow: one quiet line says the figures are provisional`, notes[0], 'The figures are provisional until their months are closed. Close a month')
+    check(`unclosed ${label} cashflow: it is not set in bold`, await page.locator('.flow-report .provisional-note').first().locator('b').count(), 0)
+    check(`unclosed ${label} cashflow: the count of unclosed months is gone`, notes.join(' '), value => !/None of these|not closed yet/.test(value))
+    check(`unclosed ${label} cashflow: a month's detail does not say "Not closed"`, await detailOf('.flow-chart', 3), unsaid)
+    check(`unclosed ${label} cashflow: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), value => value <= 0)
+    await page.close()
   }
-  await page.close()
 }
 
 await browser.close()

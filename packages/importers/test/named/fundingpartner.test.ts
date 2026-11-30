@@ -64,6 +64,35 @@ describe('FundingPartner past transactions', async () => {
     expect(out).toMatchObject({ fxCounter: { amount: '175', currency: 'EUR' }, fxRate: '0.0875', transferHint: { counterpartyRef: 'fundingpartner:EUR' } })
   })
 
+  it('keeps a loan book in NOK in NOK: nothing converted, nothing dropped', () => {
+    // Synthetic: one workbook per currency, kronor moved to the NOK account and lent out there.
+    const header = ['Transaktionsdatum', 'Beskrivning', 'Valuta', 'Investerat belopp', 'Avdrag', 'Nettoränta', 'Annan valuta']
+    const r = parseFundingpartnerTransactions([
+      [header, ['2025-01-03', 'Inbetalning', 'SEK', 20000, null, null, null], ['2025-01-10', 'Till annan valuta', 'SEK', -10000, null, null, 'NOK']],
+      [header, ['2025-01-10', 'Från annan valuta', 'NOK', 9800, null, null, 'SEK'], ['2025-01-15', 'Utbetalning till låntagare', 'NOK', -9000, null, null, null],
+        ['2025-02-15', 'Inbetalning från låntagare', 'NOK', 1090, 1000, 90, null]],
+    ])
+    expect(r.warnings).toEqual([])
+    expect(r.balances).toEqual([
+      { currency: 'NOK', accountRef: 'fundingpartner:NOK', cash: '1890', loans: '8000', value: '9890', complete: true },
+      { currency: 'SEK', accountRef: 'fundingpartner:SEK', cash: '10000', loans: '0', value: '10000', complete: true },
+    ])
+    expect(r.loanBook).toEqual([
+      { accountRef: 'fundingpartner:NOK', date: '2025-01-31', currency: 'NOK', cash: '800', principal: '9000' },
+      { accountRef: 'fundingpartner:NOK', date: '2025-02-15', currency: 'NOK', cash: '1890', principal: '8000' },
+      { accountRef: 'fundingpartner:SEK', date: '2025-01-10', currency: 'SEK', cash: '10000', principal: '0' },
+    ])
+    const nok = movements(r).filter((m) => m.accountRef === 'fundingpartner:NOK')
+    expect(nok.map((m) => [m.date, m.amount, m.currency, m.flowType])).toEqual([
+      ['2025-01-10', '9800', 'NOK', 'transfer'], ['2025-01-15', '-9000', 'NOK', 'buy'], ['2025-02-15', '1000', 'NOK', 'sell'], ['2025-02-15', '90', 'NOK', 'interest'],
+    ])
+    expect(observations(r).filter((o) => o.accountRef === 'fundingpartner:NOK').map((o) => [o.effectiveDate, o.unit, o.amount]))
+      .toEqual([['2025-01-10', 'NOK', '9800'], ['2025-01-15', 'NOK', '9800'], ['2025-02-15', 'NOK', '9890']])
+    // The exchange is one transfer between the two currency accounts, at the rate the platform gave.
+    const out = movements(r).find((m) => m.sourceType === 'Till annan valuta')!
+    expect(out).toMatchObject({ fxCounter: { amount: '9800', currency: 'NOK' }, fxRate: '0.98', transferHint: { counterpartyRef: 'fundingpartner:NOK' } })
+  })
+
   it('withholds values for a partial history', () => {
     const header = ['Transaktionsdatum', 'Beskrivning', 'Valuta', 'Investerat belopp', 'Avdrag', 'Nettoränta']
     const r = parseFundingpartnerTransactions([[header, ['2025-05-01', 'Inbetalning från låntagare', 'SEK', 110, 100, 10]]])

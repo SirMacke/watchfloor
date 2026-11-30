@@ -103,7 +103,9 @@ curl -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:30
 When a month's values are in, close it: **Data → Close month**, or the button on Data itself. Data shows the
 month waiting to be closed and which accounts still lack a value for it. A close freezes that month's net worth
 with its inputs; a later correction creates a new version instead of editing the old one. Until a month is
-closed it is shown as it stands today and marked "not closed": Cash flow and Planning work from the first value on.
+closed it is shown as it stands today, as provisional: Cash flow and Planning work from the first value on. Charts
+set a month apart only when that tells months apart: the month in progress, and months that are not closed once
+others are.
 
 ## 7. Back up
 

@@ -103,8 +103,11 @@ describe('named imports', () => {
       .toEqual([['primary', '2025-01-31', 4254.0226, 750, 0], ['primary', '2025-02-28', 3374.2605, 630, 0], ['second', '2025-02-27', 100.75, 900, 0]])
 
     const wise = await account('Wise', { mode: 'components', type: 'multi_currency', currencies: ['EUR', 'SEK', 'USD'] })
-    const w = await importTwice(['wise-EUR.csv', 'wise-SEK.csv', 'wise-USD.csv'].map(f => upload(f)), () => wise)
+    // Named as in Wise's yearly zip, one file per currency balance: `statement_<balance id>_<currency>_<from>_<to>`.
+    const w = await importTwice(['EUR', 'SEK', 'USD'].map((currency, i) => upload(`wise-${currency}.csv`, named, `statement_1234567${i}_${currency}_2025-01-01_2025-12-31.csv`)), () => wise)
     expect(w.inspected.sources.map(s => s.key)).toEqual(['wise|EUR', 'wise|SEK'])
+    // The rows end in February; the files state the whole of 2025, and that is what counts (D-0031).
+    expect((await client.db.select().from(schema.coverageInterval)).filter(c => c.accountId === wise).map(c => [c.from, c.to])).toEqual([['2025-01-01', '2025-12-31']])
     const pockets = (await client.db.select().from(schema.observation)).filter(o => o.accountId === wise)
     expect(pockets.length).toBe(w.preview.counts.observations)
     expect(pockets.every(o => o.scope === 'pocket' && o.sourceScope === 'named:wise-statement:wise')).toBe(true)
@@ -146,18 +149,53 @@ describe('named imports', () => {
     const kameoBook = (await client.db.select().from(schema.loanBookStatement)).filter(b => b.accountId === kameoSek)
     expect(kameoBook.map(b => [b.effectiveDate, b.currency, Number(b.cash), Number(b.principal)]).sort()).toEqual([['2025-01-31', 'SEK', 6000, 4000], ['2025-02-25', 'SEK', 3545, 3500]])
 
-    // One account for both currencies: the page takes each currency's newest statement (SEK ends 25 Feb, NOK too here).
+    // One account for both currencies: the page takes each currency's newest statement (SEK ends 25 Feb, NOK too here)
+    // and gives each currency its own column, in its own currency; only the total is in kronor.
     const kameoBoth = await account('Kameo both', { ...p2p, currencies: ['SEK', 'NOK'] })
     const bothRequest = { files: [upload('kameo-transactions.csv')], named: { format: 'kameo-transactions', mapping: { 'kameo:SEK': kameoBoth, 'kameo:NOK': kameoBoth } } }
     const bothPreview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', bothRequest)
+    // Valued as one total, the account has room for one currency's total: the preview says so.
+    expect(bothPreview.notes.filter(n => n.startsWith('Kameo both is valued as one total and gets NOK and SEK'))).toHaveLength(1)
     expect((await ok<NamedImportResult>('POST', '/api/imports/named', { ...bothRequest, token: bothPreview.token })).loanBook).toBe(3)
-    await client.db.insert(schema.fxRate).values({ base: 'NOK', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '1', recordedAt: '2025-01-01T00:00:00Z' })
-    const both = accountDetail(await buildModel(client, new Date('2026-02-10T12:00:00Z')), kameoBoth) as P2PDetail
+    await client.db.insert(schema.fxRate).values({ base: 'NOK', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '0.5', recordedAt: '2025-01-01T00:00:00Z' })
+    // Rows are recorded at the database's clock, so the model is built after it.
+    const after = () => buildModel(client, new Date(Date.now() + 60_000))
+    const both = accountDetail(await after(), kameoBoth) as P2PDetail
     // The export states cash and principal. It says nothing of what is late or impaired: no row or status of zeros (D-0037).
-    expect(both.book!.balances.map(b => [b.label, b.sek, b.total])).toEqual([
-      ['Uninvested cash', '3545', '4525'], ['Principal', '3500', '3500'], ['Book value', '7045', '8025'],
+    expect(both.book).toMatchObject({ base: 'SEK', currencies: ['SEK', 'NOK'], fx: [{ pair: 'NOK/SEK', rate: '0.5' }] })
+    expect(both.book!.balances.map(b => [b.label, ...b.amounts, b.total])).toEqual([
+      ['Uninvested cash', '3545', '980', '4035'], ['Principal', '3500', '0', '3500'], ['Book value', '7045', '980', '7535'],
     ])
     expect([both.book!.states, both.book!.maturity, both.book!.overdue, both.recovery]).toEqual([[], [], null, null])
+    // An account for NOK alone has a NOK column and the total in kronor; one for kronor alone is one column.
+    const alone = await after()
+    expect((accountDetail(alone, kameoNok) as P2PDetail).book).toMatchObject({ currencies: ['NOK'], balances: [{ amounts: ['980'], total: '490' }, { amounts: ['0'], total: '0' }, { amounts: ['980'], total: '490' }] })
+    expect((accountDetail(alone, kameoSek) as P2PDetail).book).toMatchObject({ currencies: ['SEK'], fx: [] })
+
+    // Valued by components, each currency's total is that currency's part of the account: both count, each at its
+    // own rate, and the account is worth what its loan book adds up to.
+    const kameoParts = await account('Kameo parts', { ...p2p, mode: 'components', currencies: ['SEK', 'NOK'] })
+    const partsRequest = { files: [upload('kameo-transactions.csv')], named: { format: 'kameo-transactions', mapping: { 'kameo:SEK': kameoParts, 'kameo:NOK': kameoParts } } }
+    const partsPreview = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', partsRequest)
+    expect(partsPreview.notes.filter(n => n.startsWith('Kameo parts'))).toEqual([])
+    await ok<NamedImportResult>('POST', '/api/imports/named', { ...partsRequest, token: partsPreview.token })
+    const partsObs = (await client.db.select().from(schema.observation)).filter(o => o.accountId === kameoParts && o.sourceKind === 'import')
+    expect(partsObs.every(o => o.scope === 'pocket')).toBe(true)
+    expect([...new Set(partsObs.map(o => o.unit))].sort()).toEqual(['NOK', 'SEK'])
+    const parts = accountDetail(await after(), kameoParts) as P2PDetail
+    expect(parts.value).toBe('7535')
+    expect(parts.book!.balances.at(-1)).toMatchObject({ amounts: ['7045', '980'], total: '7535' })
+    // The same file into the account valued as one total counts one currency only (here the NOK total, the latest row).
+    expect(['490', '7045']).toContain((accountDetail(await after(), kameoBoth) as P2PDetail).value)
+    // The way out for such an account: value it by components from its opening date and commit the same file again.
+    // The totals stored before stay, uncounted; each currency's total is stored again as its part.
+    await ok('PATCH', `/api/accounts/${kameoBoth}`, { mode: 'components', modeFrom: '2025-01-01' })
+    const again = await ok<NamedImportPreview>('POST', '/api/imports/named/preview', bothRequest)
+    expect(again.notes.filter(n => n.startsWith('Kameo both is valued'))).toEqual([])
+    await ok<NamedImportResult>('POST', '/api/imports/named', { ...bothRequest, token: again.token })
+    const repaired = accountDetail(await after(), kameoBoth) as P2PDetail
+    expect(repaired.value).toBe('7535')
+    expect(repaired.history.map(month => month.value).slice(0, 3)).toEqual(['10000', '7535', '7535'])
 
     const fpSek = await account('FundingPartner SEK', p2p)
     const fpEur = await account('FundingPartner EUR', { ...p2p, currencies: ['EUR'] })
@@ -423,6 +461,8 @@ describe('raw-file archive', () => {
     expect(dry.imports.find(i => i.label === 'PayPal')?.months).toContainEqual({ account: 'PayPal', from: '2025-02', to: '2025-02' })
     // The archived file names still state their period (D-0031).
     expect(dry.imports.find(i => i.label === 'Revolut')?.months).toContainEqual({ account: 'Revolut', from: '2025-01', to: '2025-06' })
+    // Wise's per-currency files of a yearly zip (`statement_<id>_<currency>_<from>_<to>`) state their year too.
+    expect(dry.imports.filter(i => i.label === 'Wise').flatMap(i => i.months)).toContainEqual({ account: 'Wise', from: '2025-01', to: '2025-12' })
     expect(dry.imports.every(i => !i.error)).toBe(true)
     const applied = await ok<ArchiveCoverageResponse>('POST', '/api/imports/archive/coverage', { apply: true })
     expect(applied.applied).toBe(true)

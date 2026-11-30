@@ -504,3 +504,37 @@ loan-book statement existed; a bank page had one small box beside a blank column
 - **Demo.** The seed has an account for each case: a P2P account followed by its value alone (carved out of the
   P2P class, so the class totals are unchanged), a broker account without holdings whose export has rows that move
   nothing, and the savings account with accrued interest.
+
+## D-0038 — One rule for marking months on every chart; a loan book in each of its currencies (2026-11-30)
+
+Owner, after the account pages of D-0037 were live on an instance where no month is closed yet: the P2P pages still
+said "Not closed" everywhere, a Kameo and a FundingPartner page read as if everything were in kronor though part of
+the book is in NOK, and the note under the Cash flow chart ("None of these 12 months is closed yet…") read as an alarm.
+
+- **Marking months, everywhere.** Extends the rule of D-0037 from account charts to every chart of months: class
+  pages, the Overview (all classes and one class split by account) and Cash flow, through the same `monthMarks`.
+  The rule also covers the word in a month's detail, which D-0037 left as "Not closed" on every unclosed month: a
+  finished month says "Not closed" only when closed months are on screen too. Where nothing on screen is closed it
+  carries no word; the month in progress says "In progress". The Overview's "Open" is gone.
+- **Cash flow** holds finished months only, so it has no month in progress. With nothing closed no column is drawn
+  apart and the key has no entry for it; next to closed months the others are dashed and the key says "Not closed
+  yet". The note under the chart is one quiet line when none of the months is closed ("The figures are provisional
+  until their months are closed", with the way to close one), since that is how every instance starts. When some
+  are closed and some not it stays a count, because then it tells months apart. The "Provisional" tag by the
+  savings rate and the note on partial months (D-0027) are unchanged.
+- **Balances per currency.** A P2P page's balances have one column per currency its loan book holds something in,
+  each in its own currency: the reporting currency first, then by code, then the total in the reporting currency.
+  The head gives the rate of each other currency. A currency whose statement is all zeros has no column; a book in
+  the reporting currency alone is one column. Refines D-0035, whose page had columns for SEK and EUR only and
+  counted any other currency in the total alone. Maturity bands and the status split stay in the reporting currency.
+- **Several currencies in one account.** Kameo and FundingPartner state one total per currency, and each loan
+  book stays in its own currency from the file to the page. An account valued as one total has room for one
+  currency's total, so with two mapped to it only the latest counted in the account's value. Now, on an account
+  valued by components, each currency's total is stored as that currency's part (a pocket) and counted at its own
+  rate each month; on an account valued as one total the preview says that only one currency would count, and what
+  to do (value it by components, or map each currency to its own account).
+- **Wise file names.** Refines D-0031. The per-currency files inside Wise's yearly zip are named
+  `statement_<balance id>_<currency>_<from>_<to>`. The id was read as a third date, so the name stated nothing and
+  a quiet balance was covered only for the whole months between its first and last row. Eight digits in a row are
+  a date only when they are one, and next to two dates written with dashes a run of digits is an id.
+- **Demo.** The demo P2P loan book is lent out in kronor, EUR and NOK.

@@ -19,6 +19,11 @@ const rows = computed(() => {
   while (start && end - WINDOW > 0 && monthKey(history[end - WINDOW]!) > start) end -= WINDOW
   return history.slice(Math.max(0, end - WINDOW), end)
 })
+/**
+ * The chart holds finished months only. One that is not closed is drawn apart, and named in the key, when closed
+ * months are on screen too; where none is closed, all are equally provisional and the note under the chart says so.
+ */
+const marks = useMonthMarks(() => rows.value, month => Number(month.income) + Number(month.spending ?? 0), { current: false })
 const bars = computed(() => rows.value.map((month) => {
   const tagged = Number(tag.value?.entries.find(entry => entry.month === monthKey(month))?.amount ?? 0)
   const details: (readonly [string, string])[] = [['Net salary', money(month.salary)]]
@@ -29,20 +34,22 @@ const bars = computed(() => rows.value.map((month) => {
   if (tagged && tag.value) details.push([tag.value.label, money(tagged)])
   return {
     year: month.year, month: month.month, income: Number(month.income),
-    spending: month.spending === null ? null : Number(month.spending), rows: details, tagged, open: month.state === 'open',
-    partial,
+    spending: month.spending === null ? null : Number(month.spending), rows: details, tagged,
+    open: marks.provisional(month), status: marks.status(month), partial,
   }
 }))
 const windowLabel = computed(() => rows.value.length ? monthName(rows.value[0]!) + ' – ' + monthName(rows.value.at(-1)!) : '')
 const topCategory = computed(() => Math.max(1, ...flow.value.categories.map(category => Number(category.monthly))))
-/** Months on screen that are not closed yet, and the first of them (the one to close next). */
-const openShown = computed(() => rows.value.filter(month => month.state === 'open'))
+/**
+ * How many months of the averages are not closed yet. `all`: none of them is closed, which is how every instance
+ * starts and no cause for alarm: one quiet line says the figures are provisional. Some closed and some not is worth
+ * a count, since it tells months apart.
+ */
 const provisional = computed(() => {
   const count = flow.value.open
   if (!count) return null
   const all = count === Math.min(WINDOW, flow.value.history.length)
-  return all ? (count === 1 ? 'This month is not closed yet' : `None of these ${count} months is closed yet`)
-    : count === 1 ? '1 of these months is not closed yet' : `${count} of these months are not closed yet`
+  return { all, text: count === 1 ? '1 of these months is not closed yet' : `${count} of these months are not closed yet` }
 })
 /** Months on screen whose spending is partial (D-0027): some cash accounts have no complete statement for them. */
 const partialShown = computed(() => bars.value.filter(month => month.partial).length)
@@ -78,7 +85,7 @@ const stats = computed(() => [
         <div><h2>Monthly</h2><span class="micro mono">SEK</span></div>
         <div class="series-key">
           <span><i class="swatch income-key" />Income</span><span><i class="swatch spend-key" />Spending</span>
-          <span v-if="openShown.length"><i class="swatch provisional-key" />Not closed</span>
+          <span v-if="marks.key.value" class="state-key" title="Figures for this month can still change"><i class="swatch provisional-key" />{{ marks.key.value }}</span>
           <span v-if="partialShown"><i class="swatch partial-key" />Partial</span>
         </div>
         <div class="tag-control">
@@ -90,8 +97,12 @@ const stats = computed(() => [
         </div>
       </div>
       <FlowColumns :months="bars" label="Monthly income and spending. Use arrow keys for details." />
-      <p v-if="provisional" class="provisional-note">
-        <b>{{ provisional }}.</b> The figures come from the transactions as they stand today and can still change.
+      <p v-if="provisional?.all" class="provisional-note">
+        The figures are provisional until their months are closed.
+        <NuxtLink class="quiet-link" to="/entry/close">Close a month</NuxtLink>
+      </p>
+      <p v-else-if="provisional" class="provisional-note">
+        <b>{{ provisional.text }}.</b> The figures come from the transactions as they stand today and can still change.
         Closing a month locks it. <NuxtLink class="quiet-link" to="/entry/close">Close a month</NuxtLink>
       </p>
       <p v-if="partialShown" class="provisional-note">
