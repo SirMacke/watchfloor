@@ -46,7 +46,7 @@ export interface FxProvider {
   fetchRates(request: FxRequest): Promise<FxQuote[]>
 }
 
-export type FetchLike = (input: string, init?: { headers?: Record<string, string>; signal?: AbortSignal; method?: string; body?: string }) => Promise<{
+export type FetchLike = (input: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{
   status: number
   ok: boolean
   headers: { get(name: string): string | null }

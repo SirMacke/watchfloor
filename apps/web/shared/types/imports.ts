@@ -169,7 +169,7 @@ export interface ReparseResponse {
 
 // ─── Market-data jobs ────────────────────────────────────────────────────────
 
-export type JobKind = 'fx-backfill' | 'fx-refresh' | 'kraken-import' | 'price-backfill' | 'price-refresh'
+export type JobKind = 'fx-backfill' | 'fx-refresh' | 'kraken-import'
 export interface JobRun {
   id: string
   kind: JobKind
@@ -198,7 +198,7 @@ export interface InstrumentsResponse {
     heldTo: string
     /** True while some account's latest position row still holds it. */
     held: boolean
-    /** `provider` is `trade:<format>`, `manual`, a price provider id (`dnb-am`, `avanza`) or `kraken`. */
+    /** `provider` is `trade:<format>`, `manual` or `kraken`. */
     price: { date: string; amount: string; currency: string; provider: string } | null
   }[]
 }
