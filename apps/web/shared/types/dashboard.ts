@@ -323,9 +323,20 @@ export interface P2PDetail extends DetailBase {
     liquid: Amount
     /** Late and impaired principal; null when no statement says what is late or impaired. */
     overdue: Amount | null
-    fx: { pair: string; rate: Amount }
-    /** Uninvested cash, principal, the impairment when there is one, and the book value. */
-    balances: { label: string; sek: Amount; eur: Amount; total: Amount; isTotal?: boolean }[]
+    /** The reporting currency: the unit of `total` and of every other figure on the page. */
+    base: string
+    /**
+     * The currencies the book holds something in, the reporting currency first, then by code: the columns of
+     * `balances`. A currency whose statement is all zeros is left out.
+     */
+    currencies: string[]
+    /** The rate of each other currency in `currencies`, as the totals use it. */
+    fx: { pair: string; rate: Amount }[]
+    /**
+     * Uninvested cash, principal, the impairment when there is one, and the book value: `amounts` per currency of
+     * `currencies`, each in its own currency, and `total` in the reporting currency.
+     */
+    balances: { label: string; amounts: Amount[]; total: Amount; isTotal?: boolean }[]
     /** Empty when the statement gives no maturity bands. */
     maturity: { label: string; value: Amount }[]
     /** Empty when no statement says what is late or impaired (a book built from a platform's export, D-0035). */

@@ -78,6 +78,40 @@ describe('Kameo transactions', () => {
     expect(out).toMatchObject({ fxCounter: { amount: '980', currency: 'NOK' }, fxRate: '0.98', transferHint: { counterpartyRef: 'kameo:NOK' } })
   })
 
+  it('keeps a loan book in NOK in NOK: nothing converted, nothing dropped', () => {
+    // Synthetic: kronor exchanged to NOK, lent out in NOK, repaid with interest in NOK.
+    const rows = [
+      '"SEK","1","Reserverade belopp","Insättning","10000,00","10000,00","2025-01-05","BG","Insättning"',
+      '"SEK","1","Reserverade belopp","Köp","-4000,00","6000,00","2025-01-10","L-1","Lån 1"',
+      '"SEK","1","Reserverade belopp","Växling","-3000,00","3000,00","2025-01-20","FX-1","Växling"',
+      '"NOK","2","Reserverade belopp","Växling","2900,00","2900,00","2025-01-20","FX-1","Växling"',
+      '"NOK","2","Reserverade belopp","Köp","-2000,00","900,00","2025-02-03","L-2","Lån 2"',
+      '"NOK","2","Tillgängligt för köp eller uttag","Ränta","30,00","30,00","2025-03-03","L-2","Ränta"',
+      '"NOK","2","Tillgängligt för köp eller uttag","Amortering","500,00","530,00","2025-03-03","L-2","Amortering"',
+    ]
+    const r = parseKameoTransactions([`${HEADER}\n${rows.join('\n')}\n`])
+    expect(r.warnings).toEqual([])
+    expect(r.balances).toEqual([
+      { currency: 'NOK', accountRef: 'kameo:NOK', openingCash: '0', available: '530', reserved: '900', loans: '1500', value: '2930', complete: true },
+      { currency: 'SEK', accountRef: 'kameo:SEK', openingCash: '0', available: '0', reserved: '3000', loans: '4000', value: '7000', complete: true },
+    ])
+    // Each currency has its own book, in its own unit, on its own days.
+    expect(r.loanBook).toEqual([
+      { accountRef: 'kameo:NOK', date: '2025-01-31', currency: 'NOK', cash: '2900', principal: '0' },
+      { accountRef: 'kameo:NOK', date: '2025-02-28', currency: 'NOK', cash: '900', principal: '2000' },
+      { accountRef: 'kameo:NOK', date: '2025-03-03', currency: 'NOK', cash: '1430', principal: '1500' },
+      { accountRef: 'kameo:SEK', date: '2025-01-20', currency: 'SEK', cash: '3000', principal: '4000' },
+    ])
+    const nok = movements(r).filter((m) => m.accountRef === 'kameo:NOK')
+    expect(nok.map((m) => [m.date, m.sourceType, m.amount, m.currency, m.flowType])).toEqual([
+      ['2025-01-20', 'Växling', '2900', 'NOK', 'transfer'], ['2025-02-03', 'Köp', '-2000', 'NOK', 'buy'],
+      ['2025-03-03', 'Ränta', '30', 'NOK', 'interest'], ['2025-03-03', 'Amortering', '500', 'NOK', 'sell'],
+    ])
+    expect(observations(r).filter((o) => o.accountRef === 'kameo:NOK').map((o) => [o.effectiveDate, o.unit, o.amount]))
+      .toEqual([['2025-01-20', 'NOK', '2900'], ['2025-02-03', 'NOK', '2900'], ['2025-03-03', 'NOK', '2930']])
+    expect(observations(r).filter((o) => o.accountRef === 'kameo:SEK').every((o) => o.unit === 'SEK')).toBe(true)
+  })
+
   it('withholds values when the file does not start at the first deposit', () => {
     const partial = `${HEADER}\n"SEK","1","Tillgängligt för köp eller uttag","Ränta","10,00","510,00","2025-03-01","L-1","Ränta"\n`
     const r = parseKameoTransactions([partial])

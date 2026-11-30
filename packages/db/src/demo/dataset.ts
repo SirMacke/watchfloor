@@ -125,6 +125,8 @@ function quotes(i: number) {
     USD: new Decimal(LATEST_QUOTES.USD + 0.75 * (Math.cos(i / 8) - Math.cos(59 / 8))).toDecimalPlaces(4).toNumber(),
     // Only for the GBP pocket that was opened and never used.
     GBP: new Decimal(12.61 + 0.3 * (Math.sin(i / 9) - Math.sin(59 / 9))).toDecimalPlaces(4).toNumber(),
+    // Only for the part of the P2P loan book that is lent out in NOK.
+    NOK: new Decimal(0.95 + 0.03 * (Math.sin(i / 7) - Math.sin(59 / 7))).toDecimalPlaces(4).toNumber(),
     BTC: Math.round(LATEST_QUOTES.BTC * crypto / CRYPTO_INDEX[59]!),
     ETH: round2(LATEST_QUOTES.ETH * crypto / CRYPTO_INDEX[59]! * (1 + 0.08 * (Math.sin(i / 4) - Math.sin(59 / 4)))),
   }
@@ -200,6 +202,8 @@ export function buildDemoDataset(): DemoDataset {
     const ids = { fx: { EUR: hashId('fx', 'EUR', date), USD: hashId('fx', 'USD', date) as string | null, GBP: hashId('fx', 'GBP', date) }, price: { BTC: hashId('px', 'BTC', date), ETH: hashId('px', 'ETH', date) } }
     d.fxRate.push({ id: ids.fx.EUR, base: 'EUR', quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q.EUR, 10), recordedAt: recorded })
     d.fxRate.push({ id: ids.fx.GBP, base: 'GBP', quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q.GBP, 10), recordedAt: recorded })
+    // NOK converts the P2P loan book's NOK lines on its page. No value is in NOK, so no close has it as an input.
+    d.fxRate.push({ id: hashId('fx', 'NOK', date), base: 'NOK', quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q.NOK, 10), recordedAt: recorded })
     // July 2026: the USD/SEK fix is missing at month-end (the "incomplete" month in the mockups).
     if (p.gap?.key === 'broker') ids.fx.USD = null
     else d.fxRate.push({ id: ids.fx.USD!, base: 'USD', quote: SEK, effectiveDate: date, provider: 'demo-central-bank', rate: dec(q.USD, 10), recordedAt: recorded })
@@ -462,29 +466,36 @@ export function buildDemoDataset(): DemoDataset {
   // ─── P2P loan book ───────────────────────────────────────────────────────────
   for (const p of persona) {
     if (p.gap?.key === 'p2p') continue
-    const date = p.i === 59 ? '2026-11-23' : monthEnd(p.key), fx = quotes(p.i).EUR
+    // The book is lent out in three currencies: mostly kronor, a part in EUR and a part in NOK.
+    const date = p.i === 59 ? '2026-11-23' : monthEnd(p.key), fx = quotes(p.i).EUR, nok = quotes(p.i).NOK
     // What the statement adds up to: the account's value, which is the class less the second platform.
     const book = p.v.p2p - crowdValue(p.i)
     const impairment = p.key >= '2026-08' ? 3700 : 0
     const evidence = impairment ? 'Demo P2P impairment schedule (claim 12 in default)' : null
     if (p.i === 59) {
-      // Principal is what is left of the value after the EUR part, the cash and the impairment; the bands add up to what performs.
-      const principal = Math.round(book - 2500 * fx - 4590 + 3700)
+      // Principal is what is left of the value after the EUR and NOK parts, the cash and the impairment; the bands add up
+      // to what performs. The uninvested cash is 4 590 kronor in all, 1 200 NOK of it on the NOK account.
+      const cash = 4590 - Math.round(1200 * nok)
+      const principal = Math.round(book - 2500 * fx - 8000 * nok - cash + 3700)
       d.loanBookStatement.push(
-        { id: hashId('lb', p.key, 'SEK'), accountId: 'acc_p2p', effectiveDate: date, currency: SEK, cash: '4590', principal: String(principal), impairment: '3700',
-          impairmentEvidence: evidence, latePrincipal: '5900', maturityBands: { '<=3m': '21800', '3-6m': '17600', '6-12m': '11200', '>12m': String(principal + Math.round(2250 * fx) - 5900 - 3700 - 50600) } },
+        { id: hashId('lb', p.key, 'SEK'), accountId: 'acc_p2p', effectiveDate: date, currency: SEK, cash: String(cash), principal: String(principal), impairment: '3700',
+          impairmentEvidence: evidence, latePrincipal: '5900',
+          maturityBands: { '<=3m': '21800', '3-6m': '17600', '6-12m': '11200', '>12m': String(principal + Math.round(2250 * fx) + Math.round(6800 * nok) - 5900 - 3700 - 50600) } },
         { id: hashId('lb', p.key, 'EUR'), accountId: 'acc_p2p', effectiveDate: date, currency: 'EUR', cash: '250', principal: '2250', impairment: '0' },
+        { id: hashId('lb', p.key, 'NOK'), accountId: 'acc_p2p', effectiveDate: date, currency: 'NOK', cash: '1200', principal: '6800', impairment: '0' },
       )
       continue
     }
-    const eurNet = round2(2500 * p.v.p2p / 91300)
-    const sekNet = new Decimal(book).minus(new Decimal(eurNet).times(fx)).toDecimalPlaces(2).toNumber()
-    const sekCash = Math.round(sekNet * .07), eurCash = round2(eurNet * .1)
+    const eurNet = round2(2500 * p.v.p2p / 91300), nokNet = round2(8000 * p.v.p2p / 91300)
+    const sekNet = new Decimal(book).minus(new Decimal(eurNet).times(fx)).minus(new Decimal(nokNet).times(nok)).toDecimalPlaces(2).toNumber()
+    const sekCash = Math.round(sekNet * .07), eurCash = round2(eurNet * .1), nokCash = round2(nokNet * .15)
     d.loanBookStatement.push(
       { id: hashId('lb', p.key, 'SEK'), accountId: 'acc_p2p', effectiveDate: date, currency: SEK, cash: dec(sekCash),
         principal: dec(new Decimal(sekNet).minus(sekCash).plus(impairment)), impairment: dec(impairment), impairmentEvidence: evidence },
       { id: hashId('lb', p.key, 'EUR'), accountId: 'acc_p2p', effectiveDate: date, currency: 'EUR', cash: dec(eurCash),
         principal: dec(new Decimal(eurNet).minus(eurCash)), impairment: '0' },
+      { id: hashId('lb', p.key, 'NOK'), accountId: 'acc_p2p', effectiveDate: date, currency: 'NOK', cash: dec(nokCash),
+        principal: dec(new Decimal(nokNet).minus(nokCash)), impairment: '0' },
     )
   }
 

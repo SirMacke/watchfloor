@@ -51,6 +51,8 @@ const holdingsScope = (format: string) => `holdings:${format}`
 const HOLDING_FORMATS = new Set<string>([
   'avanza-transactions', 'montrose-transactions', 'savelend-transactions', 'kameo-transactions', 'fundingpartner-transactions', 'etoro-statement',
 ])
+/** Formats that state an account total per currency (one source per currency of the platform). */
+const CURRENCY_TOTALS = new Set<string>(['kameo-transactions', 'fundingpartner-transactions'])
 /** eToro's movements change realised equity, and its own summary anchors are total equity: never walked. */
 const NO_RECONSTRUCTION = new Set<string>(['etoro-statement'])
 const PRECEDENCE = ['manual_override', 'statement', 'api', 'psd2', 'import', 'derived'] as const
@@ -352,9 +354,22 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
 
   // ── Observations: account total or pocket, as the CSV import decides ──
   const notes: string[] = []
+  // Kameo and FundingPartner state one total per currency. Sent to one account, each is that currency's part of
+  // it: a pocket, counted at its own rate each month, when the account is valued by components. An account valued
+  // as one total has room for one of them only, so the others would drop out of its value: say so.
+  const totalUnits = new Map<string, Set<string>>()
+  if (CURRENCY_TOTALS.has(format)) {
+    for (const x of mappedObs) if (x.o.scope === 'account_total') totalUnits.set(x.accountId, (totalUnits.get(x.accountId) ?? new Set()).add(x.o.unit))
+  }
   const obsTargets = await Promise.all(mappedObs.map(async x => {
     const mode = await accountModeAt(db, x.accountId, x.o.effectiveDate) ?? 'total'
     const p = pockets.get(x.accountId) ?? []
+    const units = totalUnits.get(x.accountId)
+    if (units && x.o.scope === 'account_total' && mode === 'components') return { ...x, scope_: 'pocket' as const }
+    if (units && units.size > 1 && mode === 'total') {
+      notes.push(`${name(x.accountId)} is valued as one total and gets ${[...units].sort().join(' and ')} from this file: only the latest of them would count. `
+        + 'Set its value entry to Per holding from its opening date (one part per currency), or map each currency to its own account')
+    }
     const total = x.o.scope === 'account_total' || (mode === 'total' && p.length <= 1 && (!p[0] || p[0].currency === x.o.unit))
     if (x.o.scope === 'account_total' && mode === 'components') notes.push(`${name(x.accountId)} is valued by components; its total from the file is stored but not counted`)
     if (!total && mode === 'total') notes.push(`${name(x.accountId)} is valued as one total; its ${x.o.unit} balances are stored as pocket values and not counted`)
@@ -380,7 +395,7 @@ export async function prepareNamed(ctx: WriteContext, files: NamedFile[], option
         if (mode === 'total' && ((p[0] && p[0].currency !== currency) || p.length > 1)) { entry.reason = 'The account is one total in another currency'; continue }
         if (mode === 'total' && !['cash', 'p2p'].includes(account.reportingClass)) { entry.reason = 'Holdings are valued at market; only the cash pocket can be rebuilt (value the account by components)'; continue }
         // P2P totals are cash plus principal at cost, so lending and repayments do not change them.
-        const counts = (flow: string) => !(mode === 'total' && account.reportingClass === 'p2p' && flow === 'investment_reallocation')
+        const counts = (flow: string) => !((mode === 'total' || CURRENCY_TOTALS.has(format)) && account.reportingClass === 'p2p' && flow === 'investment_reallocation')
         const walk = new Map<string, { date: string, amount: string }>()
         for (const m of storedMoves) {
           if (m.accountId === accountId && m.unit === currency && counts(m.flowType)) walk.set(`${m.sourceScope}|${m.sourceFingerprint}`, { date: m.effectiveDate, amount: m.amount })
