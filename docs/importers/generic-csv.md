@@ -34,10 +34,10 @@ kept apart, so two real coffee purchases of the same amount on the same day both
   numbers show (`-900,00` means decimal commas, `89.90` or `1,234.56` decimal dots). When they do not show it,
   the figure is left out with a warning: go back and choose `1234.56` for 4500, or `1 234,56` for 4.5.
 - A bare `1.234` is read as one point two three four in Auto mode, unless other numbers in the file have decimal
-  commas. Choose Swedish numbers for a dot-thousands file without decimals.
+  commas or two dots (`1.234.567`). Choose Swedish numbers for a dot-thousands file without decimals.
 - When all dates run against the chosen order, each day's closing balance is taken in the order of the dates.
-  When only most of them do, the chosen order is kept and the preview asks you to check it. A file with one day
-  cannot show its order, so choose it yourself.
+  When half or more of them do, the chosen order is kept and the preview asks you to check it. A file with one
+  day cannot show its order, so choose it yourself.
 - Importing an older file again corrects a day's closing balance. A movement that was stored 1000 times too small
   stays, and the right one is added beside it.
 - Limits: 8 MiB and 100 000 rows per file.

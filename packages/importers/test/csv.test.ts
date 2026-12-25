@@ -172,6 +172,7 @@ describe('generic CSV, comma thousands and comma decimals', () => {
     expect(read(['1.234', '-900,00']).amounts).toEqual(['1234', '-900'])
     expect(read(['1.234', '-89.90']).amounts).toEqual(['1.234', '-89.9'])
     expect(read(['1.234']).amounts).toEqual(['1.234'])
+    expect(read(['1.200', '-4.500', '1.234.567'])).toEqual({ amounts: ['1200', '-4500', '1234567'], warnings: [] })
   })
 
   it('the balance column counts as evidence, and an unclear balance is left out with a warning', () => {
@@ -232,6 +233,20 @@ describe('generic CSV, rows against the chosen order', () => {
     const r = parse([...rows, '2026-01-29;1,00;250,00', '2026-01-30;1,00;200,00'])
     expect(on(r, '2026-01-31')).toBe('1000')
     expect(r.warnings).toMatchObject([{ code: 'row-order', message: expect.stringMatching(/Check/u) }])
+  })
+
+  it('warns when as many dates run one way as the other', () => {
+    const r = parse([...rows, '2026-02-01;1,00;50,00'])
+    expect(on(r, '2026-01-31')).toBe('1000')
+    expect(r.warnings).toMatchObject([{ code: 'row-order', message: expect.stringMatching(/Check/u) }])
+  })
+
+  it('reads a currency with a single day in the order of the whole file', () => {
+    const r = parseCsv(['Datum;Belopp;Saldo;Valuta', '2026-01-31;1,00;100,00;SEK', '2026-01-30;1,00;99,00;SEK',
+      '2026-01-29;-5,00;10,00;EUR', '2026-01-29;5,00;15,00;EUR'].join('\n'), {
+      accountRef: 'demo', columns: { date: 'Datum', amount: 'Belopp', balance: 'Saldo', currency: 'Valuta' } })
+    expect(observations(r).find((o) => o.unit === 'EUR')?.amount).toBe('10')
+    expect(r.warnings).toMatchObject([{ code: 'row-order', message: expect.stringMatching(/EUR/u) }])
   })
 
   it('judges each currency by its own rows', () => {

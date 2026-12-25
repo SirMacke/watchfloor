@@ -109,17 +109,22 @@ function detectDelimiter(text: string, headerRow: number, columns: Column[]): De
 const commaThousands = /^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/u
 /** One comma or dot before exactly three digits: thousands to one bank, three decimals to another. */
 const unclear = /^[+-]?[1-9]\d{0,2}[,.]\d{3}$/u
+/** Two or more dot groups can only be thousands: `1.234.567`. */
+const dotThousands = /^[+-]?[1-9]\d{0,2}(?:\.\d{3}){2,}$/u
 
 type DecimalMark = ',' | '.'
 
-/** The decimal marks that the clear numbers of a file show: `-900,00` shows a comma, `89.90` and `1,234.56` a dot. */
+/**
+ * The decimal marks that the clear numbers of a file show: `-900,00` and `1.234.567` show a comma, `89.90` and
+ * `1,234.56` a dot.
+ */
 function decimalMarks(numbers: Iterable<string>): Set<DecimalMark> {
   const marks = new Set<DecimalMark>()
   for (const value of numbers) {
     const text = plainNumber(value)
     if (unclear.test(text)) continue
     if (commaThousands.test(text) || /^[+-]?\d+\.\d+$/u.test(text)) marks.add('.')
-    else if (/^[+-]?\d[\d .]*,\d+$/u.test(text)) marks.add(',')
+    else if (dotThousands.test(text) || /^[+-]?\d[\d .]*,\d+$/u.test(text)) marks.add(',')
   }
   return marks
 }
@@ -135,6 +140,7 @@ function csvDecimal(value: string, format: NumberFormat, marks: ReadonlySet<Deci
     }
     return csvDecimal(text, mark === '.' ? 'decimal-dot' : 'swedish', marks)
   }
+  if (format === 'auto' && dotThousands.test(text)) return parseDecimal(text, 'swedish')
   if (format !== 'swedish' && commaThousands.test(text)) return parseDecimal(text.replaceAll(',', ''), 'decimal-dot')
   return parseDecimal(text, format)
 }
@@ -179,18 +185,23 @@ type RowOrder = NonNullable<CsvConfig['rowOrder']>
 
 /**
  * Which of a day's balances is its closing balance. The dates decide when they run one way only; the chosen order
- * decides when they cannot tell. A warning is given only where the order changes a balance.
+ * decides when they cannot tell. A currency with one day has no direction of its own and goes by the whole file.
+ * A warning is given only where the order changes a balance.
  */
-function closingOrder({ days, up, down }: CurrencyDays, chosen: RowOrder, warnings: ImportWarning[]): RowOrder {
+function closingOrder(
+  own: CurrencyDays, all: Iterable<CurrencyDays>, chosen: RowOrder, warnings: ImportWarning[],
+): RowOrder {
+  let { up, down } = own
+  if (up + down === 0) for (const other of all) { up += other.up; down += other.down }
   const [against, along] = chosen === 'oldest-first' ? [down, up] : [up, down]
-  if (against <= along || days.every((day) => day.first === day.last)) return chosen
+  if (against === 0 || against < along || own.days.every((day) => day.first === day.last)) return chosen
   const other: RowOrder = chosen === 'oldest-first' ? 'newest-first' : 'oldest-first'
   const [runs, says] = [other, chosen].map((order) => order.replace('-', ' '))
-  const currency = days[0]!.currency
+  const currency = own.days[0]!.currency
   // First in the list: the preview shows only the first few warnings.
   warnings.unshift({ code: 'row-order', message: along === 0
-    ? `The ${currency} rows run ${runs}, not ${says}. Each day's closing balance was taken in that order`
-    : `Most ${currency} rows run ${runs}, but the row order says ${says}. Check it: it decides each day's closing balance` })
+    ? `The rows run ${runs}, not ${says}. Each day's closing balance in ${currency} was taken in that order`
+    : `Half or more of the rows run ${runs}, but the row order says ${says}. Check it: it decides each day's closing balance in ${currency}` })
   return along === 0 ? other : chosen
 }
 
@@ -310,7 +321,7 @@ export function parseCsv(input: Uint8Array | string, config: CsvConfig): CsvPars
 
   const observations: ObservationCandidate[] = []
   const orders = new Map([...currencies].map(([currency, own]) =>
-    [currency, closingOrder(own, config.rowOrder ?? 'oldest-first', warnings)]))
+    [currency, closingOrder(own, currencies.values(), config.rowOrder ?? 'oldest-first', warnings)]))
   for (const { date, currency, first, last } of balances.values()) {
     const amount = orders.get(currency) === 'newest-first' ? first : last
     if (amount === undefined) continue
