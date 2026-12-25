@@ -34,9 +34,9 @@ const accrued = computed(() => props.detail.accrued)
 const paidOn = computed(() => accrued.value ? dayOfMonth(accrued.value.paidOn) : '')
 const ACCRUED_HELP = 'Interest the bank has added up but not paid out. It counts in the value and in net worth, and cannot be withdrawn until it is paid.'
 const guides = computed(() => niceScale(Math.max(1, ...months.value.map(month => sumOf(month.values))), 4).marks)
-const native = (currency: string, value: string) => currency === 'SEK' ? fmt(value) : decimal(value)
-const foreign = computed(() => props.detail.pockets.some(pocket => pocket.currency !== 'SEK'))
-const foreignMoves = computed(() => props.detail.movements.some(movement => movement.currency !== 'SEK'))
+const native = (currency: string, value: string) => currency === instanceCurrency() ? fmt(value) : decimal(value)
+const foreign = computed(() => props.detail.pockets.some(pocket => pocket.currency !== instanceCurrency()))
+const foreignMoves = computed(() => props.detail.movements.some(movement => movement.currency !== instanceCurrency()))
 /** One currency in kronor is the figure at the top of the page: the table per currency is for the accounts that hold more. */
 const perCurrency = computed(() => foreign.value || props.detail.pockets.length > 1)
 
@@ -80,15 +80,15 @@ const showMovements = computed(() => props.detail.movements.length > 0 || Number
           <div class="chart-tile-head">
             <div>
               <h2 id="balance-title" class="label">{{ detail.liability ? 'Owed' : accrued ? 'Value' : 'Balance' }}</h2>
-              <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
+              <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
               <dl v-if="accrued" class="value-parts" aria-label="What the value is made of">
                 <div>
                   <dt>Available</dt>
-                  <dd><b class="mono">{{ fmt(accrued.available) }}</b> SEK</dd>
+                  <dd><b class="mono">{{ fmt(accrued.available) }}</b> {{ instanceCurrency() }}</dd>
                 </div>
                 <div :title="ACCRUED_HELP">
                   <dt><i class="swatch" aria-hidden="true" :style="{ '--swatch': heldColor }" />Accrued interest</dt>
-                  <dd><b class="mono">{{ fmt(accrued.amount) }}</b> SEK<span class="value-parts-note">paid <time :datetime="accrued.paidOn">{{ paidOn }}</time></span></dd>
+                  <dd><b class="mono">{{ fmt(accrued.amount) }}</b> {{ instanceCurrency() }}<span class="value-parts-note">paid <time :datetime="accrued.paidOn">{{ paidOn }}</time></span></dd>
                 </div>
               </dl>
             </div>
@@ -101,7 +101,7 @@ const showMovements = computed(() => props.detail.movements.length > 0 || Number
             <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
           </div>
           <MonthlyColumns class="account-plot" :months="months" :series="series" :guides="guides" cursor="line" :status="marks.status"
-            :label="`Month-end ${detail.liability ? 'debt' : 'balance'} in SEK. Arrow keys explore months. Escape closes details.`" />
+            :label="`Month-end ${detail.liability ? 'debt' : 'balance'} in ${instanceCurrency()}. Arrow keys explore months. Escape closes details.`" />
         </section>
         <section v-if="showMovements" class="account-movements" aria-labelledby="movements-title">
           <div class="statement-head account-section-head">
@@ -116,7 +116,7 @@ const showMovements = computed(() => props.detail.movements.length > 0 || Number
               <thead>
                 <tr>
                   <th scope="col">Transaction</th><th scope="col">Date</th><th class="text-cell" scope="col">Type</th>
-                  <th v-if="foreignMoves" scope="col">Amount</th><th scope="col">SEK</th>
+                  <th v-if="foreignMoves" scope="col">Amount</th><th scope="col">{{ instanceCurrency() }}</th>
                 </tr>
               </thead>
               <tbody role="rowgroup">
@@ -137,7 +137,7 @@ const showMovements = computed(() => props.detail.movements.length > 0 || Number
         <section class="account-summary" aria-labelledby="summary-title">
           <div class="statement-head account-section-head">
             <h2 id="summary-title">Summary</h2>
-            <span class="label">SEK</span>
+            <span class="label">{{ instanceCurrency() }}</span>
           </div>
           <dl class="account-facts">
             <div v-if="!detail.liability && Number(detail.interestYtd)">
@@ -179,8 +179,8 @@ const showMovements = computed(() => props.detail.movements.length > 0 || Number
               <thead>
                 <tr>
                   <th scope="col">Currency</th>
-                  <template v-if="foreign"><th scope="col">Amount</th><th scope="col" title="SEK per unit of the currency">Rate</th></template>
-                  <th scope="col">SEK</th>
+                  <template v-if="foreign"><th scope="col">Amount</th><th scope="col" :title="`${instanceCurrency()} per unit of the currency`">Rate</th></template>
+                  <th scope="col">{{ instanceCurrency() }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -188,7 +188,7 @@ const showMovements = computed(() => props.detail.movements.length > 0 || Number
                   <th scope="row"><i class="swatch pocket-swatch" aria-hidden="true" :style="{ '--swatch': pocket.color }" />{{ pocket.currency }}</th>
                   <template v-if="foreign">
                     <td>{{ native(pocket.currency, pocket.native) }}</td>
-                    <td>{{ pocket.currency === 'SEK' ? '—' : fxRate(pocket.fx) }}</td>
+                    <td>{{ pocket.currency === instanceCurrency() ? '—' : fxRate(pocket.fx) }}</td>
                   </template>
                   <td>{{ fmt(pocket.sek) }}</td>
                 </tr>
@@ -202,7 +202,7 @@ const showMovements = computed(() => props.detail.movements.length > 0 || Number
         <section v-if="moved.length" class="account-moved" aria-labelledby="moved-title">
           <div class="statement-head account-section-head">
             <h2 id="moved-title">{{ detail.liability ? 'Borrowed and paid' : 'In and out' }}</h2>
-            <span class="label">By month · SEK</span>
+            <span class="label">By month · {{ instanceCurrency() }}</span>
           </div>
           <div class="statement-scroll account-table-wrap">
             <table class="statement-table account-table moved-table" aria-labelledby="moved-title">

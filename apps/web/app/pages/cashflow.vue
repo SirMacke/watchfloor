@@ -77,12 +77,12 @@ const stats = computed(() => [
         <dl class="flow-stats" aria-label="Trailing twelve-month averages">
           <div v-for="[label, value] in stats" :key="label">
             <dt>{{ label }}</dt>
-            <dd><strong class="number">{{ fmt(value) }}</strong><small class="micro mono">SEK / month</small></dd>
+            <dd><strong class="number">{{ fmt(value) }}</strong><small class="micro mono">{{ instanceCurrency() }} / month</small></dd>
           </div>
         </dl>
       </div>
       <div class="section-line flow-chart-head">
-        <div><h2>Monthly</h2><span class="micro mono">SEK</span></div>
+        <div><h2>Monthly</h2><span class="micro mono">{{ instanceCurrency() }}</span></div>
         <div class="series-key">
           <span><i class="swatch income-key" />Income</span><span><i class="swatch spend-key" />Spending</span>
           <span v-if="marks.key.value" class="state-key" title="Figures for this month can still change"><i class="swatch provisional-key" />{{ marks.key.value }}</span>
@@ -119,7 +119,7 @@ const stats = computed(() => [
     </section>
     <div v-if="flow.history.length" class="flow-bottom">
       <section class="tile lower-section" aria-labelledby="categories-title">
-        <div class="section-line"><h2 id="categories-title">Categories</h2><span class="micro mono">SEK / month · 12M</span></div>
+        <div class="section-line"><h2 id="categories-title">Categories</h2><span class="micro mono">{{ instanceCurrency() }} / month · 12M</span></div>
         <div class="category-list">
           <div v-for="category in flow.categories" :key="category.label" class="category-row">
             <span>{{ category.label }}</span>

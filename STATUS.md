@@ -56,6 +56,10 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - **Addresses (D-0025):** accounts at `/accounts/<slug>`, asset classes at `/assets/<class>`. The slug follows
   the account's name; account ids, slugs from before a rename and the old `/accounts/<class>` pages redirect
   with a 301. The API takes a slug or an id.
+- **Base currency and timezone:** every label and time on the pages follows `WATCHFLOOR_BASE_CURRENCY` and
+  `WATCHFLOOR_TIMEZONE`, on the server render and in the browser (`app/plugins/instance.ts` reads `/api/meta` once
+  per page load). An amount in an account's own currency keeps that currency's label. `smoke:currency` renders the
+  main pages of an EUR instance and fails on any "SEK" or Stockholm time.
 - **Phones and tablets (D-0028):** under a coarse pointer every control is at least 44 px and every field has
   16 px text; a mouse keeps the dense layout. Up to 860 px the top bar takes two rows and its menu row stays
   when the page scrolls. A tap on a chart docks the month's detail at the edge of the screen away from the plot,

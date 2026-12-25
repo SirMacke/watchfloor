@@ -35,7 +35,7 @@ const interestMonths = computed(() => props.detail.interest.map(month => ({
 const interestGuides = computed(() => niceScale(Math.max(1, ...interestMonths.value.map(month => month.values[0]!)), 3).marks)
 
 /**
- * The balances have a column per currency the book holds, each in its own currency, and the total in SEK. A book
+ * The balances have a column per currency the book holds, each in its own currency, and the total in the base currency. A book
  * in kronor alone is one column: its figures are the total.
  */
 const split = computed(() => Boolean(book.value && book.value.currencies.some(currency => currency !== book.value!.base)))
@@ -52,13 +52,13 @@ const takenOut = computed(() => Number(props.detail.moved.takenOut))
     <section class="tile summary" aria-label="Valuation">
       <div class="summary-value">
         <h2 class="label">{{ book ? 'Book value' : 'Value' }}</h2>
-        <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
+        <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
         <dl v-if="book" class="summary-notes">
           <div><dt>Liquid <small>· cash only</small></dt><dd>{{ money(book.liquid) }}</dd></div>
           <div v-if="book.overdue !== null"><dt>Overdue <small>· excluded</small></dt><dd>{{ money(book.overdue) }}</dd></div>
         </dl>
         <dl v-else class="summary-notes">
-          <div v-if="hasInterest"><dt>Interest <small>· 12 months</small></dt><dd class="credit">{{ signed(detail.interestTotal) }} SEK</dd></div>
+          <div v-if="hasInterest"><dt>Interest <small>· 12 months</small></dt><dd class="credit">{{ signed(detail.interestTotal) }} {{ instanceCurrency() }}</dd></div>
           <div v-if="paidIn"><dt>Paid in <small>· 12 months</small></dt><dd>{{ money(paidIn) }}</dd></div>
           <div v-if="takenOut"><dt>Taken out <small>· 12 months</small></dt><dd>{{ money(takenOut) }}</dd></div>
           <div v-if="detail.valuedAt"><dt>Latest value</dt><dd><time :datetime="detail.valuedAt">{{ shortDate(detail.valuedAt) }}</time></dd></div>
@@ -67,7 +67,7 @@ const takenOut = computed(() => Number(props.detail.moved.takenOut))
       <div v-if="interestLeads" class="summary-chart">
         <div class="section-head"><h2>Interest received</h2><span class="meta">{{ detail.interestPeriod }}</span></div>
         <MonthlyColumns :months="interestMonths" :series="[{ label: 'Interest', color: 'var(--p2p)' }]" :guides="interestGuides" :status="interestMarks.status"
-          label="Monthly interest received in SEK. Use the arrow keys to explore each month." />
+          :label="`Monthly interest received in ${instanceCurrency()}. Use the arrow keys to explore each month.`" />
         <div class="summary-foot">
           <SeriesKeys :state="interestMarks.key.value" color="var(--p2p)" label="Months in the chart" />
           <p class="period-total"><span>12M total</span><strong class="mono">{{ money(detail.interestTotal) }}</strong></p>
@@ -79,7 +79,7 @@ const takenOut = computed(() => Number(props.detail.moved.takenOut))
           <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
         </div>
         <MonthlyColumns :months="valueMonths" :series="P2P" :guides="valueGuides" :status="valueMarks.status"
-          label="Month-end value in SEK. Arrow keys explore months. Escape closes details." />
+          :label="`Month-end value in ${instanceCurrency()}. Arrow keys explore months. Escape closes details.`" />
         <div class="summary-foot">
           <SeriesKeys :state="valueMarks.key.value" color="var(--p2p)" label="Months in the chart" />
           <span v-if="note" class="mono class-note">{{ note }}</span>
@@ -90,7 +90,7 @@ const takenOut = computed(() => Number(props.detail.moved.takenOut))
       <section v-if="hasInterest && !interestLeads" class="book-chart" aria-labelledby="interest-heading">
         <div class="section-head"><h2 id="interest-heading">Interest received</h2><span class="meta">{{ detail.interestPeriod }}</span></div>
         <MonthlyColumns :months="interestMonths" :series="[{ label: 'Interest', color: 'var(--p2p)' }]" :guides="interestGuides" :status="interestMarks.status"
-          label="Monthly interest received in SEK. Use the arrow keys to explore each month." />
+          :label="`Monthly interest received in ${instanceCurrency()}. Use the arrow keys to explore each month.`" />
         <div class="summary-foot">
           <SeriesKeys :state="interestMarks.key.value" color="var(--p2p)" label="Months in the chart" />
           <p class="period-total"><span>12M total</span><strong class="mono">{{ money(detail.interestTotal) }}</strong></p>
@@ -119,7 +119,7 @@ const takenOut = computed(() => Number(props.detail.moved.takenOut))
           </div>
         </section>
         <section v-if="book.maturity.length" aria-labelledby="maturity-heading">
-          <div class="section-head"><h2 id="maturity-heading">Maturity</h2><span class="meta">Performing · SEK</span></div>
+          <div class="section-head"><h2 id="maturity-heading">Maturity</h2><span class="meta">Performing · {{ instanceCurrency() }}</span></div>
           <dl class="ladder">
             <div v-for="band in book.maturity" :key="band.label">
               <dt>{{ band.label }}</dt>
@@ -130,7 +130,7 @@ const takenOut = computed(() => Number(props.detail.moved.takenOut))
           </dl>
         </section>
         <section v-if="hasStates" aria-labelledby="status-heading">
-          <div class="section-head"><h2 id="status-heading">Status</h2><span class="meta">Outstanding · SEK</span></div>
+          <div class="section-head"><h2 id="status-heading">Status</h2><span class="meta">Outstanding · {{ instanceCurrency() }}</span></div>
           <div class="allocation-bar" aria-hidden="true">
             <i v-for="state in book.states" :key="state.label" :style="{ '--swatch': TONES[state.tone], 'flexGrow': Number(state.value) }" />
           </div>
@@ -159,14 +159,14 @@ const takenOut = computed(() => Number(props.detail.moved.takenOut))
           <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
         </div>
         <MonthlyColumns :months="valueMonths" :series="P2P" :guides="valueGuides" :status="valueMarks.status"
-          label="Month-end value in SEK. Arrow keys explore months. Escape closes details." />
+          :label="`Month-end value in ${instanceCurrency()}. Arrow keys explore months. Escape closes details.`" />
         <div class="summary-foot">
           <SeriesKeys :state="valueMarks.key.value" color="var(--p2p)" label="Months in the chart" />
           <span v-if="note" class="mono class-note">{{ note }}</span>
         </div>
       </section>
       <section v-if="detail.flows.length" class="book-flows" aria-labelledby="flows-heading">
-        <div class="section-head"><h2 id="flows-heading">Money in and out</h2><span class="meta">{{ detail.flowsPeriod }} · SEK</span></div>
+        <div class="section-head"><h2 id="flows-heading">Money in and out</h2><span class="meta">{{ detail.flowsPeriod }} · {{ instanceCurrency() }}</span></div>
         <div class="statement-scroll">
           <MoneyFlows :flows="detail.flows" labelledby="flows-heading" />
         </div>

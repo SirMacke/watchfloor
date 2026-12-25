@@ -128,7 +128,7 @@ async function save() {
             <button type="button" class="add" @click="pockets.push({ currency: '', amount: '' })">Add currency</button>
           </div>
           <div v-for="(p, i) in pockets" :key="'p' + i" class="row-input" :class="{ invalid: invalid === 'pockets' }">
-            <input v-model="p.currency" aria-label="Currency" maxlength="10" placeholder="SEK" class="mono" autocapitalize="characters" autocorrect="off" spellcheck="false">
+            <input v-model="p.currency" aria-label="Currency" maxlength="10" :placeholder="context.baseCurrency" class="mono" autocapitalize="characters" autocorrect="off" spellcheck="false">
             <input v-model="p.amount" aria-label="Amount" class="amount" inputmode="decimal" placeholder="0">
             <button type="button" class="remove" aria-label="Remove" @click="pockets.splice(i, 1)">×</button>
           </div>

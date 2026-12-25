@@ -39,7 +39,7 @@ const note = ref<{ tone: 'ok' | 'error', text: string } | null>(null)
 const invalid = ref<string | undefined>()
 const form = reactive({
   name: '', holderId: '', newHolder: '', newHolderKind: 'person' as 'person' | 'company', institution: '', reportingClass: 'cash' as ReportingClass,
-  type: 'current', currencies: 'SEK', mode: 'total' as 'total' | 'components', liquidityTier: 'immediate', freshnessDays: 45,
+  type: 'current', currencies: instanceCurrency(), mode: 'total' as 'total' | 'components', liquidityTier: 'immediate', freshnessDays: 45,
   openedOn: '', maturityDate: '', closedOn: '',
   // Cash accounts: never pays for anything, so cash flow does not wait for its statements (D-0032).
   savingsOnly: false,
@@ -206,7 +206,7 @@ const bad = (field: string) => invalid.value === field
           <datalist id="acc-institutions"><option v-for="i in context.institutions" :key="i.id" :value="i.name" /></datalist>
         </EntryField>
         <EntryField label="Currency" for="acc-cur" :invalid="bad('currencies')" hint="Several currencies: separate with commas, main one first">
-          <input id="acc-cur" v-model="form.currencies" placeholder="SEK, EUR" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
+          <input id="acc-cur" v-model="form.currencies" :placeholder="instanceCurrency() + ', ' + (instanceCurrency() === 'EUR' ? 'USD' : 'EUR')" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
         </EntryField>
         <EntryField label="Value entry" :invalid="bad('mode')"
           :hint="form.mode === 'total' ? 'You enter one total for the account' : 'You enter each currency balance and each holding'">

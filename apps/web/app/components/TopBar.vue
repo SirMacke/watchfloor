@@ -9,7 +9,8 @@ const NAV = [
   { to: '/data', label: 'Data' },
 ]
 const route = useRoute()
-const { data: meta } = useFetch<MetaResponse>('/api/meta', { key: 'meta' })
+// Fetched once per page load by plugins/instance.ts.
+const meta = useState<MetaResponse | null>('instance')
 
 // A detail page marks its section as current without claiming to be the page itself.
 // The entry screens belong to Data.

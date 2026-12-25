@@ -26,7 +26,7 @@ const results = computed(() => props.detail.results.map(month => ({
         <div class="chart-tile-head">
           <div>
             <h2 id="equity-title" class="label">Book equity</h2>
-            <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
+            <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
           </div>
           <SegmentBar v-model="bridgeRange" :options="bridgeOptions" label="Equity bridge period" />
         </div>
@@ -40,7 +40,7 @@ const results = computed(() => props.detail.results.map(month => ({
         <div class="chart-tile-head">
           <div>
             <h2 id="result-title" class="label">Result · {{ detail.year }} YTD</h2>
-            <p class="number chart-number"><span>{{ signed(detail.resultYtd) }}</span><span class="unit">SEK</span></p>
+            <p class="number chart-number"><span>{{ signed(detail.resultYtd) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
           </div>
         </div>
         <div class="chart-subhead">
@@ -58,11 +58,11 @@ const results = computed(() => props.detail.results.map(month => ({
       <div class="statement-head">
         <h2 id="books-title">Statements</h2>
         <SegmentBar v-model="statement" :options="BOOKS" label="Statement type" />
-        <span class="label">SEK · {{ detail.year }}</span>
+        <span class="label">{{ instanceCurrency() }} · {{ detail.year }}</span>
       </div>
       <StatementTable :key="statement" :name="statement" :corner="String(detail.year)" :columns="detail.columns"
         :rows="detail.statements[statement]"
-        :label="statement === 'balance' ? 'Monthly balance sheet in SEK' : 'Monthly profit and loss in SEK'" />
+        :label="statement === 'balance' ? 'Monthly balance sheet in ' + instanceCurrency() : 'Monthly profit and loss in ' + instanceCurrency()" />
     </section>
   </main>
 </template>

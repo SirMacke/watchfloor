@@ -6,7 +6,7 @@ const KEYS: (keyof PlanningInputs)[] = ['cash', 'broker', 'company', 'p2p', 'phy
 /**
  * GET /api/planning/projection?income=52000&broker=0.07 … → the Planning projection for those
  * inputs, one path per case (`base`, `part`, `low`, `high`). Omitted inputs use the plan defaults.
- * Rates are annual fractions; income and spending are SEK per month.
+ * Rates are annual fractions; income and spending are in the base currency per month.
  */
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)

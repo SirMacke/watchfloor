@@ -22,8 +22,8 @@ const real = computed(() => unit.value === 'real')
 
 const groups = computed(() => [
   { title: 'Cash flow', unit: plan.value.flowOpen ? '12M average · not closed' : '12M average', fields: [
-    { key: 'income' as InputKey, title: 'Income', unit: 'SEK/mo', rate: false },
-    { key: 'spending' as InputKey, title: 'Spending', unit: 'SEK/mo', rate: false },
+    { key: 'income' as InputKey, title: 'Income', unit: instanceCurrency() + '/mo', rate: false },
+    { key: 'spending' as InputKey, title: 'Spending', unit: instanceCurrency() + '/mo', rate: false },
   ] },
   { title: 'Growth', unit: 'Annual', fields: [
     { key: 'inflation' as InputKey, title: 'Inflation', unit: '%', rate: true },
@@ -76,7 +76,7 @@ const reached = (kind: ProjectionCase) => {
 }
 const openingLabel = computed(() => monthName(plan.value.opening))
 const provisional = computed(() => plan.value.opening.state !== 'closed')
-const projectionUnit = computed(() => real.value ? `SEK · ${openingLabel.value} prices` : 'SEK · nominal')
+const projectionUnit = computed(() => real.value ? `${instanceCurrency()} · ${openingLabel.value} prices` : instanceCurrency() + ' · nominal')
 const endpoints = computed(() => {
   const worth = (kind: ProjectionCase) => {
     const last = paths.value[kind].rows.at(-1)!
@@ -118,7 +118,7 @@ const endpoints = computed(() => {
           <span class="key-item"><i class="band-key" />Downside – upside</span>
           <span class="micro mono">{{ plan.opening.year }} – {{ plan.horizonYear }}</span>
         </div>
-        <div class="section-line rule"><h2>{{ plan.horizonYear }}</h2><span class="micro mono">Net worth · SEK</span></div>
+        <div class="section-line rule"><h2>{{ plan.horizonYear }}</h2><span class="micro mono">Net worth · {{ instanceCurrency() }}</span></div>
         <dl class="endpoints">
           <div v-for="point in endpoints" :key="point.label"><dt>{{ point.label }}</dt><dd class="number" :title="point.exact">{{ point.text }}</dd></div>
         </dl>

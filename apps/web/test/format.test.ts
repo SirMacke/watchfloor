@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { niceScale } from '../app/utils/plot'
 import { age } from '../server/services/clock'
-import { coins, compact, decimal, fmt, fxRate, money, signed, units } from '../shared/utils/format'
+import { coins, compact, decimal, fmt, fxRate, instanceCurrency, money, setInstance, signed, snapshot, snapshotDate, units } from '../shared/utils/format'
 
 // One number style everywhere (audit U13): a space between thousands, a point before decimals, no signed zero.
 const plain = (text: string) => text.replace(/ /g, ' ')
@@ -27,6 +27,32 @@ describe('number formatting', () => {
 
   it('labels axes in k and M', () => {
     expect([0, 200_000, 1_500_000].map(compact)).toEqual(['0', '200k', '1.5M'])
+  })
+})
+
+describe('instance settings', () => {
+  const late = '2026-12-25T23:30:00Z'
+
+  it('labels amounts SEK and stamps Stockholm time until told otherwise', () => {
+    expect(instanceCurrency()).toBe('SEK')
+    expect(plain(money(1234.5))).toBe('1 235 SEK')
+    expect(snapshot(late)).toBe('26 Dec 2026 · 00:30 CET')
+    expect(snapshotDate(late)).toBe('26 Dec 2026')
+  })
+
+  it('follows the base currency and timezone of the instance', () => {
+    setInstance({ currency: 'EUR', timezone: 'America/New_York' })
+    try {
+      expect(instanceCurrency()).toBe('EUR')
+      expect(plain(money(1234.5))).toBe('1 235 EUR')
+      expect(plain(money(1234.5, 'USD'))).toBe('1 235 USD')
+      expect(snapshot(late)).toMatch(/^25 Dec 2026 · 18:30 (GMT-5|EST)$/)
+      expect(snapshotDate(late)).toBe('25 Dec 2026')
+    } finally {
+      setInstance({ currency: 'SEK', timezone: 'Europe/Stockholm' })
+    }
+    expect(plain(money(-0))).toBe('0 SEK')
+    expect(snapshot(late)).toBe('26 Dec 2026 · 00:30 CET')
   })
 })
 

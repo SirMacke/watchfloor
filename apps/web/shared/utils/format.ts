@@ -2,7 +2,12 @@
 export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
   'September', 'October', 'November', 'December']
-const ZONE = 'Europe/Stockholm'
+
+/** The instance's settings, as `/api/meta` returns them. The defaults match the server's (`closePolicy`). */
+export interface InstanceSettings { currency: string; timezone: string }
+const instance: InstanceSettings = { currency: 'SEK', timezone: 'Europe/Stockholm' }
+/** Code of the base currency every converted amount is in, e.g. "SEK". */
+export const instanceCurrency = () => instance.currency
 
 const whole = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 })
 const twoDecimals = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -18,7 +23,7 @@ type Numeric = number | string
 const plain = (formatter: Intl.NumberFormat) => (value: Numeric) =>
   formatter.format(Number(value)).replace(',', '.').replace(/^[−-](?=0(?:\.0+)?$)/, '')
 export const fmt = plain(whole)
-export const money = (value: Numeric, currency = 'SEK') => fmt(value) + ' ' + currency
+export const money = (value: Numeric, currency = instance.currency) => fmt(value) + ' ' + currency
 export const signed = (value: Numeric) => (Number(value) > 0 ? '+' : '') + fmt(value)
 export const decimal = plain(twoDecimals)
 export const fxRate = plain(rate)
@@ -35,20 +40,32 @@ export const monthKey = ({ year, month }: MonthRef) => year + '-' + String(month
 export const monthName = ({ year, month }: MonthRef, long = false) => (long ? MONTH : MON)[month - 1] + ' ' + year
 export const monthShort = ({ month }: MonthRef) => MON[month - 1]!
 
-const stampDate = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, day: 'numeric', month: 'short', year: 'numeric' })
-const stampTime = new Intl.DateTimeFormat('en-GB', {
-  timeZone: ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
+const stamps = (timeZone: string) => ({
+  date: new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }),
+  time: new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }),
 })
+let stamp = stamps(instance.timezone)
+/**
+ * Applies the instance's base currency and timezone to every label and time below. The app calls it once, before
+ * the first render on the server and in the browser (app/plugins/instance.ts), so both print the same text.
+ */
+export function setInstance({ currency, timezone }: Partial<InstanceSettings>) {
+  if (currency) instance.currency = currency
+  if (timezone && timezone !== instance.timezone) {
+    stamp = stamps(timezone)
+    instance.timezone = timezone
+  }
+}
 const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' })
 const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 /** "27 Nov 2026 · 14:32 CET" */
 export function snapshot(iso: string) {
   const date = new Date(iso)
-  return Number.isFinite(date.getTime()) ? stampDate.format(date) + ' · ' + stampTime.format(date) : ''
+  return Number.isFinite(date.getTime()) ? stamp.date.format(date) + ' · ' + stamp.time.format(date) : ''
 }
 /** "27 Nov 2026" */
-export const snapshotDate = (iso: string) => stampDate.format(new Date(iso))
+export const snapshotDate = (iso: string) => stamp.date.format(new Date(iso))
 /** Calendar date "18 Aug 23" from `YYYY-MM-DD`. */
 export const shortDate = (date: string) => dayFormat.format(new Date(date))
 /** "18 Nov" from `YYYY-MM-DD`. */

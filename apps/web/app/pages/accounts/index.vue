@@ -53,7 +53,7 @@ const entries = (group: (typeof groups.value)[number]): { row: AccountRow | null
       <div class="accounts-side">
         <dl class="accounts-total">
           <dt class="label">Assets</dt>
-          <dd class="number"><span>{{ fmt(accounts.total) }}</span><span class="unit">SEK</span></dd>
+          <dd class="number"><span>{{ fmt(accounts.total) }}</span><span class="unit">{{ instanceCurrency() }}</span></dd>
         </dl>
         <NuxtLink v-if="accounts.groups.length" class="pill" to="/entry/accounts?new">
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" /></svg>Add account
@@ -66,8 +66,8 @@ const entries = (group: (typeof groups.value)[number]): { row: AccountRow | null
     </section>
     <div v-else class="tile account-register">
       <div class="account-grid register-labels" aria-hidden="true">
-        <span>Account</span><span>Institution</span><span>SEK</span><span>Share</span><span>12 months</span><span>Updated</span>
-        <span class="register-mobile">SEK · Share</span>
+        <span>Account</span><span>Institution</span><span>{{ instanceCurrency() }}</span><span>Share</span><span>12 months</span><span>Updated</span>
+        <span class="register-mobile">{{ instanceCurrency() }} · Share</span>
       </div>
       <div>
         <section v-for="group in groups" :id="group.id" :key="group.id" class="register-group"
@@ -91,7 +91,7 @@ const entries = (group: (typeof groups.value)[number]): { row: AccountRow | null
               <component :is="row.href ? Link : 'div'" v-else class="account-grid account-row" :to="row.href">
                 <span class="account-name">{{ row.name }}</span>
                 <span class="account-institution">{{ row.institution }}</span>
-                <span class="mono account-value">{{ fmt(latest(row)) }}<small class="account-unit"> SEK</small>
+                <span class="mono account-value">{{ fmt(latest(row)) }}<small class="account-unit"> {{ instanceCurrency() }}</small>
                   <small v-if="row.native" class="account-native">{{ native(row) }}</small>
                   <small v-if="row.accrued" class="account-native account-accrued" :title="ACCRUED_HELP"><span class="wide-word">incl. </span>{{ fmt(row.accrued) }} <span>accrued</span></small>
                 </span>
