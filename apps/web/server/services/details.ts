@@ -748,7 +748,8 @@ function p2p(model: Model, infos: AccountInfo[]): P2PDetail {
       ],
     },
     recovery: !events.length ? null : {
-      recovered: amount(sum(events.filter(e => e.kind === 'recovery').map(e => Number(e.amount)))),
+      // Shown under the status figures, which are in the base currency; the steps below are in the claim's own.
+      recovered: amount(events.filter(e => e.kind === 'recovery').reduce((s, e) => s.plus(inBase(e.unit, e.amount)), new Num(0))),
       claim: claim ? `Claim ${claim.claimRef.replace(/^claim-/, '')} · ${claim.unit}` : '',
       steps: events.filter(e => !claim || e.claimRef === claim.claimRef).map(e => e.kind === 'default'
         ? { date: e.effectiveDate.slice(0, 7), event: 'Default', amount: amount(e.amount), tone: 'default' as const }
