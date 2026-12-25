@@ -107,6 +107,8 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   total is that currency's part of it.
 - **Broker deposits and payouts:** only deposits, withdrawals, dividends and interest, in the base currency, one row per
   day of payouts (eToro listed its trades there, and USD amounts under a SEK label).
+- **Exchange rates:** the daily refresh also fetches the months before the first stored rate when older history was
+  added since, so an old month in a foreign currency gets its rates without the manual backfill (`server/jobs/fx.ts`).
 - **Speed:** previews and inspections no longer drop the read model, a write rebuilds it in the background straight
   away, and month inputs are indexed once per model (all months' valuations ~3.5 s → ~0.4 s on real-scale data).
   Pages and API JSON are compressed (brotli or gzip) and the built files are served pre-compressed.

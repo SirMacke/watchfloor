@@ -198,11 +198,12 @@ export async function latestPrices(db: Database, instrumentIds: string[]) {
   return new Map(rows.map(r => [r.instrumentId, { date: String(r.date).slice(0, 10), amount: r.amount, unit: r.unit, provider: r.provider }]))
 }
 
-/** Latest stored fix per base currency into `quote`, any provider. */
-export async function latestFxDates(db: Database, quote: string) {
-  const rows = await db.select({ base: fxRate.base, latest: sql<string>`max(${fxRate.effectiveDate})` }).from(fxRate)
-    .where(eq(fxRate.quote, quote)).groupBy(fxRate.base)
-  return new Map(rows.map(r => [r.base, String(r.latest).slice(0, 10)]))
+/** First and last stored fix per base currency into `quote`, any provider. */
+export async function storedFxRange(db: Database, quote: string) {
+  const rows = await db.select({
+    base: fxRate.base, first: sql<string>`min(${fxRate.effectiveDate})`, last: sql<string>`max(${fxRate.effectiveDate})`,
+  }).from(fxRate).where(eq(fxRate.quote, quote)).groupBy(fxRate.base)
+  return new Map(rows.map(r => [r.base, { first: String(r.first).slice(0, 10), last: String(r.last).slice(0, 10) }]))
 }
 
 type NewFx = typeof fxRate.$inferInsert
