@@ -1,7 +1,7 @@
 /**
  * Cash flow (plan §15.1), spending tags and milestones (§15.5, D-0019) on the domain engine.
  */
-import { Num, cashFlow, isSalaryText, monthRange, tagCostSeries, type CashFlowMonth, type CoverageInterval } from '@watchfloor/domain'
+import { Num, cashFlow, isSalaryText, monthRange, movementFx, tagCostSeries, type CashFlowMonth, type CoverageInterval } from '@watchfloor/domain'
 import type { Milestone, SpendingTag } from '../../shared/types/dashboard'
 import { loadAssumptions } from './assumptions'
 import { amount, closedMonths, type Model } from './model'
@@ -104,14 +104,22 @@ export function flowSummary(model: Model): FlowSummary {
     else byMonth.set(month, [m])
   }
   const rowsIn = (month: string) => byMonth.get(month) ?? []
+  // A row's amount in the base currency, at the rate the engine converts it with. Null without a rate: the engine
+  // then leaves the row out of the month's income, so salary and the figures below leave it out as well.
+  const engineRows = new Map(model.movements.map(m => [m.id, m]))
+  const inBase = (row: { id: string; amount: string }) => {
+    const movement = engineRows.get(row.id)
+    const fx = movement && movementFx(movement, model.data.fxRates ?? [], model.policy, Infinity)
+    return fx ? new Num(row.amount).times(fx.rate) : null
+  }
   const months = engine.map((row): FlowMonthInfo => {
     const income = new Num(row.disposableIncome)
     const lines = rowsIn(row.month)
     const salary = lines.filter(m => m.flowType === 'income' && isSalaryText(m.description))
-      .reduce((sum, m) => sum.plus(m.amount), new Num(0))
+      .reduce((sum, m) => sum.plus(inBase(m) ?? 0), new Num(0))
     const other = income.minus(salary)
     const largestOther = lines.filter(m => (m.flowType === 'income' && !isSalaryText(m.description)) || (m.flowType === 'tax' && Number(m.amount) > 0))
-      .sort((a, b) => Number(b.amount) - Number(a.amount))[0]
+      .sort((a, b) => (inBase(b) ?? new Num(0)).comparedTo(inBase(a) ?? new Num(0)))[0]
     const covered = row.requiredCoverage.length - row.missingCoverage.length
     const known = !row.suppressed.includes('missingFx') && (row.missingCoverage.length === 0 || covered > 0)
     return {
@@ -127,7 +135,7 @@ export function flowSummary(model: Model): FlowSummary {
   const p2pIds = new Set(model.accounts.filter(a => a.cls === 'p2p').map(a => a.row.id))
   const windowMonths = new Set(window.map(m => m.month))
   const p2pOut = [...model.movementRows.values()].filter(m => p2pIds.has(m.accountId) && m.flowType === 'transfer'
-    && windowMonths.has(m.effectiveDate.slice(0, 7))).reduce((sum, m) => sum.minus(m.amount), new Num(0))
+    && windowMonths.has(m.effectiveDate.slice(0, 7))).reduce((sum, m) => sum.minus(inBase(m) ?? 0), new Num(0))
   const totalIncome = window.reduce((sum, m) => sum.plus(m.income), new Num(0))
   const categories = Object.keys(usable[0]?.engine.byCategory ?? {}).map(key => ({
     label: capital(key), monthly: mean(usable.map(m => new Num(m.engine.byCategory[key as keyof CashFlowMonth['byCategory']]))),

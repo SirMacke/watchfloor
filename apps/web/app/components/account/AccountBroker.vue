@@ -131,10 +131,10 @@ const showHoldings = computed(() => props.detail.holdings.length > 0 || Number(p
         <section v-if="tax" aria-labelledby="broker-tax-title">
           <div class="statement-head"><h2 id="broker-tax-title">{{ tax.label }}</h2><p class="label">{{ tax.year }} · YTD</p></div>
           <div class="tax-hero">
-            <p class="number"><span>{{ fmt(tax.estimate) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
+            <p class="number"><span>{{ fmt(tax.estimate) }}</span><span class="unit">{{ tax.currency }}</span></p>
             <p class="label">Estimate</p>
           </div>
-          <table class="statement-table broker-taxes" :aria-label="`Quarterly schablon inputs in ${instanceCurrency()}`">
+          <table class="statement-table broker-taxes" :aria-label="`Quarterly schablon inputs in ${tax.currency}`">
             <thead><tr><th scope="col">Quarter</th><th scope="col">Opening</th><th scope="col">Deposits</th></tr></thead>
             <tbody>
               <tr v-for="quarter in tax.quarters" :key="quarter.label">
@@ -143,8 +143,8 @@ const showHoldings = computed(() => props.detail.holdings.length > 0 || Number(p
             </tbody>
           </table>
           <dl class="tax-inputs">
-            <dt>Schablon base</dt><dd class="mono">{{ money(tax.base) }}</dd>
-            <template v-if="Number(tax.allowance) > 0"><dt>Tax-free allowance</dt><dd class="mono">−{{ money(tax.allowance) }}</dd></template>
+            <dt>Schablon base</dt><dd class="mono">{{ money(tax.base, tax.currency) }}</dd>
+            <template v-if="Number(tax.allowance) > 0"><dt>Tax-free allowance</dt><dd class="mono">−{{ money(tax.allowance, tax.currency) }}</dd></template>
             <dt>Rates</dt><dd class="mono">{{ percent(tax.schablonRate, 2) }} × {{ percent(tax.taxRate) }}</dd>
           </dl>
         </section>

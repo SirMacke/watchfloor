@@ -449,11 +449,13 @@ function holdingHistory(options: {
 }
 
 /* ── Broker ───────────────────────────────────────────────────────────── */
-/** Swedish ISK schablon tax by year (synthetic parameters for the demo instance). */
+/** Swedish ISK schablon tax by year (synthetic parameters for the demo instance). The allowance is in `ISK_TAX_CURRENCY`. */
 const ISK_TAX: Record<number, { allowance: number; schablonRate: number; taxRate: number }> = {
   2025: { allowance: 150_000, schablonRate: 0.0296, taxRate: 0.30 },
   2026: { allowance: 300_000, schablonRate: 0.0355, taxRate: 0.30 },
 }
+
+const ISK_TAX_CURRENCY = 'SEK'
 
 function broker(model: Model, info: AccountInfo): BrokerDetail {
   const months = model.months
@@ -518,7 +520,10 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
     const span = [0, 1, 2].map(k => addMonths(first, k)).filter(month => month <= current)
     return { label: 'Q' + (index + 1), opening: accountWorth(model, addMonths(first, -1), info.row.id) ?? 0, deposits: sum(span.map(deposits)) }
   })
-  const rules = info.row.type === 'isk' || info.row.type === 'endowment_insurance' ? ISK_TAX[year] : undefined
+  // The schablon tax is worked out in SEK and its allowance is a SEK amount. The quarter values here are in the base
+  // currency, so an instance in another currency gets no estimate rather than one that mixes the two.
+  const taxed = model.policy.baseCurrency === ISK_TAX_CURRENCY && (info.row.type === 'isk' || info.row.type === 'endowment_insurance')
+  const rules = taxed ? ISK_TAX[year] : undefined
   const allowance = info.row.type === 'isk' ? rules?.allowance ?? 0 : 0
   const taxBase = sum(quarters.map(q => q.opening + q.deposits)) / 4
   const recent = moneyFlows(model, [info], 12)
@@ -540,7 +545,7 @@ function broker(model: Model, info: AccountInfo): BrokerDetail {
     holdings, ...(pricing ? { pricing } : {}), accountId: info.row.id,
     tax: !rules ? null : {
       label: info.row.type === 'isk' ? 'ISK tax' : 'KF tax',
-      year, estimate: amount(Math.max(0, taxBase - allowance) * rules.schablonRate * rules.taxRate),
+      year, currency: ISK_TAX_CURRENCY, estimate: amount(Math.max(0, taxBase - allowance) * rules.schablonRate * rules.taxRate),
       quarters: quarters.map(q => ({ label: q.label, opening: amount(q.opening), deposits: amount(q.deposits) })),
       base: amount(taxBase), allowance: amount(allowance), schablonRate: rules.schablonRate, taxRate: rules.taxRate,
     },
@@ -1161,7 +1166,7 @@ function company(model: Model, info: AccountInfo): CompanyDetail {
       tone: complete ? 'ok' : 'stale', label: complete ? 'Closed' : 'Preliminary',
       ...(imported ? { snapshot: isoWithOffset(new Date(isoInstant(imported)), model.policy.timezone) } : {}),
     },
-    year, resultYtd: amount(ytd), ownership, netShare: net ? value / net : 0,
+    year, currency: at(latest)[0]?.unit ?? model.policy.baseCurrency, resultYtd: amount(ytd), ownership, netShare: net ? value / net : 0,
     bridge: {
       year: [
         { label: 'Opening', amount: amount(opening), total: true },

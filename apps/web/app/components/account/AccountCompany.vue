@@ -13,6 +13,8 @@ const bridgeOptions = computed(() => [
 const steps = computed(() => props.detail.bridge[bridgeRange.value].map(step => ({
   label: step.label, value: Number(step.amount), total: step.total,
 })))
+/** The books are in another currency than the instance: the charts then say which, as the headline is converted. */
+const foreign = computed(() => props.detail.currency !== instanceCurrency())
 const results = computed(() => props.detail.results.map(month => ({
   label: month.label, revenue: Number(month.revenue), costs: Number(month.costs), result: Number(month.result),
 })))
@@ -31,16 +33,16 @@ const results = computed(() => props.detail.results.map(month => ({
           <SegmentBar v-model="bridgeRange" :options="bridgeOptions" label="Equity bridge period" />
         </div>
         <div class="chart-subhead">
-          <h3>Equity bridge</h3>
+          <h3>Equity bridge<template v-if="foreign"> · {{ detail.currency }}</template></h3>
           <p class="mono">{{ percent(detail.ownership) }} owned · {{ percent(detail.netShare, 1) }} of net worth</p>
         </div>
-        <BridgeChart class="detail-plot" :steps="steps" label="Equity bridge" />
+        <BridgeChart class="detail-plot" :steps="steps" :currency="detail.currency" label="Equity bridge" />
       </section>
       <section class="tile chart-tile" aria-labelledby="result-title">
         <div class="chart-tile-head">
           <div>
             <h2 id="result-title" class="label">Result · {{ detail.year }} YTD</h2>
-            <p class="number chart-number"><span>{{ signed(detail.resultYtd) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
+            <p class="number chart-number"><span>{{ signed(detail.resultYtd) }}</span><span class="unit">{{ detail.currency }}</span></p>
           </div>
         </div>
         <div class="chart-subhead">
@@ -51,18 +53,18 @@ const results = computed(() => props.detail.results.map(month => ({
             <span><i class="result-key" />Result</span>
           </div>
         </div>
-        <ResultColumns class="detail-plot" :periods="results" label="Monthly net result" />
+        <ResultColumns class="detail-plot" :periods="results" :currency="detail.currency" label="Monthly net result" />
       </section>
     </div>
     <section class="tile statements" aria-labelledby="books-title">
       <div class="statement-head">
         <h2 id="books-title">Statements</h2>
         <SegmentBar v-model="statement" :options="BOOKS" label="Statement type" />
-        <span class="label">{{ instanceCurrency() }} · {{ detail.year }}</span>
+        <span class="label">{{ detail.currency }} · {{ detail.year }}</span>
       </div>
       <StatementTable :key="statement" :name="statement" :corner="String(detail.year)" :columns="detail.columns"
         :rows="detail.statements[statement]"
-        :label="statement === 'balance' ? 'Monthly balance sheet in ' + instanceCurrency() : 'Monthly profit and loss in ' + instanceCurrency()" />
+        :label="statement === 'balance' ? 'Monthly balance sheet in ' + detail.currency : 'Monthly profit and loss in ' + detail.currency" />
     </section>
   </main>
 </template>

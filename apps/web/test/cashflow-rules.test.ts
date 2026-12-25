@@ -16,9 +16,9 @@ const model = () => buildModel(client, BUILT)
 
 let spending = '', savings = '', p2p = '', broker = ''
 let n = 0
-const move = (accountId: string, date: string, amount: string, description: string, flowType: 'spending' | 'income' = 'spending') =>
+const move = (accountId: string, date: string, amount: string, description: string, flowType: 'spending' | 'income' | 'transfer' = 'spending', unit = 'SEK') =>
   client.db.insert(schema.movement).values({
-    accountId, effectiveDate: date, amount, unit: 'SEK', flowType, description, classification: 'import', sourceKind: 'import',
+    accountId, effectiveDate: date, amount, unit, flowType, description, classification: 'import', sourceKind: 'import',
     sourceFingerprint: `test-${n += 1}`,
   })
 
@@ -124,5 +124,20 @@ describe('own categorisation rules (D-0033)', () => {
     expect(await status({ match: 'exempel', category: 'shopping', note: 'x' })).toBe(400)
     expect((await call('PATCH', '/api/rules/missing', { enabled: false })).status).toBe(404)
     expect((await call('DELETE', '/api/rules/missing')).status).toBe(404)
+  })
+})
+
+describe('amounts in another currency', () => {
+  it('converts salary and P2P withdrawals as income is converted, and leaves out a salary without a rate', async () => {
+    await client.db.insert(schema.fxRate).values({ base: 'EUR', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '11', recordedAt: '2025-01-01T00:00:00Z' })
+    await move(spending, '2025-01-26', '1000', 'Lön Exempel GmbH', 'income', 'EUR')
+    await move(spending, '2025-02-26', '500', 'Lön Exempel Inc', 'income', 'USD')
+    await move(p2p, '2025-03-10', '-100', 'Uttag', 'transfer', 'EUR')
+    const flows = flowSummary(await model())
+    const [january, february] = ['2025-01', '2025-02'].map(month => flows.months.find(m => m.month === month)!)
+    expect([january!.income.toNumber(), january!.salary.toNumber(), january!.other.toNumber()]).toEqual([41000, 41000, 0])
+    // No USD rate: income leaves the row out and the month's spending is unknown. Salary leaves it out too.
+    expect([february!.income.toNumber(), february!.salary.toNumber(), february!.spending]).toEqual([30000, 30000, null])
+    expect(flows.p2pWindDown.times(flows.window.length).toNumber()).toBe(1100)
   })
 })

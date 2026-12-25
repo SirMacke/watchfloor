@@ -6,6 +6,8 @@
 const props = withDefaults(defineProps<{
   periods: { label: string; revenue: number; costs: number; result: number }[]
   color?: string
+  /** Currency of the figures, when it is not the instance's base currency. */
+  currency?: string
   label: string
 }>(), { color: 'var(--company)' })
 
@@ -13,7 +15,7 @@ const { host, width, height, ready, viewBox, selected, anchor, hit, listeners } 
   count: () => props.periods.length,
   center: index => chart.value.bars[index]?.x ?? 0,
 })
-const summary = computed(() => props.label + ', ' + props.periods.map(period => period.label + ' ' + money(period.result)).join(', ')
+const summary = computed(() => props.label + ', ' + props.periods.map(period => period.label + ' ' + money(period.result, props.currency)).join(', ')
   + '. Left and right arrows explore the periods.')
 
 const chart = computed(() => {
@@ -42,8 +44,8 @@ const chart = computed(() => {
 const tip = computed(() => {
   const period = selected.value === null ? undefined : props.periods[selected.value]
   return period ? {
-    title: period.label, value: money(period.result),
-    rows: [['Revenue', money(period.revenue), props.color] as const, ['Costs', money(-period.costs), '#767676'] as const],
+    title: period.label, value: money(period.result, props.currency),
+    rows: [['Revenue', money(period.revenue, props.currency), props.color] as const, ['Costs', money(-period.costs, props.currency), '#767676'] as const],
   } : null
 })
 </script>

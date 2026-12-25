@@ -251,6 +251,8 @@ export interface BrokerDetail extends DetailBase {
     /** "ISK tax" or "KF tax". */
     label: string
     year: number
+    /** Currency of every figure of the estimate: the tax's own (SEK), which is then also the base currency. */
+    currency: string
     estimate: Amount
     quarters: { label: string; opening: Amount; deposits: Amount }[]
     base: Amount
@@ -427,6 +429,11 @@ export interface StatementRow {
 export interface CompanyDetail extends DetailBase {
   kind: 'company'
   year: number
+  /**
+   * Currency of the books. `resultYtd`, `bridge`, `results` and `statements` are as booked, never converted; only
+   * `value` (the owned share of book equity) is in the base currency.
+   */
+  currency: string
   resultYtd: Amount
   ownership: number
   netShare: number
