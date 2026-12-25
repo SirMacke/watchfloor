@@ -9,7 +9,8 @@ const NAV = [
   { to: '/data', label: 'Data' },
 ]
 const route = useRoute()
-const { data: meta } = useFetch<MetaResponse>('/api/meta', { key: 'meta' })
+// Fetched once per page load by plugins/instance.ts.
+const meta = useState<MetaResponse | null>('instance')
 
 // A detail page marks its section as current without claiming to be the page itself.
 // The entry screens belong to Data.
@@ -58,7 +59,7 @@ const stamp = ref<string>()
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   const formatter = new Intl.DateTimeFormat('en-GB', {
-    timeZone: meta.value?.timezone ?? 'Europe/Stockholm', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    timeZone: instanceTimezone(), hour: '2-digit', minute: '2-digit', second: '2-digit',
     hourCycle: 'h23', timeZoneName: 'short',
   })
   const tick = () => {

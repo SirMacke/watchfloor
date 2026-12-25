@@ -83,7 +83,7 @@ async function correct() {
         <EntryNote :tone="fixNote?.tone" :text="fixNote?.text" />
       </section>
       <section class="entry-side" aria-labelledby="closes-title">
-        <div class="entry-line"><h2 id="closes-title">Closed months</h2><span class="micro mono">{{ context.closes.length }} months · SEK</span></div>
+        <div class="entry-line"><h2 id="closes-title">Closed months</h2><span class="micro mono">{{ context.closes.length }} months · {{ instanceCurrency() }}</span></div>
         <div v-if="context.closes.length" class="entry-surface" tabindex="0" role="region" aria-label="Closed months">
           <table class="entry-table" aria-label="Closed months">
             <thead><tr><th scope="col">Month</th><th scope="col" title="How many times the month has been closed or corrected">Version</th><th class="num" scope="col">Net worth</th><th scope="col">Note</th></tr></thead>

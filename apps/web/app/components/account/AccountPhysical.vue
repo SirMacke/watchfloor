@@ -10,7 +10,7 @@ const figure = (entry: { amount: string; signed?: boolean }) => entry.signed ? s
 const months = computed(() => props.detail.history.slice(-range.value).map(month => ({
   year: month.year, month: month.month, state: month.state, value: Number(month.value), reference: Number(month.cost),
   marked: month.events.length > 0,
-  rows: [['Cost', money(month.cost)] as const, ...month.events.map(event => [event.type, figure(event) + ' SEK'] as const)],
+  rows: [['Cost', money(month.cost, props.detail.registerCurrency)] as const, ...month.events.map(event => [event.type, figure(event) + ' ' + event.currency] as const)],
 })))
 const guides = computed(() => {
   const peak = Math.max(1, ...months.value.flatMap(month => [month.value, month.reference]))
@@ -27,11 +27,11 @@ const guides = computed(() => {
         <div class="chart-tile-head">
           <div>
             <h2 id="value-title" class="label">Value</h2>
-            <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
+            <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
           </div>
           <dl class="account-secondary">
             <dt class="label">Cost</dt>
-            <dd class="number"><span>{{ fmt(detail.cost) }}</span><span class="unit">SEK</span></dd>
+            <dd class="number"><span>{{ fmt(detail.cost) }}</span><span class="unit">{{ detail.registerCurrency }}</span></dd>
           </dl>
         </div>
         <div class="chart-subhead account-chart-controls">
@@ -43,12 +43,12 @@ const guides = computed(() => {
           <SegmentBar v-model="range" class="ranges" :options="RANGES" label="History range" />
         </div>
         <LineArea class="account-plot" :months="months" :guides="guides" color="var(--physical)"
-          label="Monthly owned value and cost in SEK. Arrow keys explore months. Escape closes details." />
+          :label="`Monthly owned value${detail.registerCurrency === instanceCurrency() ? '' : ' in ' + instanceCurrency()} and cost in ${detail.registerCurrency}. Arrow keys explore months. Escape closes details.`" />
       </section>
       <section class="asset-register" aria-labelledby="register-title">
         <div class="statement-head account-section-head">
           <h2 id="register-title">Register</h2>
-          <span class="label">Owned · SEK</span>
+          <span class="label">Owned · {{ detail.registerCurrency }}</span>
         </div>
         <div class="statement-scroll account-table-wrap">
           <table class="statement-table account-table register-table" aria-labelledby="register-title" role="table">
@@ -81,7 +81,7 @@ const guides = computed(() => {
       <section v-if="detail.events.length" class="account-events" aria-labelledby="events-title">
         <div class="statement-head account-section-head">
           <h2 id="events-title">Events</h2>
-          <span class="label">Owned · SEK</span>
+          <span class="label">Owned · {{ detail.registerCurrency }}</span>
         </div>
         <ol class="event-list">
           <li v-for="event in detail.events" :key="event.date + event.type">
@@ -90,7 +90,7 @@ const guides = computed(() => {
             <div><strong class="event-title">{{ event.type }}</strong><span class="event-item">{{ event.item }}</span></div>
             <div class="event-amount">
               <span :class="event.tone">{{ figure(event) }}</span>
-              <small v-if="event.gain" class="credit" :title="event.carrying ? 'Realised gain vs. ' + money(event.carrying) + ' carrying value' : undefined">
+              <small v-if="event.gain" class="credit" :title="event.carrying ? 'Realised gain vs. ' + money(event.carrying, event.currency) + ' carrying value' : undefined">
                 {{ signed(event.gain) }} gain
               </small>
             </div>

@@ -59,6 +59,9 @@ jobs:
       # host and origin checks, a first holder, account and value through the API.
       - name: Local-mode smoke test (pnpm local)
         run: pnpm --filter @watchfloor/web smoke:local
+      # An instance in another currency and timezone: no page labels an amount SEK or shows Stockholm time.
+      - name: Base currency smoke test (EUR, America/New_York)
+        run: pnpm --filter @watchfloor/web smoke:currency
 
   database:
     name: Database tests (Postgres 17)

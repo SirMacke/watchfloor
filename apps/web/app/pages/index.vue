@@ -156,7 +156,7 @@ const netText = computed(() => fmt(overview.value.kpis.net))
       <section class="tile wealth" aria-labelledby="wealth-title">
         <div class="wealth-head">
           <h1 id="wealth-title" class="label">Net worth</h1>
-          <p class="number hero-number"><span>0</span><span class="unit">SEK</span></p>
+          <p class="number hero-number"><span>0</span><span class="unit">{{ instanceCurrency() }}</span></p>
         </div>
         <EmptyState><FirstRun :accounts="entry?.accounts.length ?? 0" /></EmptyState>
       </section>
@@ -169,10 +169,10 @@ const netText = computed(() => fmt(overview.value.kpis.net))
         <div class="wealth-top">
           <div class="wealth-head" :style="{ '--chars': netText.length + 2 }">
             <h1 id="wealth-title" class="label">Net worth</h1>
-            <p class="number hero-number"><span>{{ netText }}</span><span class="unit">SEK</span></p>
+            <p class="number hero-number"><span>{{ netText }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
           </div>
           <table v-if="change.spans.length" class="change-table" :class="{ 'has-focus': only }">
-            <caption class="visually-hidden">Change in net worth and in each asset class, in SEK</caption>
+            <caption class="visually-hidden">Change in net worth and in each asset class, in {{ instanceCurrency() }}</caption>
             <thead>
               <tr>
                 <th scope="col">Change</th>
@@ -233,11 +233,11 @@ const netText = computed(() => fmt(overview.value.kpis.net))
         <StackedColumns :history="history" :forecast="forecast" :upside="upside" :downside="downside"
           :classes="overview.classes" :milestones="overview.milestones" :tag="tag" :only="only" :accounts="split" @pick="pick" @open="router.push($event)"
           :label="focus && split
-            ? `${focus.name} over time in SEK, stacked by account. Left and right arrows explore the months, up and down the accounts of a month; Enter opens that account. Escape goes back to all classes.`
+            ? `${focus.name} over time in ${instanceCurrency()}, stacked by account. Left and right arrows explore the months, up and down the accounts of a month; Enter opens that account. Escape goes back to all classes.`
             : focus
-              ? `${focus.name} over time in SEK. Left and right arrows explore the months. Enter or Escape goes back to all classes.`
-              : 'Net worth over time in SEK, stacked by asset class. Left and right arrows explore the months, up and down the asset classes of a month; Enter shows that class alone. Escape dismisses the detail.'" />
-        <ul v-if="focus" class="account-key" :aria-label="`Accounts in ${focus.name}, with their value in SEK`">
+              ? `${focus.name} over time in ${instanceCurrency()}. Left and right arrows explore the months. Enter or Escape goes back to all classes.`
+              : `Net worth over time in ${instanceCurrency()}, stacked by asset class. Left and right arrows explore the months, up and down the asset classes of a month; Enter shows that class alone. Escape dismisses the detail.`" />
+        <ul v-if="focus" class="account-key" :aria-label="`Accounts in ${focus.name}, with their value in ${instanceCurrency()}`">
           <li v-for="item in accountKey" :key="item.label">
             <NuxtLink v-if="item.href" class="account-key-item" :to="item.href" :title="'Open ' + item.label">
               <i class="swatch" aria-hidden="true" :style="{ '--swatch': item.color }" /><span>{{ item.label }}</span><span class="mono">{{ item.value ? fmt(item.value) : '–' }}</span>

@@ -61,7 +61,7 @@ const showHoldings = computed(() => props.detail.holdings.length > 0 || Number(p
           <div class="chart-tile-head">
             <div>
               <h2 id="broker-value-title" class="label">Value</h2>
-              <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
+              <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
               <p v-if="detail.yearChange !== null" class="change">
                 <span class="delta" :data-direction="detail.yearChange < 0 ? 'down' : 'up'">{{ percent(detail.yearChange, 1, true) }}</span><span>12M</span>
               </p>
@@ -76,11 +76,11 @@ const showHoldings = computed(() => props.detail.holdings.length > 0 || Number(p
           </div>
           <MonthlyColumns class="detail-plot" :months="months" :series="series" :guides="guides" :status="status"
             :label="split
-              ? 'Month-end account value in SEK, stacked by holding. Arrow keys explore months. Escape closes details.'
-              : 'Monthly account value in SEK. Use arrow keys to explore and Escape to dismiss.'" />
+              ? `Month-end account value in ${instanceCurrency()}, stacked by holding. Arrow keys explore months. Escape closes details.`
+              : `Monthly account value in ${instanceCurrency()}. Use arrow keys to explore and Escape to dismiss.`" />
         </section>
         <section v-if="showHoldings" class="broker-holdings" aria-labelledby="holdings-title">
-          <div class="statement-head"><h2 id="holdings-title">Holdings</h2><p class="label">{{ priceNote ? priceNote + ' · SEK' : 'SEK' }}</p></div>
+          <div class="statement-head"><h2 id="holdings-title">Holdings</h2><p class="label">{{ priceNote ? priceNote + ' · ' + instanceCurrency() : instanceCurrency() }}</p></div>
           <p v-if="detail.holdings.length" class="phone-note">Units and price show on a wider screen.</p>
           <div v-if="!detail.holdings.length" class="holdings-empty">
             <i class="holdings-empty-mark" aria-hidden="true"><b /><b /><b /></i>
@@ -131,10 +131,10 @@ const showHoldings = computed(() => props.detail.holdings.length > 0 || Number(p
         <section v-if="tax" aria-labelledby="broker-tax-title">
           <div class="statement-head"><h2 id="broker-tax-title">{{ tax.label }}</h2><p class="label">{{ tax.year }} · YTD</p></div>
           <div class="tax-hero">
-            <p class="number"><span>{{ fmt(tax.estimate) }}</span><span class="unit">SEK</span></p>
+            <p class="number"><span>{{ fmt(tax.estimate) }}</span><span class="unit">{{ tax.currency }}</span></p>
             <p class="label">Estimate</p>
           </div>
-          <table class="statement-table broker-taxes" aria-label="Quarterly schablon inputs in SEK">
+          <table class="statement-table broker-taxes" :aria-label="`Quarterly schablon inputs in ${tax.currency}`">
             <thead><tr><th scope="col">Quarter</th><th scope="col">Opening</th><th scope="col">Deposits</th></tr></thead>
             <tbody>
               <tr v-for="quarter in tax.quarters" :key="quarter.label">
@@ -143,13 +143,13 @@ const showHoldings = computed(() => props.detail.holdings.length > 0 || Number(p
             </tbody>
           </table>
           <dl class="tax-inputs">
-            <dt>Schablon base</dt><dd class="mono">{{ money(tax.base) }}</dd>
-            <template v-if="Number(tax.allowance) > 0"><dt>Tax-free allowance</dt><dd class="mono">−{{ money(tax.allowance) }}</dd></template>
+            <dt>Schablon base</dt><dd class="mono">{{ money(tax.base, tax.currency) }}</dd>
+            <template v-if="Number(tax.allowance) > 0"><dt>Tax-free allowance</dt><dd class="mono">−{{ money(tax.allowance, tax.currency) }}</dd></template>
             <dt>Rates</dt><dd class="mono">{{ percent(tax.schablonRate, 2) }} × {{ percent(tax.taxRate) }}</dd>
           </dl>
         </section>
         <section v-if="year" class="broker-year" aria-labelledby="broker-year-title">
-          <div class="statement-head"><h2 id="broker-year-title">Past 12 months</h2><p class="label">SEK</p></div>
+          <div class="statement-head"><h2 id="broker-year-title">Past 12 months</h2><p class="label">{{ instanceCurrency() }}</p></div>
           <dl class="money-steps">
             <div><dt>{{ Number(year.opening) ? 'Value 12 months ago' : 'Held 12 months ago' }}</dt><dd>{{ Number(year.opening) ? fmt(year.opening) : 'Nothing' }}</dd></div>
             <div v-if="Number(year.paidIn)"><dt>Paid in</dt><dd>{{ signed(year.paidIn) }}</dd></div>
@@ -164,7 +164,7 @@ const showHoldings = computed(() => props.detail.holdings.length > 0 || Number(p
           </dl>
         </section>
         <section class="broker-flows" aria-labelledby="broker-flows-title">
-          <div class="statement-head"><h2 id="broker-flows-title">Deposits and payouts</h2><p class="label">Latest · SEK</p></div>
+          <div class="statement-head"><h2 id="broker-flows-title">Deposits and payouts</h2><p class="label">Latest · {{ instanceCurrency() }}</p></div>
           <MoneyFlows :flows="detail.flows" :omitted="detail.flowsOmitted" labelledby="broker-flows-title" empty="No deposits, withdrawals or dividends recorded." />
         </section>
       </div>

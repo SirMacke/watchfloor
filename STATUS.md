@@ -56,6 +56,15 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
 - **Addresses (D-0025):** accounts at `/accounts/<slug>`, asset classes at `/assets/<class>`. The slug follows
   the account's name; account ids, slugs from before a rename and the old `/accounts/<class>` pages redirect
   with a 301. The API takes a slug or an id.
+- **Base currency and timezone:** every label and time on the pages follows `WATCHFLOOR_BASE_CURRENCY` and
+  `WATCHFLOOR_TIMEZONE`, on the server render and in the browser (the server puts its settings on each request,
+  `server/plugins/instance.ts`; `app/plugins/instance.ts` carries them in the page payload, so they do not depend
+  on `/api/meta`). A figure that is not converted keeps its own currency's label: an account's own currency, a
+  company's books (statements, result, equity bridge), a physical register (cost, events, comps). The ISK/KF tax
+  estimate is in SEK and is shown on a SEK instance only. `smoke:currency` renders the main pages of an EUR
+  instance, fails on any "SEK" or Stockholm time, then adds a SEK account, a company with SEK books and an ISK
+  account and checks each figure's label. Not done: a physical register with items in several currencies sums
+  them unconverted (labelled "EUR + SEK").
 - **Phones and tablets (D-0028):** under a coarse pointer every control is at least 44 px and every field has
   16 px text; a mouse keeps the dense layout. Up to 860 px the top bar takes two rows and its menu row stays
   when the page scrolls. A tap on a chart docks the month's detail at the edge of the screen away from the plot,

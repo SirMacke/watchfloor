@@ -49,13 +49,13 @@ const side = computed(() => Boolean(props.detail.currencies || props.detail.coin
       <div class="chart-tile-head">
         <div>
           <h2 id="class-value-title" class="label">{{ liability ? 'Owed' : 'Value' }} · {{ detail.accounts.length === 1 ? '1 account' : detail.accounts.length + ' accounts' }}</h2>
-          <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
+          <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
           <p v-if="change" class="change">
             <span :class="{ delta: !liability }" :data-direction="change.delta < 0 ? 'down' : 'up'">{{ signed(change.delta) }}</span>
             <span v-if="change.rate !== null">{{ percent(change.rate, 1, true) }}</span><span>12 months</span>
           </p>
           <p v-if="detail.accrued" class="class-accrued-line" :title="ACCRUED_HELP">
-            Includes <b class="mono">{{ fmt(detail.accrued) }}</b> SEK accrued interest, not paid out yet
+            Includes <b class="mono">{{ fmt(detail.accrued) }}</b> {{ instanceCurrency() }} accrued interest, not paid out yet
           </p>
         </div>
         <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
@@ -67,13 +67,13 @@ const side = computed(() => Boolean(props.detail.currencies || props.detail.coin
       </div>
       <MonthlyColumns class="class-plot" :months="months" :series="series" :guides="guides"
         :status="status"
-        :label="`Month-end ${liability ? 'debt' : 'value'} per account in SEK. Arrow keys explore months. Escape closes details.`" />
+        :label="`Month-end ${liability ? 'debt' : 'value'} per account in ${instanceCurrency()}. Arrow keys explore months. Escape closes details.`" />
     </section>
     <div class="class-lower" :class="{ 'with-side': side }">
       <section class="class-accounts" aria-labelledby="class-accounts-title">
         <div class="statement-head account-section-head">
           <h2 id="class-accounts-title">Accounts</h2>
-          <span class="label">{{ held.length }} with a balance · SEK</span>
+          <span class="label">{{ held.length }} with a balance · {{ instanceCurrency() }}</span>
         </div>
         <div class="class-list">
           <div class="class-row class-labels" aria-hidden="true">
@@ -118,13 +118,13 @@ const side = computed(() => Boolean(props.detail.currencies || props.detail.coin
         <div class="statement-scroll account-table-wrap">
           <table class="statement-table account-table pockets-table" aria-labelledby="class-split-title">
             <thead>
-              <tr><th scope="col">Currency</th><th scope="col">Amount</th><th scope="col" title="SEK per unit of the currency">Rate</th><th scope="col">SEK</th></tr>
+              <tr><th scope="col">Currency</th><th scope="col">Amount</th><th scope="col" :title="`${instanceCurrency()} per unit of the currency`">Rate</th><th scope="col">{{ instanceCurrency() }}</th></tr>
             </thead>
             <tbody>
               <tr v-for="pocket in detail.currencies" :key="pocket.currency">
                 <th scope="row">{{ pocket.currency }}</th>
-                <td>{{ pocket.currency === 'SEK' ? fmt(pocket.native) : decimal(pocket.native) }}</td>
-                <td>{{ pocket.currency === 'SEK' ? '—' : fxRate(pocket.fx) }}</td>
+                <td>{{ pocket.currency === instanceCurrency() ? fmt(pocket.native) : decimal(pocket.native) }}</td>
+                <td>{{ pocket.currency === instanceCurrency() ? '—' : fxRate(pocket.fx) }}</td>
                 <td>{{ fmt(pocket.sek) }}</td>
               </tr>
             </tbody>
@@ -137,7 +137,7 @@ const side = computed(() => Boolean(props.detail.currencies || props.detail.coin
         </div>
         <div class="statement-scroll account-table-wrap">
           <table class="statement-table account-table pockets-table" aria-labelledby="class-split-title">
-            <thead><tr><th scope="col">Coin</th><th scope="col">Units</th><th scope="col">SEK</th><th scope="col">Share</th></tr></thead>
+            <thead><tr><th scope="col">Coin</th><th scope="col">Units</th><th scope="col">{{ instanceCurrency() }}</th><th scope="col">Share</th></tr></thead>
             <tbody>
               <tr v-for="coin in detail.coins" :key="coin.symbol">
                 <th scope="row" :title="coin.name">{{ coin.symbol }}</th>

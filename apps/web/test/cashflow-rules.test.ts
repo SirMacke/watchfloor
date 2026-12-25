@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClient, schema, type Client } from '@watchfloor/db'
 import type { CreatedResponse, EntryContext, OwnRulesResponse } from '../shared/types/write'
+import type { CryptoDetail } from '../shared/types/dashboard'
 import { cashflow } from '../server/services/dashboard'
+import { accountDetail } from '../server/services/details'
 import { flowSummary } from '../server/services/flows'
 import { buildModel } from '../server/services/model'
 import { textPattern } from '../server/services/rules'
@@ -16,9 +18,9 @@ const model = () => buildModel(client, BUILT)
 
 let spending = '', savings = '', p2p = '', broker = ''
 let n = 0
-const move = (accountId: string, date: string, amount: string, description: string, flowType: 'spending' | 'income' = 'spending') =>
+const move = (accountId: string, date: string, amount: string, description: string, flowType: 'spending' | 'income' | 'transfer' = 'spending', unit = 'SEK') =>
   client.db.insert(schema.movement).values({
-    accountId, effectiveDate: date, amount, unit: 'SEK', flowType, description, classification: 'import', sourceKind: 'import',
+    accountId, effectiveDate: date, amount, unit, flowType, description, classification: 'import', sourceKind: 'import',
     sourceFingerprint: `test-${n += 1}`,
   })
 
@@ -124,5 +126,39 @@ describe('own categorisation rules (D-0033)', () => {
     expect(await status({ match: 'exempel', category: 'shopping', note: 'x' })).toBe(400)
     expect((await call('PATCH', '/api/rules/missing', { enabled: false })).status).toBe(404)
     expect((await call('DELETE', '/api/rules/missing')).status).toBe(404)
+  })
+})
+
+describe('amounts in another currency', () => {
+  it('converts salary and P2P withdrawals as income is converted, and leaves out a salary without a rate', async () => {
+    await client.db.insert(schema.fxRate).values({ base: 'EUR', quote: 'SEK', effectiveDate: '2024-12-31', provider: 'riksbank', rate: '11', recordedAt: '2025-01-01T00:00:00Z' })
+    await move(spending, '2025-01-26', '1000', 'Lön Exempel GmbH', 'income', 'EUR')
+    await move(spending, '2025-02-26', '500', 'Lön Exempel Inc', 'income', 'USD')
+    await move(p2p, '2025-03-10', '-100', 'Uttag', 'transfer', 'EUR')
+    const flows = flowSummary(await model())
+    const [january, february] = ['2025-01', '2025-02'].map(month => flows.months.find(m => m.month === month)!)
+    expect([january!.income.toNumber(), january!.salary.toNumber(), january!.other.toNumber()]).toEqual([41000, 41000, 0])
+    // No USD rate: income leaves the row out and the month's spending is unknown. Salary leaves it out too.
+    expect([february!.income.toNumber(), february!.salary.toNumber(), february!.spending]).toEqual([30000, 30000, null])
+    expect(flows.p2pWindDown.times(flows.window.length).toNumber()).toBe(1100)
+  })
+
+  it('a crypto cost is converted, and unknown once money without a rate has moved', async () => {
+    const holderId = (await ok<CreatedResponse>('POST', '/api/entities', { name: 'Test Holder', kind: 'person' })).id
+    const wallet = (await ok<CreatedResponse>('POST', '/api/accounts', {
+      name: 'Example Wallet', type: 'crypto_wallet', holderId, institutionName: 'Example Wallets', reportingClass: 'crypto', liquidityTier: 'days',
+      freshnessDays: 45, openedOn: '2024-12-01', mode: 'components', currencies: ['SEK'],
+    })).id
+    const value = (month: string, price: string) => ok('POST', `/api/accounts/${wallet}/values`, { month,
+      holdings: [{ symbol: 'tbtc', name: 'Test coin', kind: 'token', quantity: '0.1', price, priceCurrency: 'SEK' }] })
+    await value('2025-01', '100000')
+    await value('2026-01', '400000')
+    // Values typed in the test carry the harness clock (February 2026), so the page is built after that.
+    const unrealised = async () => (accountDetail(await buildModel(client, new Date('2026-02-15T12:00:00Z')), wallet) as CryptoDetail).unrealised
+    await move(wallet, '2025-02-15', '2000', 'Deposit', 'transfer', 'EUR')
+    // Coins worth 40 000 SEK against an opening value of 10 000 and 22 000 moved in.
+    expect(await unrealised()).toBe('8000')
+    await move(wallet, '2025-02-16', '500', 'Deposit', 'transfer', 'USD')
+    expect(await unrealised()).toBeNull()
   })
 })

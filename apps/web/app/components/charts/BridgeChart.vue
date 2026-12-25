@@ -7,6 +7,8 @@ const props = withDefaults(defineProps<{
   steps: { label: string; value: number; total?: boolean }[]
   /** Colour of the total columns. */
   color?: string
+  /** Currency of the steps, when it is not the instance's base currency. */
+  currency?: string
   label: string
 }>(), { color: 'var(--company)' })
 
@@ -15,7 +17,7 @@ const { host, width, height, ready, viewBox, selected, anchor, hit, listeners } 
   center: index => bars.value.items[index]?.x ?? 0,
 })
 
-const summary = computed(() => props.label + ', ' + props.steps.map(step => step.label + ' ' + money(step.value)).join(', ')
+const summary = computed(() => props.label + ', ' + props.steps.map(step => step.label + ' ' + money(step.value, props.currency)).join(', ')
   + '. Left and right arrows explore the steps.')
 const valueLabel = (value: number) => width.value < 470 && value !== 0
   ? (value / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 }) + 'K'
@@ -51,8 +53,8 @@ const tip = computed(() => {
   const step = selected.value === null ? undefined : bars.value.items[selected.value]
   return step ? {
     title: step.label, status: step.total ? 'Total' : 'Change',
-    value: (step.total || step.value <= 0 ? '' : '+') + money(step.value),
-    rows: step.total ? [] : [['Running total', money(step.after)] as const],
+    value: (step.total || step.value <= 0 ? '' : '+') + money(step.value, props.currency),
+    rows: step.total ? [] : [['Running total', money(step.after, props.currency)] as const],
   } : null
 })
 </script>

@@ -251,6 +251,8 @@ export interface BrokerDetail extends DetailBase {
     /** "ISK tax" or "KF tax". */
     label: string
     year: number
+    /** Currency of every figure of the estimate: the tax's own (SEK), which is then also the base currency. */
+    currency: string
     estimate: Amount
     quarters: { label: string; opening: Amount; deposits: Amount }[]
     base: Amount
@@ -352,8 +354,14 @@ export interface P2PDetail extends DetailBase {
 
 export interface PhysicalDetail extends DetailBase {
   kind: 'physical'
+  /**
+   * Currency of the register: `cost`, the history's `cost`, the register rows, the events and the comps are in the
+   * currency the items were bought in, never converted. Only `value` and the history's `value` are in the base
+   * currency. A register with items in several currencies names them all ("EUR + SEK"); its sums are then mixed.
+   */
+  registerCurrency: string
   cost: Amount
-  history: (Period & { value: Amount; cost: Amount; events: { type: string; amount: Amount; signed?: boolean }[] })[]
+  history: (Period & { value: Amount; cost: Amount; events: { type: string; amount: Amount; currency: string; signed?: boolean }[] })[]
   register: {
     name: string
     qty: number
@@ -370,6 +378,7 @@ export interface PhysicalDetail extends DetailBase {
     type: string
     item: string
     amount: Amount
+    currency: string
     signed?: boolean
     tone?: 'credit' | 'loss'
     gain?: Amount
@@ -427,6 +436,11 @@ export interface StatementRow {
 export interface CompanyDetail extends DetailBase {
   kind: 'company'
   year: number
+  /**
+   * Currency of the books. `resultYtd`, `bridge`, `results` and `statements` are as booked, never converted; only
+   * `value` (the owned share of book equity) is in the base currency.
+   */
+  currency: string
   resultYtd: Amount
   ownership: number
   netShare: number

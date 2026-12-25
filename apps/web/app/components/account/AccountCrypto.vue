@@ -33,9 +33,9 @@ function toggle(symbol: string) {
     <section class="tile summary" aria-label="Portfolio valuation">
       <div class="summary-value">
         <h2 class="label">Market value</h2>
-        <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">SEK</span></p>
+        <p class="number chart-number"><span>{{ fmt(detail.value) }}</span><span class="unit">{{ instanceCurrency() }}</span></p>
         <div v-if="detail.unrealised !== null" class="summary-notes">
-          <p><span>Unrealised</span><strong class="delta" :data-direction="Number(detail.unrealised) < 0 ? 'down' : 'up'">{{ signed(detail.unrealised) }} SEK</strong></p>
+          <p><span>Unrealised</span><strong class="delta" :data-direction="Number(detail.unrealised) < 0 ? 'down' : 'up'">{{ signed(detail.unrealised) }} {{ instanceCurrency() }}</strong></p>
         </div>
       </div>
       <div class="summary-chart">
@@ -44,16 +44,16 @@ function toggle(symbol: string) {
           <SegmentBar v-if="ranges.length > 1" v-model="range" class="ranges" :options="ranges" label="History range" />
         </div>
         <MonthlyColumns :months="months" :series="series" :guides="guides" :status="status"
-          label="Month-end value in SEK, stacked by coin. Arrow keys explore months. Escape closes details." />
+          :label="`Month-end value in ${instanceCurrency()}, stacked by coin. Arrow keys explore months. Escape closes details.`" />
         <div class="summary-foot">
           <SeriesKeys :series="series" :state="stateKey" label="Coins in the chart" />
-          <span class="series-unit">SEK</span>
+          <span class="series-unit">{{ instanceCurrency() }}</span>
         </div>
       </div>
     </section>
     <div class="account-columns">
     <section class="ledger" aria-labelledby="holdings-heading">
-      <div class="section-head"><h2 id="holdings-heading">Holdings</h2><span class="meta">SEK</span></div>
+      <div class="section-head"><h2 id="holdings-heading">Holdings</h2><span class="meta">{{ instanceCurrency() }}</span></div>
       <p class="phone-note">{{ costKnown ? 'Price, average cost and unrealised result show on a wider screen.' : 'The price shows on a wider screen.' }}</p>
       <div class="statement-scroll" tabindex="0" role="region" aria-label="Holdings by coin">
         <table class="statement-table holdings">
@@ -93,7 +93,7 @@ function toggle(symbol: string) {
     </section>
     <div>
       <section aria-labelledby="locations-heading">
-        <div class="section-head"><h2 id="locations-heading">Held at</h2><span class="meta">SEK</span></div>
+        <div class="section-head"><h2 id="locations-heading">Held at</h2><span class="meta">{{ instanceCurrency() }}</span></div>
         <ul class="entries">
           <li v-for="place in detail.locations" :key="place.name">
             <svg class="ident" viewBox="0 0 24 24" aria-hidden="true">

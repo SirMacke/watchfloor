@@ -24,7 +24,7 @@ const lists = computed(() => {
     sub: `→ ${rule.flow ? FLOWS[rule.flow] : capital(rule.category ?? '')} · ${count(rule.matched, 'transaction')}${rule.enabled ? '' : ' · off'}`,
   }))
   return [
-    { id: 'unclassified', title: 'Unclassified', unit: 'SEK · 12M', rows: texts, empty: 'Every imported payment has a category.',
+    { id: 'unclassified', title: 'Unclassified', unit: instanceCurrency() + ' · 12M', rows: texts, empty: 'Every imported payment has a category.',
       help: 'Imported payments of the last 12 months that no rule gives a category, the most frequent first.' },
     // With nothing to make a rule from and no rule, the list of rules has nothing to say.
     ...(texts.length || rules.length
