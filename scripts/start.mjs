@@ -4,7 +4,8 @@
 //   pnpm demo    The synthetic demo dataset in the dev server, on http://localhost:3000.
 //                Own storage (data/demo), so it never mixes with anything else.
 //   pnpm local   Your own data: the production build in single-user local mode (AUTH_MODE=local),
-//                bound to 127.0.0.1, empty database in data/local. Builds the app first if needed.
+//                bound to 127.0.0.1, empty database in data/local. Builds the app first when there is no build
+//                or the code has changed since.
 //
 // Environment variables you set yourself win (PORT, HOST, WATCHFLOOR_ORIGINS, WATCHFLOOR_BASE_CURRENCY,
 // WATCHFLOOR_TIMEZONE, ...), except the auth mode and demo flag that define each command.
@@ -15,6 +16,7 @@ import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DataFolderInUse, lockDataFolder } from '../packages/db/src/data-lock.mjs'
+import { buildState } from './build-stamp.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const mode = process.argv[2]
@@ -83,15 +85,24 @@ if (mode === 'demo') {
     console.warn('stop this one now (Ctrl+C) and then the other: two copies on the same data lose changes.')
   }
   refuseIfInUse(pglite)
-  const server = join(root, 'apps', 'web', '.output', 'server', 'index.mjs')
-  if (!existsSync(server) || process.argv.includes('--build')) {
-    console.log('Building the app (once; run `pnpm build` again after updating) ...')
-    const build = spawnSync('pnpm', ['build'], { cwd: root, stdio: 'inherit', shell })
-    if (build.status !== 0) process.exit(build.status ?? 1)
-  }
   const port = process.env.PORT || '3000'
   const host = process.env.HOST || '127.0.0.1'
+  // Before a build, which would replace the files of a copy that runs from here on another data folder.
   await refuseIfPortTaken(port, host)
+  const server = join(root, 'apps', 'web', '.output', 'server', 'index.mjs')
+  // An older build would run the newer migrations on this data and then fail to save, so it is never started.
+  const state = buildState(root)
+  if (state !== 'current' || process.argv.includes('--build')) {
+    console.log(state === 'stale'
+      ? 'The app was built from other code than there is now (an update?). Building it again; this takes a minute or two ...'
+      : 'Building the app; this takes a minute or two ...')
+    const build = spawnSync(process.execPath, [join(root, 'scripts', 'build.mjs')], { cwd: root, stdio: 'inherit' })
+    if (build.status !== 0) {
+      console.error('The build failed, so the app was not started and your data was not touched. After an update, run')
+      console.error('`pnpm install` and start again.')
+      process.exit(build.status ?? 1)
+    }
+  }
   const origins = process.env.WATCHFLOOR_ORIGINS || `http://localhost:${port},http://127.0.0.1:${port}`
   console.log(`Watchfloor (your data in ${dir}) on ${origins.split(',')[0]}`)
   run(process.execPath, [server], {
