@@ -8,6 +8,8 @@ export interface InstanceSettings { currency: string; timezone: string }
 const instance: InstanceSettings = { currency: 'SEK', timezone: 'Europe/Stockholm' }
 /** Code of the base currency every converted amount is in, e.g. "SEK". */
 export const instanceCurrency = () => instance.currency
+/** The timezone every time is shown in, e.g. "Europe/Stockholm". */
+export const instanceTimezone = () => instance.timezone
 
 const whole = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 })
 const twoDecimals = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

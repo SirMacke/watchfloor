@@ -578,6 +578,8 @@ function crypto(model: Model, infos: AccountInfo[]): CryptoDetail {
   let invested = num(worth(model, first, infos))
   // Without an opening value or a purchase on record the cost is unknown: the page then says so, not "0".
   let costKnown = !invested.isZero()
+  // Money moved without an exchange rate cannot be counted, so it leaves the cost unknown too.
+  let unrated = false
   const own = rowsOf(model, infos)
   for (const month of model.months.slice(1)) {
     const moved = own.filter(m => m.effectiveDate.startsWith(month)
@@ -585,11 +587,13 @@ function crypto(model: Model, infos: AccountInfo[]): CryptoDetail {
     // In the base currency, like the values they are set against.
     const inflow = moved.filter(m => Number(m.amount) > 0).reduce((s, m) => s.plus(baseAmount(model, m)), new Num(0))
     costKnown ||= moved.some(m => Number(m.amount) > 0)
+    unrated ||= moved.some(m => Number(m.amount) !== 0 && baseAmount(model, m) === 0)
     const outflow = moved.filter(m => Number(m.amount) < 0).reduce((s, m) => s.minus(baseAmount(model, m)), new Num(0))
     const before = num(worth(model, addMonths(month, -1), infos)).plus(inflow)
     invested = invested.plus(inflow)
     if (outflow.gt(0) && before.gt(0)) invested = invested.times(new Num(1).minus(Num.min(1, outflow.div(before))))
   }
+  if (unrated) costKnown = false
   const instrumentId = (key: string) => key.slice('position:'.length)
   const heldBy = infos.map(info => holdingsOf(model, info))
   const split = holdingHistory({
