@@ -38,6 +38,7 @@ describe('instance settings', () => {
     expect(plain(money(1234.5))).toBe('1 235 SEK')
     expect(snapshot(late)).toBe('26 Dec 2026 · 00:30 CET')
     expect(snapshotDate(late)).toBe('26 Dec 2026')
+    expect(snapshotDate('2027-01-05')).toBe('5 Jan 2027')
   })
 
   it('follows the base currency and timezone of the instance', () => {
@@ -48,6 +49,8 @@ describe('instance settings', () => {
       expect(plain(money(1234.5, 'USD'))).toBe('1 235 USD')
       expect(snapshot(late)).toMatch(/^25 Dec 2026 · 18:30 (GMT-5|EST)$/)
       expect(snapshotDate(late)).toBe('25 Dec 2026')
+      // A date without a time is a calendar day, not midnight UTC seen from New York.
+      expect(snapshotDate('2027-01-05')).toBe('5 Jan 2027')
     } finally {
       setInstance({ currency: 'SEK', timezone: 'Europe/Stockholm' })
     }

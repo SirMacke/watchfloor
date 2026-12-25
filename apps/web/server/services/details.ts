@@ -582,9 +582,10 @@ function crypto(model: Model, infos: AccountInfo[]): CryptoDetail {
   for (const month of model.months.slice(1)) {
     const moved = own.filter(m => m.effectiveDate.startsWith(month)
       && (m.flowType === 'transfer' || m.flowType === 'investment_reallocation'))
-    const inflow = moved.filter(m => Number(m.amount) > 0).reduce((s, m) => s.plus(m.amount), new Num(0))
-    costKnown ||= inflow.gt(0)
-    const outflow = moved.filter(m => Number(m.amount) < 0).reduce((s, m) => s.minus(m.amount), new Num(0))
+    // In the base currency, like the values they are set against.
+    const inflow = moved.filter(m => Number(m.amount) > 0).reduce((s, m) => s.plus(baseAmount(model, m)), new Num(0))
+    costKnown ||= moved.some(m => Number(m.amount) > 0)
+    const outflow = moved.filter(m => Number(m.amount) < 0).reduce((s, m) => s.minus(baseAmount(model, m)), new Num(0))
     const before = num(worth(model, addMonths(month, -1), infos)).plus(inflow)
     invested = invested.plus(inflow)
     if (outflow.gt(0) && before.gt(0)) invested = invested.times(new Num(1).minus(Num.min(1, outflow.div(before))))
@@ -788,25 +789,28 @@ function physical(model: Model, infos: AccountInfo[]): PhysicalDetail {
   const register = assets.map(asset => ({ asset, valued: valueAt(asset, current) })).filter(({ valued }) => num(valued.quantity).gt(0))
   const first = model.months[0]!
   const shareOf = (assetId: string) => Number(interests.find(o => o.target.id === assetId && owners.includes(o.ownerId))?.share ?? 1)
-  const eventRows: PhysicalDetail['events'] = []
+  // The register is in the currency its items were bought in: cost, value, events and comps are never converted.
+  // Items in several currencies are summed as they are, and the label then names them all.
+  const units = [...new Set(assets.map(asset => asset.row.unit))].sort()
+  const eventRows: (PhysicalDetail['events'][number] & { currency: string })[] = []
   for (const asset of assets) {
     const share = shareOf(asset.id)
     for (const e of model.rows.assetEvent.filter(row => row.assetId === asset.id && row.effectiveDate.slice(0, 7) >= first)) {
       const owned = (value: string | null) => num(value).times(share).toNumber()
       if (e.kind === 'buy') {
         const qty = Number(e.quantity ?? asset.row.quantity)
-        eventRows.push({ date: e.effectiveDate, type: 'Bought', item: qty > 1 ? `${asset.name}s ×${qty}` : asset.name, amount: amount(owned(e.amount)) })
+        eventRows.push({ date: e.effectiveDate, currency: asset.row.unit, type: 'Bought', item: qty > 1 ? `${asset.name}s ×${qty}` : asset.name, amount: amount(owned(e.amount)) })
       } else if (e.kind === 'sale') {
-        eventRows.push({ date: e.effectiveDate, type: 'Sold', item: asset.name, amount: amount(owned(e.amount)),
+        eventRows.push({ date: e.effectiveDate, currency: asset.row.unit, type: 'Sold', item: asset.name, amount: amount(owned(e.amount)),
           gain: amount(owned(e.amount) - owned(e.carryingAmount)), carrying: amount(owned(e.carryingAmount)) })
       } else if (e.kind === 'write_off') {
         const cause = e.evidence?.split(',')[0]?.trim()
-        eventRows.push({ date: e.effectiveDate, type: 'Write-off', item: cause ? `${asset.name} · ${cause}` : asset.name,
+        eventRows.push({ date: e.effectiveDate, currency: asset.row.unit, type: 'Write-off', item: cause ? `${asset.name} · ${cause}` : asset.name,
           amount: amount(-owned(e.carryingAmount)), signed: true, tone: 'loss' })
       } else if (e.kind === 'insurance_claim') {
-        eventRows.push({ date: e.effectiveDate, type: 'Claimed', item: 'Insurance', amount: amount(owned(e.amount)) })
+        eventRows.push({ date: e.effectiveDate, currency: asset.row.unit, type: 'Claimed', item: 'Insurance', amount: amount(owned(e.amount)) })
       } else if (e.kind === 'insurance_payout') {
-        eventRows.push({ date: e.effectiveDate, type: 'Settled', item: 'Insurance', amount: amount(owned(e.amount)), signed: true, tone: 'credit' })
+        eventRows.push({ date: e.effectiveDate, currency: asset.row.unit, type: 'Settled', item: 'Insurance', amount: amount(owned(e.amount)), signed: true, tone: 'credit' })
       }
     }
   }
@@ -819,13 +823,13 @@ function physical(model: Model, infos: AccountInfo[]): PhysicalDetail {
   const per = compsRows[0]?.evidence?.match(/price per (\w+)/i)?.[1]?.toUpperCase()
   const classRollup = infos.length === model.accounts.filter(a => a.cls === 'physical').length
   return {
-    ...base(model, infos), kind: 'physical',
+    ...base(model, infos), kind: 'physical', registerCurrency: units.join(' + ') || model.policy.baseCurrency,
     cost: amount(sum(register.map(({ valued }) => num(valued.acquisitionBasis).times(valued.ownershipShare).toNumber()))),
     history: model.months.map(month => ({
       ...period(model, month),
       value: amount(classRollup ? monthTotals(model, month).assets.physical : worth(model, month, infos)),
       cost: amount(costAt(month)),
-      events: eventRows.filter(e => e.date.startsWith(month)).map(({ type, amount: figure, signed }) => ({ type, amount: figure, ...(signed ? { signed } : {}) })),
+      events: eventRows.filter(e => e.date.startsWith(month)).map(({ type, amount: figure, signed, currency }) => ({ type, amount: figure, currency, ...(signed ? { signed } : {}) })),
     })),
     register: register.map(({ asset, valued }) => {
       const method = String(((asset.row.depreciationRule ?? {}) as Record<string, unknown>).method ?? 'manual')
@@ -837,7 +841,7 @@ function physical(model: Model, infos: AccountInfo[]): PhysicalDetail {
     }),
     events: eventRows,
     comps: !compsAsset || !compsRows.length ? null : {
-      label: `${compsAsset.name.replace(/ rig$/i, '')} · ${model.policy.baseCurrency}/${per ?? 'unit'}`,
+      label: `${compsAsset.name.replace(/ rig$/i, '')} · ${compsAsset.row.unit}/${per ?? 'unit'}`,
       median: amount(median),
       rows: compsRows.map(e => ({ date: e.effectiveDate, platform: e.evidence?.split(' listing')[0] ?? '', price: amount(e.amount ?? 0) })),
     },

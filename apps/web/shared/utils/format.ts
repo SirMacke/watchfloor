@@ -64,8 +64,9 @@ export function snapshot(iso: string) {
   const date = new Date(iso)
   return Number.isFinite(date.getTime()) ? stamp.date.format(date) + ' · ' + stamp.time.format(date) : ''
 }
-/** "27 Nov 2026" */
-export const snapshotDate = (iso: string) => stamp.date.format(new Date(iso))
+const calendarDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
+/** "27 Nov 2026". A date without a time (`YYYY-MM-DD`) is a calendar day: the same day in every timezone. */
+export const snapshotDate = (iso: string) => (iso.length === 10 ? calendarDay : stamp.date).format(new Date(iso))
 /** Calendar date "18 Aug 23" from `YYYY-MM-DD`. */
 export const shortDate = (date: string) => dayFormat.format(new Date(date))
 /** "18 Nov" from `YYYY-MM-DD`. */

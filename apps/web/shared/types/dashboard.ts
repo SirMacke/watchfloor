@@ -354,8 +354,14 @@ export interface P2PDetail extends DetailBase {
 
 export interface PhysicalDetail extends DetailBase {
   kind: 'physical'
+  /**
+   * Currency of the register: `cost`, the history's `cost`, the register rows, the events and the comps are in the
+   * currency the items were bought in, never converted. Only `value` and the history's `value` are in the base
+   * currency. A register with items in several currencies names them all ("EUR + SEK"); its sums are then mixed.
+   */
+  registerCurrency: string
   cost: Amount
-  history: (Period & { value: Amount; cost: Amount; events: { type: string; amount: Amount; signed?: boolean }[] })[]
+  history: (Period & { value: Amount; cost: Amount; events: { type: string; amount: Amount; currency: string; signed?: boolean }[] })[]
   register: {
     name: string
     qty: number
@@ -372,6 +378,7 @@ export interface PhysicalDetail extends DetailBase {
     type: string
     item: string
     amount: Amount
+    currency: string
     signed?: boolean
     tone?: 'credit' | 'loss'
     gain?: Amount
