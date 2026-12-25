@@ -44,7 +44,7 @@ const request = (path, { method = 'GET', body, headers = {} } = {}) => new Promi
     res.on('data', chunk => chunks.push(chunk))
     res.on('end', () => {
       const text = Buffer.concat(chunks).toString('utf8')
-      resolve({ status: res.statusCode, headers: res.headers, text, json: async () => JSON.parse(text) })
+      resolve({ status: res.statusCode, text, json: async () => JSON.parse(text) })
     })
   })
   req.on('error', reject)
@@ -52,14 +52,14 @@ const request = (path, { method = 'GET', body, headers = {} } = {}) => new Promi
 })
 const write = (path, body) => request(path, { method: 'POST', body, headers: { Origin: origin } })
 
-/** One synthetic account per class, so every kind of account page is rendered. */
+/** One synthetic account per class, so every kind of account page is rendered; `page` is the page of its class. */
 const ACCOUNTS = [
-  { name: 'Example savings', type: 'savings', reportingClass: 'cash', liquidityTier: 'immediate', balance: '1234.50' },
-  { name: 'Example fund account', type: 'brokerage', reportingClass: 'broker', liquidityTier: 'days', balance: '25000' },
-  { name: 'Example lending', type: 'p2p', reportingClass: 'p2p', liquidityTier: 'months', balance: '4100' },
-  { name: 'Example bicycle', type: 'vehicle', reportingClass: 'physical', liquidityTier: 'illiquid', balance: '900' },
-  { name: 'Example wallet', type: 'wallet', reportingClass: 'crypto', liquidityTier: 'days', balance: '310' },
-  { name: 'Example loan', type: 'loan', reportingClass: 'liability', liquidityTier: 'n/a', balance: '5000' },
+  { name: 'Example savings', type: 'savings', reportingClass: 'cash', page: '/assets/cash', liquidityTier: 'immediate', balance: '1234.50' },
+  { name: 'Example fund account', type: 'brokerage', reportingClass: 'broker', page: '/assets/brokerage', liquidityTier: 'days', balance: '25000' },
+  { name: 'Example lending', type: 'p2p', reportingClass: 'p2p', page: '/assets/p2p', liquidityTier: 'months', balance: '4100' },
+  { name: 'Example bicycle', type: 'vehicle', reportingClass: 'physical', page: '/assets/physical', liquidityTier: 'illiquid', balance: '900' },
+  { name: 'Example wallet', type: 'wallet', reportingClass: 'crypto', page: '/assets/crypto', liquidityTier: 'days', balance: '310' },
+  { name: 'Example loan', type: 'loan', reportingClass: 'liability', page: '/assets/liabilities', liquidityTier: 'n/a', balance: '5000' },
 ]
 
 try {
@@ -80,27 +80,24 @@ try {
     return day.toISOString().slice(0, 7)
   })
   const pages = ['/', '/accounts', '/cashflow', '/planning', '/data', '/entry/accounts', '/entry/close']
-  for (const { balance, ...account } of ACCOUNTS) {
+  for (const { balance, page, ...account } of ACCOUNTS) {
     const created = await write('/api/accounts', { ...account, holderId, institutionName: 'Example Bank', freshnessDays: 45,
       openedOn: '2020-01-01', mode: 'total', currencies: ['EUR'] })
     check(`${account.reportingClass} account is created`, created.status, 200)
-    const { id } = await created.json()
+    const { id, slug } = await created.json()
     for (const month of months) {
       check(`${account.reportingClass} value for ${month} is entered`, (await write(`/api/accounts/${id}/values`, { month, balance })).status, 200)
     }
-    pages.push(`/accounts/${id}`, `/assets/${account.reportingClass}`)
+    pages.push(`/accounts/${slug}`, page)
   }
 
   let overview = ''
   for (const path of pages) {
     const page = await request(path)
     if (path === '/') overview = page.text
-    // An account page asked for by id answers with a redirect to its own address.
-    const html = page.status >= 300 && page.status < 400 ? (await request(page.headers.location ?? path)).text : page.text
-    const label = path.replace(/[0-9a-f-]{36}/, '<id>')
-    check(`${label} renders`, page.status < 400, true)
-    check(`${label} labels nothing SEK`, html.match(/.{0,60}SEK.{0,20}/)?.[0] ?? null, null)
-    check(`${label} shows no Stockholm time`, html.match(/\d\d:\d\d CES?T/)?.[0] ?? null, null)
+    check(`${path} renders`, page.status, 200)
+    check(`${path} labels nothing SEK`, page.text.match(/.{0,60}SEK.{0,20}/)?.[0] ?? null, null)
+    check(`${path} shows no Stockholm time`, page.text.match(/\d\d:\d\d CES?T/)?.[0] ?? null, null)
   }
   check('the Overview labels net worth in EUR', />EUR</.test(overview), true)
   check('the Overview stamps times in the instance timezone', /\d\d:\d\d (GMT-[45]|E[SD]T)/.test(overview), true)
