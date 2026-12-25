@@ -42,8 +42,8 @@ pnpm local
 
 This builds the app once (a minute or two), then starts it on <http://localhost:3000> in
 [local single-user mode](configuration.md#authentication): no sign-in, bound to `127.0.0.1`, an empty database
-in `data/local/`. Stop it with Ctrl+C; your data stays. After `git pull`, run `pnpm build` (or
-`pnpm local --build`) before starting again.
+in `data/local/`. Stop it with Ctrl+C; your data stays. To update, stop it, run `git pull` and `pnpm install`, and
+start it again: it builds the app anew when the code has changed.
 
 On first start it generates `data/local/master.key`, the key that encrypts the original files you import.
 Copy its contents into your password manager now; [step 7](#7-back-up) covers the rest.

@@ -13,7 +13,7 @@
     "backup": "tsx packages/db/src/backup/cli.ts backup",
     "restore-test": "tsx packages/db/src/backup/cli.ts restore-test",
     "restore": "tsx packages/db/src/backup/cli.ts restore",
-    "build": "pnpm --filter @watchfloor/web build",
+    "build": "node scripts/build.mjs",
     "test": "vitest run",
     "typecheck": "pnpm -r --if-present typecheck",
     "seed:demo": "pnpm --filter @watchfloor/db seed:demo"
