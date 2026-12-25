@@ -56,6 +56,14 @@ echo "stand-in build"
     expect(local('--build').out).toContain('stand-in build')
   })
 
+  it('builds again when other dependencies are installed', () => {
+    put('node_modules/.pnpm/lock.yaml', 'one')
+    expect(local().out).toContain('stand-in build')
+    expect(local().out).not.toContain('stand-in build')
+    put('node_modules/.pnpm/lock.yaml', 'two')
+    expect(local().out).toMatch(/built from other code[^]*stand-in build/)
+  })
+
   it('takes a build of pnpm build as it is, and one without a stamp as old', () => {
     expect(run('build.mjs').status).toBe(0)
     expect(local().out).not.toContain('stand-in build')

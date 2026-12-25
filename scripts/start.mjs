@@ -85,6 +85,10 @@ if (mode === 'demo') {
     console.warn('stop this one now (Ctrl+C) and then the other: two copies on the same data lose changes.')
   }
   refuseIfInUse(pglite)
+  const port = process.env.PORT || '3000'
+  const host = process.env.HOST || '127.0.0.1'
+  // Before a build, which would replace the files of a copy that runs from here on another data folder.
+  await refuseIfPortTaken(port, host)
   const server = join(root, 'apps', 'web', '.output', 'server', 'index.mjs')
   // An older build would run the newer migrations on this data and then fail to save, so it is never started.
   const state = buildState(root)
@@ -99,9 +103,6 @@ if (mode === 'demo') {
       process.exit(build.status ?? 1)
     }
   }
-  const port = process.env.PORT || '3000'
-  const host = process.env.HOST || '127.0.0.1'
-  await refuseIfPortTaken(port, host)
   const origins = process.env.WATCHFLOOR_ORIGINS || `http://localhost:${port},http://127.0.0.1:${port}`
   console.log(`Watchfloor (your data in ${dir}) on ${origins.split(',')[0]}`)
   run(process.execPath, [server], {

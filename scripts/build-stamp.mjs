@@ -5,8 +5,10 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path'
 
 const PACKAGES = ['db', 'domain', 'importers', 'market']
-/** Everything the build reads (deploy/Dockerfile.dockerignore has the same list for the image), without the tests. */
+/** Everything the build reads, without the tests (deploy/Dockerfile.dockerignore lists the repository's part for the image). */
 const INPUTS = [
+  // What is installed, which is not what the lockfile says between a pull and `pnpm install`.
+  'node_modules/.pnpm/lock.yaml',
   'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', 'docs/importers',
   ...['app', 'public', 'server', 'shared', 'nuxt.config.ts', 'package.json', 'tsconfig.json'].map(p => `apps/web/${p}`),
   ...PACKAGES.flatMap(p => ['src', 'migrations', 'package.json'].map(f => `packages/${p}/${f}`)),
