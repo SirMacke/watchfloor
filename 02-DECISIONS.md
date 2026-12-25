@@ -552,11 +552,12 @@ of one were gone after a restart: PGlite does not lock its directory. The first 
 - **An OS lock, not a file with a process number.** The lock is an open SQLite transaction on `<directory>.lock`
   (`packages/db/src/data-lock.mjs`), because Node has SQLite built in from 22.13 and no file locks. It ends when the
   process ends, also after `kill -9` or a power cut, so there is no stale lock to judge, no reused process number to
-  misread and no file that the wrong process can remove. `<directory>.owner` only names the holder in the message.
+  misread and no leftover to remove. Deleting the lock file while the app runs lets a second copy in. `<directory>.owner` only names the holder in the message.
 - **Beside the directory, not in it:** PGlite's dump would copy a file inside it, and closing any handle on a locked
   file ends a POSIX lock.
 - **Where no lock can be made** (a parent folder that is not writable, a network drive without locks) the app warns
-  and starts, as it did before.
+  and starts, as it did before. SQLite reports a drive that refuses every lock as "busy", so a second, new file
+  tells that apart from another copy.
 - **A port that is taken** ends the start before the database is opened; before, the second copy stayed up with it open.
 - **Not covered:** a copy from before this change that is still running does not hold the lock. On the first start
   with the new version, a `postmaster.pid` in the folder gives a warning about it.

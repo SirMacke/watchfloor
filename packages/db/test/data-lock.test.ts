@@ -79,6 +79,25 @@ describe('the lock on a data folder', () => {
     release()
   })
 
+  it('warns and goes on where the drive refuses every lock', () => {
+    // SQLite reports that (ENOLCK) with the same code as a lock somebody else has.
+    class NoLocks {
+      exec(sql: string) {
+        if (sql.startsWith('BEGIN')) throw Object.assign(new Error('database is locked'), { errcode: 5 })
+      }
+      close() {}
+    }
+    const builtin = vi.spyOn(process, 'getBuiltinModule').mockReturnValue({ DatabaseSync: NoLocks } as never)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      lockDataFolder(folder(), 'this test')()
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/could not lock/))
+    } finally {
+      builtin.mockRestore()
+      warn.mockRestore()
+    }
+  })
+
   it('warns and goes on where no lock can be made', () => {
     const dir = folder()
     mkdirSync(`${dir}.lock`, { recursive: true })
