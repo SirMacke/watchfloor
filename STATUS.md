@@ -64,7 +64,8 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   in a browser, from 320 to 1440 px.
 - **Running it:** `pnpm demo` (synthetic data, no Docker), `pnpm local` (your own data on PGlite),
   Docker Compose for a server (`docs/self-hosting.md`). Auth is Cloudflare Access or `AUTH_MODE=local`
-  (D-0024).
+  (D-0024). A PGlite data folder is open in one process at a time: a second copy, or a backup beside the app, is
+  refused (D-0039).
 - **Backups (D-0026):** Compose has an optional `backup` service (profile `backup`, `deploy/backup/schedule.sh`)
   that runs `backup.sh` nightly with `DB_ACCESS=libpq`: no Docker socket, no host cron, only the age public key.
   `pnpm backup`, `pnpm restore-test` and `pnpm restore` do the same for `pnpm local` (`packages/db/src/backup/`).

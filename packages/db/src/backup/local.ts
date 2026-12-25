@@ -11,7 +11,8 @@
  *
  * Plaintext is only ever piped into `age`; without age the backup is refused and nothing is written. A set is
  * written as `.<name>.incomplete` and renamed when complete. A backup needs the app to be stopped: PGlite is a
- * single-process database, and its `postmaster.pid` marks a data directory that is open.
+ * single-process database, so each side holds the lock of `data-lock.mjs`. A `postmaster.pid` without that lock
+ * marks a database that was not closed cleanly, or one that a version from before the lock has open.
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -20,6 +21,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist'
+import { DataFolderInUse, lockDataFolder } from '../data-lock.mjs'
 import { countFiles, extract, packDirectory, unpack, type TarEntry } from './tar'
 
 export const LOCAL_FORMAT = 'watchfloor-local-backup/1'
@@ -36,7 +38,7 @@ export class BackupError extends Error {
 }
 
 export interface LocalConfig {
-  /** `data/local`: holds `master.key` and the lock file. */
+  /** `data/local`: holds `master.key`. */
   localDir: string
   pgliteDir: string
   archiveDir: string
@@ -120,35 +122,13 @@ function recipientsOrRefuse(config: LocalConfig): string[] {
   return config.recipients
 }
 
-export function processAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false
+/** Keeps the app, and another backup or restore, off the database while this one has it open (`data-lock.mjs`). */
+function lock(pgliteDir: string, holder: string): () => void {
   try {
-    process.kill(pid, 0)
-    return true
+    return lockDataFolder(pgliteDir, holder)
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
+    throw error instanceof DataFolderInUse ? new BackupError(error.message) : error
   }
-}
-
-/**
- * `data/local/backup.lock` while a backup or restore runs; `pnpm local` refuses to start while it is held.
- * A lock left by a process that no longer exists is taken over.
- */
-function lock(localDir: string): () => void {
-  mkdirSync(localDir, { recursive: true })
-  const file = join(localDir, 'backup.lock')
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      writeFileSync(file, `${process.pid}\n`, { flag: 'wx', mode: 0o600 })
-      return () => rmSync(file, { force: true })
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-      const pid = Number.parseInt(readFileSync(file, 'utf8'), 10)
-      if (processAlive(pid)) throw new BackupError(`another backup or restore is running (process ${pid}; ${file})`)
-      rmSync(file, { force: true })
-    }
-  }
-  throw new BackupError(`could not take the lock ${file}`)
 }
 
 function refuseIfOpen(pgliteDir: string) {
@@ -255,7 +235,7 @@ export async function backupLocal(config: LocalConfig, log: (line: string) => vo
 
   mkdirSync(config.backupRoot, { recursive: true, mode: 0o700 })
   const root = realpathSync(config.backupRoot)
-  const unlock = lock(config.localDir)
+  const unlock = lock(config.pgliteDir, 'a backup')
   const created = stamp()
   const name = `${config.label}-${created}`
   const work = join(root, `.${name}.incomplete`)
@@ -450,7 +430,7 @@ const isEmptyDir = (dir: string) => !existsSync(dir) || readdirSync(dir).length 
  */
 export async function restoreLocal(config: LocalConfig, name: string, log: (line: string) => void = () => {}) {
   if (!name) throw new BackupError('name the set to restore (pnpm restore <set>); `pnpm restore-test` checks the newest', 2)
-  const unlock = lock(config.localDir)
+  const unlock = lock(config.pgliteDir, 'a restore')
   try {
     for (const dir of [config.pgliteDir, config.archiveDir]) {
       if (!isEmptyDir(dir)) throw new BackupError(`${dir} is not empty; move it aside first (nothing was changed)`)

@@ -129,8 +129,8 @@ unencrypted copy.
    AGE_IDENTITY_FILE=/path/to/watchfloor-backup.key pnpm restore-test   # checks the newest set
    ```
 
-   PGlite is a single-process database, so the backup refuses while the app is running (and `pnpm local`
-   refuses to start during a backup). The newest 14 sets are kept (`BACKUP_RETENTION`).
+   PGlite is a single-process database, so the backup refuses while the app is running, and `pnpm local`
+   refuses to start during a backup or while another copy runs on the same data folder. The newest 14 sets are kept (`BACKUP_RETENTION`).
 4. Copy `data/backups/` to another disk, machine or cloud storage. On the same disk it does not survive the disk.
 
 `pnpm restore-test` decrypts a set in memory and checks the hashes, opens the database and compares the

@@ -11,6 +11,8 @@ private/
 *.db
 *.log
 .pglite/
+.pglite.lock*
+.pglite.owner
 coverage/
 *.tsbuildinfo
 .data/

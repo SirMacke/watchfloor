@@ -11,8 +11,10 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { DataFolderInUse, lockDataFolder } from '../packages/db/src/data-lock.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const mode = process.argv[2]
@@ -37,9 +39,33 @@ function localKey(file) {
   return readFileSync(file, 'utf8').trim()
 }
 
+/** Says so before a build or a start when another process has the data open. The server takes the lock itself. */
+function refuseIfInUse(pglite) {
+  try {
+    lockDataFolder(pglite)()
+  } catch (error) {
+    if (!(error instanceof DataFolderInUse)) throw error
+    console.error(error.message)
+    process.exit(1)
+  }
+}
+
+/** Before the server opens the database, which it does before it listens. */
+async function refuseIfPortTaken(port, host) {
+  const error = await new Promise((done) => {
+    const probe = createServer().once('error', done).listen({ port, host }, () => probe.close(() => done()))
+  })
+  if (!error) return
+  console.error(error.code === 'EADDRINUSE'
+    ? `Port ${port} is already in use, perhaps by another Watchfloor. Stop that one, or set PORT to a free port.`
+    : `Cannot listen on ${host}:${port} (${error.message}).`)
+  process.exit(1)
+}
+
 if (mode === 'demo') {
   const dir = process.env.WATCHFLOOR_DEMO_DIR || join(root, 'data', 'demo')
   mkdirSync(dir, { recursive: true })
+  refuseIfInUse(join(dir, 'pglite'))
   console.log(`Watchfloor demo (synthetic data) on http://localhost:${process.env.PORT || 3000} once the dev server is up.`)
   run('pnpm', ['--filter', '@watchfloor/web', 'dev'], {
     ...process.env,
@@ -50,17 +76,13 @@ if (mode === 'demo') {
 } else if (mode === 'local') {
   const dir = process.env.WATCHFLOOR_LOCAL_DIR || join(root, 'data', 'local')
   mkdirSync(dir, { recursive: true })
-  // `pnpm backup` / `pnpm restore` hold this while they have the database open (PGlite allows one process).
-  const lock = join(dir, 'backup.lock')
-  if (existsSync(lock)) {
-    const pid = Number.parseInt(readFileSync(lock, 'utf8'), 10)
-    let alive = false
-    try { process.kill(pid, 0); alive = true } catch (error) { alive = error.code === 'EPERM' }
-    if (Number.isInteger(pid) && pid > 0 && alive) {
-      console.error(`A backup or restore is running (process ${pid}); start pnpm local when it has finished.`)
-      process.exit(1)
-    }
+  const pglite = process.env.WATCHFLOOR_PGLITE_DIR || join(dir, 'pglite')
+  // The lock is newer than the app: a version from before it does not take it, but does leave this file while it runs.
+  if (existsSync(join(pglite, 'postmaster.pid')) && !existsSync(`${resolve(pglite)}.lock`)) {
+    console.warn('This data was not closed cleanly last time. If an older copy of Watchfloor may still be running on it,')
+    console.warn('stop this one now (Ctrl+C) and then the other: two copies on the same data lose changes.')
   }
+  refuseIfInUse(pglite)
   const server = join(root, 'apps', 'web', '.output', 'server', 'index.mjs')
   if (!existsSync(server) || process.argv.includes('--build')) {
     console.log('Building the app (once; run `pnpm build` again after updating) ...')
@@ -69,6 +91,7 @@ if (mode === 'demo') {
   }
   const port = process.env.PORT || '3000'
   const host = process.env.HOST || '127.0.0.1'
+  await refuseIfPortTaken(port, host)
   const origins = process.env.WATCHFLOOR_ORIGINS || `http://localhost:${port},http://127.0.0.1:${port}`
   console.log(`Watchfloor (your data in ${dir}) on ${origins.split(',')[0]}`)
   run(process.execPath, [server], {
@@ -79,7 +102,7 @@ if (mode === 'demo') {
     AUTH_MODE: 'local',
     WATCHFLOOR_DEMO: '0',
     WATCHFLOOR_ORIGINS: origins,
-    WATCHFLOOR_PGLITE_DIR: process.env.WATCHFLOOR_PGLITE_DIR || join(dir, 'pglite'),
+    WATCHFLOOR_PGLITE_DIR: pglite,
     WATCHFLOOR_ARCHIVE_DIR: process.env.WATCHFLOOR_ARCHIVE_DIR || join(dir, 'archive'),
     WATCHFLOOR_MIGRATIONS_DIR: process.env.WATCHFLOOR_MIGRATIONS_DIR || join(root, 'packages', 'db', 'migrations'),
     WATCHFLOOR_MASTER_KEY: localKey(join(dir, 'master.key')),
