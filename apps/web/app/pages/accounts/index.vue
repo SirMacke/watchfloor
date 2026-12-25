@@ -91,7 +91,7 @@ const entries = (group: (typeof groups.value)[number]): { row: AccountRow | null
               <component :is="row.href ? Link : 'div'" v-else class="account-grid account-row" :to="row.href">
                 <span class="account-name">{{ row.name }}</span>
                 <span class="account-institution">{{ row.institution }}</span>
-                <span class="mono account-value">{{ fmt(latest(row)) }}<small class="account-unit"> {{ instanceCurrency() }}</small>
+                <span class="mono account-value">{{ fmt(latest(row)) }}<small class="account-unit">{{ ' ' + instanceCurrency() }}</small>
                   <small v-if="row.native" class="account-native">{{ native(row) }}</small>
                   <small v-if="row.accrued" class="account-native account-accrued" :title="ACCRUED_HELP"><span class="wide-word">incl. </span>{{ fmt(row.accrued) }} <span>accrued</span></small>
                 </span>
