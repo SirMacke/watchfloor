@@ -3,8 +3,9 @@
 // `pnpm --filter @watchfloor/web smoke:local`.
 //
 // Checks: no demo data is served; only the configured host is answered; mutations need the Origin; a first
-// holder, account and manual value can be added and show up on the Overview; the archive key was generated.
-import { spawn } from 'node:child_process'
+// holder, account and manual value can be added and show up on the Overview; a second copy on the same data is
+// refused; the archive key was generated.
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -19,7 +20,8 @@ const dir = mkdtempSync(join(tmpdir(), 'watchfloor-local-smoke-'))
 const env = { ...process.env, PORT: String(port), WATCHFLOOR_LOCAL_DIR: dir }
 for (const name of ['WATCHFLOOR_MASTER_KEY', 'WATCHFLOOR_PGLITE_DIR', 'WATCHFLOOR_ARCHIVE_DIR', 'WATCHFLOOR_ORIGINS', 'HOST',
   'DATABASE_URL', 'PGHOST']) delete env[name]
-const server = spawn(process.execPath, [fileURLToPath(new URL('../../../scripts/start.mjs', import.meta.url)), 'local'], {
+const start = fileURLToPath(new URL('../../../scripts/start.mjs', import.meta.url))
+const server = spawn(process.execPath, [start, 'local'], {
   stdio: ['ignore', 'pipe', 'pipe'], env,
 })
 let log = ''
@@ -86,6 +88,14 @@ try {
   check('first value is entered', (await write(`/api/accounts/${accountId}/values`, { month, balance: '1234.50' })).status, 200)
   const overview = await (await request('/api/overview')).json()
   check('the Overview lists the new account as a source', overview.sources.length > 0, true)
+
+  // Another copy on the same data would lose changes: it is refused, on another port and on the same one.
+  for (const [name, other] of [['another port', port + 1], ['the same port', port]]) {
+    const second = spawnSync(process.execPath, [start, 'local'], { env: { ...env, PORT: String(other) }, encoding: 'utf8', timeout: 30_000 })
+    check(`a second copy on ${name} is refused`, second.status, 1)
+    check('and says that the data is in use', /already in use by process \d+/.test(second.stderr), true)
+  }
+  check('the first copy still answers', (await request('/api/overview')).status, 200)
 
   check('the archive key was generated in the data folder', existsSync(join(dir, 'master.key')), true)
   check('the database lives in the data folder', existsSync(join(dir, 'pglite')), true)

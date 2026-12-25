@@ -1,4 +1,5 @@
 export * from './client'
+export { DataFolderInUse } from './data-lock.mjs'
 export * from './repo'
 export * from './demo'
 export * from './slug'

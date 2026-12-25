@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-27',
   devtools: { enabled: false },
@@ -15,7 +17,12 @@ export default defineNuxtConfig({
   ],
   // The built files are stored gzip- and brotli-compressed next to the originals and served that way; pages and
   // API JSON are compressed per response (server/utils/compress.ts).
-  nitro: { preset: 'node-server', compressPublicAssets: { gzip: true, brotli: true } },
+  nitro: {
+    preset: 'node-server',
+    compressPublicAssets: { gzip: true, brotli: true },
+    // The workspace packages are part of the bundle. The dev server would leave a plain .mjs file in them out.
+    externals: { inline: [fileURLToPath(new URL('../../packages/', import.meta.url))] },
+  },
   // Asset classes have pages (/assets/brokerage); the list of them is the Accounts page.
   routeRules: { '/assets': { redirect: { to: '/accounts', statusCode: 301 } } },
   app: {

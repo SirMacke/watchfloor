@@ -538,3 +538,26 @@ the book is in NOK, and the note under the Cash flow chart ("None of these 12 mo
   a quiet balance was covered only for the whole months between its first and last row. Eight digits in a row are
   a date only when they are one, and next to two dates written with dashes a run of digits is an id.
 - **Demo.** The demo P2P loan book is lent out in kronor, EUR and NOK.
+
+## D-0039 — One running copy per data folder, by a lock the operating system holds (2026-12-25)
+
+Two copies of `pnpm local` on one data folder (a forgotten terminal, a second port) both answered, and the changes
+of one were gone after a restart: PGlite does not lock its directory. The first copy to stop also removed
+`postmaster.pid`, so `pnpm backup` ran beside the other.
+
+- **Who takes it:** whatever opens a PGlite directory on disk: `createClient` (the app, the demo, the seed),
+  `pnpm backup` and `pnpm restore`. A second one is refused with the process that has the folder, and the app exits
+  instead of staying up without a database. `scripts/start.mjs` looks before it builds or starts anything. This
+  replaces `data/local/backup.lock` of D-0026; a file left from it means nothing.
+- **An OS lock, not a file with a process number.** The lock is an open SQLite transaction on `<directory>.lock`
+  (`packages/db/src/data-lock.mjs`), because Node has SQLite built in from 22.13 and no file locks. It ends when the
+  process ends, also after `kill -9` or a power cut, so there is no stale lock to judge, no reused process number to
+  misread and no leftover to remove. Deleting the lock file while the app runs lets a second copy in. `<directory>.owner` only names the holder in the message.
+- **Beside the directory, not in it:** PGlite's dump would copy a file inside it, and closing any handle on a locked
+  file ends a POSIX lock.
+- **Where no lock can be made** (a parent folder that is not writable, a network drive without locks) the app warns
+  and starts, as it did before. SQLite reports a drive that refuses every lock as "busy", so a second, new file
+  tells that apart from another copy.
+- **A port that is taken** ends the start before the database is opened; before, the second copy stayed up with it open.
+- **Not covered:** a copy from before this change that is still running does not hold the lock. On the first start
+  with the new version, a `postmaster.pid` in the folder gives a warning about it.

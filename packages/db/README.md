@@ -37,6 +37,8 @@ Which database (`serverConfigured()` decides):
 | neither | PGlite in `WATCHFLOOR_PGLITE_DIR`, default `<repo>/.pglite` (gitignored). With `NODE_ENV=test` and no directory configured, in memory |
 
 - `createClient({ memory: true })` is always in-memory PGlite.
+- A PGlite directory on disk is open in one process at a time (`src/data-lock.mjs`, D-0039): `createClient` throws
+  `DataFolderInUse` when another one has it. `close()` releases it.
 - The `btree_gist` extension is required (bundled with PGlite and with stock Postgres; it is a
   trusted extension, so no superuser is needed).
 

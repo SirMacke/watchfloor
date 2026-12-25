@@ -8,6 +8,7 @@ import { migrate as migrateLocal } from 'drizzle-orm/pglite/migrator'
 import { drizzle as serverDrizzle } from 'drizzle-orm/postgres-js'
 import { migrate as migrateServer } from 'drizzle-orm/postgres-js/migrator'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
+import { lockDataFolder } from './data-lock.mjs'
 import * as schema from './schema'
 
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>
@@ -60,6 +61,14 @@ function serverClient(connection: postgres.Sql, migrationsFolder: string, close:
   return { db, driver: 'postgres', migrate: () => migrateServer(db, { migrationsFolder }), close }
 }
 
+/** Takes the lock on a PGlite directory on disk (`data-lock.mjs`); a database in memory needs none. */
+function lockDirectory(dataDir: string): () => void {
+  const path = dataDir.replace(/^file:\/\//, '')
+  if (path.includes('://')) return () => {}
+  return lockDataFolder(path, process.env.PORT ? `Watchfloor on port ${process.env.PORT}` : 'Watchfloor')
+}
+
+/** Throws `DataFolderInUse` when another process has the PGlite directory open. */
 export function createClient(options: ClientOptions = {}): Client {
   const migrationsFolder = resolveMigrations(options)
   const url = options.databaseUrl ?? process.env.DATABASE_URL
@@ -69,9 +78,11 @@ export function createClient(options: ClientOptions = {}): Client {
   }
   const directory = options.dataDir ?? process.env.WATCHFLOOR_PGLITE_DIR
   const inMemory = options.memory ?? (!directory && process.env.NODE_ENV === 'test')
-  const connection = new PGlite(inMemory ? 'memory://' : directory || packagePath('../../../.pglite') || '.pglite', { extensions: { btree_gist } })
+  const dataDir = inMemory ? 'memory://' : directory || packagePath('../../../.pglite') || '.pglite'
+  const unlock = lockDirectory(dataDir)
+  const connection = new PGlite(dataDir, { extensions: { btree_gist } })
   const db = localDrizzle(connection, { schema })
-  return { db, driver: 'pglite', migrate: () => migrateLocal(db, { migrationsFolder }), close: () => connection.close() }
+  return { db, driver: 'pglite', migrate: () => migrateLocal(db, { migrationsFolder }), close: () => connection.close().finally(unlock) }
 }
 
 export const migrate = (client: Client) => client.migrate()
