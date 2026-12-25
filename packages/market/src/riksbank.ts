@@ -50,6 +50,7 @@ function isDate(value: string): boolean {
  */
 export class RiksbankClient implements FxProvider {
   readonly id = 'riksbank' as const
+  readonly onlyTarget = 'SEK'
   readonly http: PoliteHttp
   private readonly baseUrl: string
   private seriesCache?: Promise<RiksbankSeries[]>

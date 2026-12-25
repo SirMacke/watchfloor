@@ -42,6 +42,8 @@ export interface FxRequest {
 /** Anything that can return daily fixes `currency → target` for a date range. */
 export interface FxProvider {
   readonly id: FxProviderId
+  /** Set when the provider has rates into this currency only; it is then not asked for another target. */
+  readonly onlyTarget?: string
   /** Quotes with `fromCurrency` = each requested currency and `toCurrency` = target. */
   fetchRates(request: FxRequest): Promise<FxQuote[]>
 }

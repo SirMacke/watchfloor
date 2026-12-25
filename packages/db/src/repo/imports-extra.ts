@@ -227,7 +227,10 @@ export async function insertFxRates(db: Database, rows: Omit<NewFx, 'id'>[]) {
     seen.add(k)
     return true
   })
-  for (let i = 0; i < fresh.length; i += 500) await db.insert(fxRate).values(fresh.slice(i, i + 500))
+  // All or nothing: the refresh looks at the first and last stored day only, so it would not see a gap in between.
+  await db.transaction(async (tx) => {
+    for (let i = 0; i < fresh.length; i += 500) await tx.insert(fxRate).values(fresh.slice(i, i + 500))
+  })
   return { inserted: fresh.length, skipped: rows.length - fresh.length }
 }
 
