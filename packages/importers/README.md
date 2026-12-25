@@ -51,6 +51,15 @@ parseCsv(bytes, {
 })
 ```
 
+In `auto`, a number such as `4,500` or `1.234` is read the way the file's other
+mapped numbers show. A lone comma with nothing to go by, or either form in a file
+that shows both, becomes a warning. `decimal-dot` also takes comma thousands in
+correct groups. These rules are the mapper's; `parseDecimal` sees one number.
+
+Dates that all run against `rowOrder` override it, per currency; when half or more
+do, the order is kept. A currency with one day goes by the whole file. Both give a
+`row-order` warning if a balance depends on it.
+
 The mapper emits one movement candidate per valid row. When a balance column is
 mapped, it also emits one end-of-day `pocket` observation per date and currency.
 `preview` reports the row count, date range, per-currency inflows, outflows and

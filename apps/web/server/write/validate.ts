@@ -2,6 +2,7 @@
  * Minimal input validation for write routes. Every route validates its whole body before touching the
  * database, rejects unknown fields, and reports the first bad field. Error messages never echo amounts.
  */
+import { typedNumber, unclearComma } from '../../shared/utils/typed-number'
 import { WriteError } from './errors'
 
 type Body = Record<string, unknown>
@@ -54,7 +55,10 @@ export function decimal(body: Body, key: string, { positive = false, nonNegative
   let value = body[key]
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value)
   if (typeof value !== 'string') throw new WriteError(400, 'required', 'Required', key)
-  const normalized = value.trim().replace(/[\s  ]/g, '').replace(',', '.').replace(/^−/, '-')
+  if (unclearComma(value)) {
+    throw new WriteError(400, 'invalid_amount', 'Unclear number: thousands or decimals? Write 4500 or 4.5 instead of 4,500', key)
+  }
+  const normalized = typedNumber(value)
   if (!DECIMAL.test(normalized)) throw new WriteError(400, 'invalid_amount', 'Expected a decimal number', key)
   const n = Number(normalized)
   if (positive && !(n > 0)) throw new WriteError(400, 'invalid_amount', 'Must be greater than zero', key)

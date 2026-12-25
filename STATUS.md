@@ -14,6 +14,9 @@ Decisions are in `02-DECISIONS.md`, the plan in `00-PLAN.md`, research in `resea
   spending categories from `packages/domain/src/spending-rules.json`, an encrypted raw
   archive of every imported file (`WATCHFLOOR_MASTER_KEY`), reconstruction of month-ends from anchors, month-end
   holdings and trade prices rebuilt from Avanza and Montrose trades (listed on a total-mode account, not counted).
+- **Unclear figures:** a lone comma before three digits (`4,500`) is never guessed. A CSV reads it the way its other
+  numbers show, or leaves it out with a warning; a typed one is refused. A CSV whose dates run against the chosen
+  row order gets its closing balances in the order of the dates, and the preview says so.
 - **Pages:** Overview (net worth, change per class, history, allocation, forecast), Accounts with a page per
   account and per class, Cash flow, Planning, Data (the month to close next, missing values, import, sources,
   coverage), help for each importer at `/help/import`. Months that are not closed show as provisional.

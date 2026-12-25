@@ -310,6 +310,39 @@ describe('write routes: imports', () => {
     expect(observations.filter(o => o.accountId === id).every(o => o.scope === 'account_total' && o.sourceScope === 'csv')).toBe(true)
   })
 
+  it('CSV: a newest-first file with the default order stores the right closing balance; unclear numbers are not stored', async () => {
+    await setup()
+    const id = await account('Example newest first')
+    const request = (rows: string[], options = {}) => ({ fileName: 'synthetic.csv', content: Buffer.from(['Datum;Text;Belopp;Saldo', ...rows].join('\n')).toString('base64'),
+      parser: 'csv', csv: { accountId: id, encoding: 'utf-8', numberFormat: 'auto', rowOrder: 'oldest-first',
+        mapping: { date: 'Datum', amount: 'Belopp', description: 'Text', balance: 'Saldo' }, ...options } })
+    const newest = request(['2026-01-31;hyra;-900,00;100,00', '2026-01-31;lon;800,00;1000,00', '2026-01-30;mat;-50,00;200,00'])
+    const preview = await ok<ImportPreview>('POST', '/api/imports/preview', newest)
+    expect(preview.warnings).toMatchObject([{ code: 'row-order' }])
+    await ok('POST', '/api/imports', { ...newest, token: preview.token })
+    const stored = (await client.db.select().from(schema.observation)).filter(o => o.accountId === id)
+    expect(stored.map(o => [o.effectiveDate, Number(o.amount)]).sort()).toEqual([['2026-01-30', 200], ['2026-01-31', 100]])
+
+    const unclear = ['2026-01-29;rent;-1,200;4,500']
+    expect(await ok('POST', '/api/imports/preview', request(unclear)))
+      .toMatchObject({ counts: { movements: 0, observations: 0 }, warnings: [{ code: 'invalid-balance', line: 2 }, { code: 'invalid-amount', line: 2 }] })
+    expect(await ok('POST', '/api/imports/preview', request(unclear, { numberFormat: 'decimal-dot' })))
+      .toMatchObject({ sample: [{ amount: '-1200' }], warnings: [] })
+  })
+
+  it('refuses a typed figure whose comma can mean thousands or decimals', async () => {
+    await setup()
+    const id = await account('Example typed comma')
+    const enter = (balance: string) => call('POST', `/api/accounts/${id}/values`, { body: { month: '2026-01', balance, currency: 'SEK' } })
+    for (const balance of ['1,234', '-1,234', '−4,500', ' 12,345 ']) {
+      expect(await enter(balance)).toMatchObject({ status: 400, body: { code: 'invalid_amount', field: 'balance', message: expect.stringMatching(/^Unclear number/) } })
+    }
+    for (const [balance, amount] of [['1 234,56', 1234.56], ['0,125', 0.125], ['1 234,567', 1234.567], ['4,5', 4.5], ['1234', 1234]] as const) {
+      expect((await enter(balance)).status).toBe(200)
+      expect((await client.db.select().from(schema.observation)).filter(o => o.accountId === id).map(o => Number(o.amount))).toContain(amount)
+    }
+  })
+
   it('SIE4: statement lines balance every month; contributions keep the conditional flag; re-import is a no-op', async () => {
     await setup()
     const equityAccount = await account('Example Company AB', { reportingClass: 'company', liquidityTier: 'illiquid', type: 'company_equity',
