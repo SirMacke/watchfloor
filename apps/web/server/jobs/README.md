@@ -8,7 +8,7 @@ so they move to the worker unchanged.
 |---|---|
 | `GET /api/jobs` | Last 20 runs (kind, state, trigger, result counts) and the scheduler state |
 | `POST /api/jobs/fx-backfill` | Every fiat currency in use (pockets, non-position observations, movements, instrument quote units, price units) into the base currency, from the first day of the month of the earliest observation or movement to today. Runs in the background; returns the run |
-| `POST /api/jobs/fx-refresh` | Same, from a week before the latest stored fix per currency |
+| `POST /api/jobs/fx-refresh` | Same, from a week before the latest stored fix per currency. When older history was added since the first fix, also the months before it |
 | `POST /api/jobs/kraken` | `{ fileName, content (base64), pair? }`: a Kraken OHLCVT archive (`XBTEUR_1440.csv`) → daily closes in `price`, provider `kraken`. Matched to crypto instruments by symbol; one is created when none exists |
 
 - **Providers:** Riksbank SWEA first, then Frankfurter, then the ECB Data Portal, per currency

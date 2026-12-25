@@ -146,6 +146,14 @@ describe('ECB and Frankfurter fallback', () => {
     expect(result.coverage.SEK).toBeUndefined()
     expect(new Set(result.quotes.map((q) => `${q.fromCurrency}:${q.provider}`))).toEqual(new Set(['USD:riksbank', 'EUR:frankfurter']))
   })
+
+  it('does not ask a provider that has no rates into the target', async () => {
+    const riksbank = new RiksbankClient({ fetch: recorded({}).fetch })
+    const empty: FxProvider = { id: 'ecb', fetchRates: async () => [] }
+    const result = await fetchFxWithFallback([riksbank, empty], { currencies: ['USD'], target: 'EUR', from: '1995-01-01', to: '1995-01-31' })
+    // Only "no rows": the refresh reads that as an answer and does not ask again every day.
+    expect(result.coverage.USD).toEqual({ errors: [{ provider: 'ecb', message: 'no rows' }] })
+  })
 })
 
 describe('Kraken OHLC archives', () => {

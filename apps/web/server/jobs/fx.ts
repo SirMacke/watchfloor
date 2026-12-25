@@ -5,10 +5,11 @@
  *
  * - **Backfill:** from the first day of the month of the earliest observation or movement to today.
  * - **Refresh:** from a week before the latest stored fix per currency (catches late publications), or from the
- *   earliest month for a currency that has none yet.
+ *   earliest month for a currency that has none yet. When older history was added since, also from its first month
+ *   to the first stored fix.
  */
 import {
-  currenciesInUse, earliestEvidenceDate, insertFxRates, latestFxDates, type Database,
+  currenciesInUse, earliestEvidenceDate, insertFxRates, storedFxRange, type Database,
 } from '@watchfloor/db'
 import { createFxProviders, fetchFxWithFallback, isFiatCurrency, type FetchLike, type FxProvider } from '@watchfloor/market'
 
@@ -40,6 +41,14 @@ function addDays(date: string, days: number) {
   return d.toISOString().slice(0, 10)
 }
 
+/**
+ * What was asked about the months before the first stored fix, and answered, as `currency|target|first day`. What is
+ * still missing after that does not exist (the ECB starts in 1999), so it is not asked for again until a restart.
+ */
+const answered = new WeakMap<Database, Set<string>>()
+/** The first fix of a month can be some days in (New Year, weekends). */
+const FIRST_FIX_DAYS = 7
+
 export async function syncFx(db: Database, options: FxSyncOptions): Promise<FxSyncResult> {
   const { target, today } = options
   const currencies = (await currenciesInUse(db)).filter(c => c !== target && isFiatCurrency(c))
@@ -47,24 +56,32 @@ export async function syncFx(db: Database, options: FxSyncOptions): Promise<FxSy
   const result: FxSyncResult = { mode: options.mode, currencies, from: null, to: today, inserted: 0, skipped: 0, providers: {}, errors: {} }
   if (!earliest || !currencies.length) return result
   const start = earliest.slice(0, 7) + '-01'
-  const latest = options.mode === 'refresh' ? await latestFxDates(db, target) : new Map<string, string>()
-  // Currencies that start on the same day share one provider request.
-  const byStart = new Map<string, string[]>()
-  for (const c of currencies) {
-    const known = latest.get(c)
-    const from = known ? [addDays(known, -7), start].sort().at(-1)! : start
-    if (from > today) continue
-    byStart.set(from, [...(byStart.get(from) ?? []), c])
+  const stored = options.mode === 'refresh' ? await storedFxRange(db, target) : new Map<string, { first: string, last: string }>()
+  const done = answered.get(db) ?? new Set<string>()
+  answered.set(db, done)
+  // Currencies that need the same days share one provider request.
+  const windows = new Map<string, { from: string, to: string, currencies: string[] }>()
+  const ask = (currency: string, from: string, to: string) => {
+    if (from > to) return
+    const key = `${from}|${to}`
+    windows.set(key, { from, to, currencies: [...(windows.get(key)?.currencies ?? []), currency] })
   }
-  result.from = [...byStart.keys()].sort()[0] ?? null
-  for (const [from, group] of [...byStart].sort(([a], [b]) => a.localeCompare(b))) {
-    const fetched = await fetchFxWithFallback(options.providers, { currencies: group, target, from, to: today })
-    const stored = await insertFxRates(db, fetched.quotes.map(q => ({
+  for (const c of currencies) {
+    const known = stored.get(c)
+    if (known && known.first > addDays(start, FIRST_FIX_DAYS) && !done.has(`${c}|${target}|${start}`)) ask(c, start, addDays(known.first, -1))
+    ask(c, known ? [addDays(known.last, -7), start].sort().at(-1)! : start, today)
+  }
+  const ordered = [...windows.values()].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))
+  result.from = ordered[0]?.from ?? null
+  for (const { from, to, currencies: group } of ordered) {
+    const fetched = await fetchFxWithFallback(options.providers, { currencies: group, target, from, to })
+    const inserted = await insertFxRates(db, fetched.quotes.map(q => ({
       base: q.fromCurrency, quote: q.toCurrency, effectiveDate: q.date, provider: q.provider, rate: q.rate,
     })))
-    result.inserted += stored.inserted
-    result.skipped += stored.skipped
+    result.inserted += inserted.inserted
+    result.skipped += inserted.skipped
     for (const [currency, coverage] of Object.entries(fetched.coverage)) {
+      if (to !== today && (coverage.provider || coverage.errors.every(e => e.message === 'no rows'))) done.add(`${currency}|${target}|${start}`)
       result.providers[currency] = coverage.provider ?? null
       if (coverage.errors.length) result.errors[currency] = coverage.errors.map(e => `${e.provider}: ${e.message}`)
     }

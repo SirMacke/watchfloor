@@ -18,6 +18,7 @@ export async function fetchFxWithFallback(providers: readonly FxProvider[], requ
     const entry: FallbackResult['coverage'][string] = { errors: [] }
     coverage[currency] = entry
     for (const provider of providers) {
+      if (provider.onlyTarget && provider.onlyTarget !== request.target) continue
       try {
         const rows = (await provider.fetchRates({ ...request, currencies: [currency] }))
           .filter((q) => q.fromCurrency === currency && q.toCurrency === request.target)

@@ -93,7 +93,8 @@ file to download from each provider, and its quirks: [importer guides](importers
 ## 6. Exchange rates, then close a month
 
 Accounts in other currencies need exchange rates. A production instance (`pnpm local`, Compose) fetches them
-once a day after 17:30 from the Riksbank, falling back to the ECB. To fetch the full history right away:
+once a day after 17:30 from the Riksbank, falling back to the ECB, also for older months you add later. To fetch
+the full history right away:
 
 ```sh
 curl -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:3000' -d '{}' \
