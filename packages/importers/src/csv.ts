@@ -1,7 +1,7 @@
 import { parse } from 'csv-parse/sync'
 import {
   IMPORT_LIMITS, ImportParseError, Money, ZERO, decodeImport, normalizeText,
-  parseCurrency, parseDate, parseDecimal, stableFingerprint,
+  parseCurrency, parseDate, parseDecimal, plainNumber, stableFingerprint,
 } from './shared.js'
 import type {
   CsvEncoding, DateFormat, FlowTypeHint, ImportWarning, MovementCandidate,
@@ -32,6 +32,7 @@ export interface CsvConfig {
   defaultCurrency?: string
   /** `outflow-positive` inverts imported movements. Balance signs remain as supplied. */
   signConvention?: 'inflow-positive' | 'outflow-positive'
+  /** Decides which row gives a day's closing balance, unless the dates clearly run the other way. */
   rowOrder?: 'oldest-first' | 'newest-first'
   flowTypeHint?: FlowTypeHint
 }
@@ -104,10 +105,44 @@ function detectDelimiter(text: string, headerRow: number, columns: Column[]): De
   return first.delimiter
 }
 
+/** Dot decimals with comma thousands in correct groups: `4,500`, `1,234.56`, `1,234,567`. */
+const commaThousands = /^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/u
+/** One comma or dot before exactly three digits: thousands to one bank, three decimals to another. */
+const unclear = /^[+-]?[1-9]\d{0,2}[,.]\d{3}$/u
+
+type DecimalMark = ',' | '.'
+
+/** The decimal marks that the clear numbers of a file show: `-900,00` shows a comma, `89.90` and `1,234.56` a dot. */
+function decimalMarks(numbers: Iterable<string>): Set<DecimalMark> {
+  const marks = new Set<DecimalMark>()
+  for (const value of numbers) {
+    const text = plainNumber(value)
+    if (unclear.test(text)) continue
+    if (commaThousands.test(text) || /^[+-]?\d+\.\d+$/u.test(text)) marks.add('.')
+    else if (/^[+-]?\d[\d .]*,\d+$/u.test(text)) marks.add(',')
+  }
+  return marks
+}
+
+/** `parseDecimal` for a file of unknown origin. `marks` is what the rest of the file shows, for `auto`. */
+function csvDecimal(value: string, format: NumberFormat, marks: ReadonlySet<DecimalMark>): string {
+  const text = plainNumber(value)
+  if (format === 'auto' && unclear.test(text)) {
+    // A bare `1.234` with nothing against it stays 1.234. A comma is never guessed.
+    const mark = marks.size === 1 ? [...marks][0] : marks.size === 0 && text.includes('.') ? '.' : undefined
+    if (!mark) {
+      throw new ImportParseError('Unclear number: thousands or decimals? Choose number format 1234.56 if 4,500 means 4500, or 1 234,56 if it means 4.5')
+    }
+    return csvDecimal(text, mark === '.' ? 'decimal-dot' : 'swedish', marks)
+  }
+  if (format !== 'swedish' && commaThousands.test(text)) return parseDecimal(text.replaceAll(',', ''), 'decimal-dot')
+  return parseDecimal(text, format)
+}
+
 function movementAmount(
-  get: (column: keyof CsvColumns) => string, config: CsvConfig,
+  get: (column: keyof CsvColumns) => string, config: CsvConfig, decimal: (text: string) => string,
 ): string {
-  const amount = (text: string) => new Money(parseDecimal(text, config.numberFormat))
+  const amount = (text: string) => new Money(decimal(text))
   let value: ReturnType<typeof amount>
   if (config.columns.amount !== undefined) {
     value = amount(get('amount'))
@@ -127,7 +162,36 @@ function movementAmount(
 interface DayBalance {
   date: string
   currency: string
-  amount?: string
+  /** The day's first and last balance in the file; undefined when it cannot be read. */
+  first?: string
+  last?: string
+}
+
+/** One currency's days, and how often the date moves forward and back from one row to the next. */
+interface CurrencyDays {
+  days: DayBalance[]
+  lastDate: string
+  up: number
+  down: number
+}
+
+type RowOrder = NonNullable<CsvConfig['rowOrder']>
+
+/**
+ * Which of a day's balances is its closing balance. The dates decide when they run one way only; the chosen order
+ * decides when they cannot tell. A warning is given only where the order changes a balance.
+ */
+function closingOrder({ days, up, down }: CurrencyDays, chosen: RowOrder, warnings: ImportWarning[]): RowOrder {
+  const [against, along] = chosen === 'oldest-first' ? [down, up] : [up, down]
+  if (against <= along || days.every((day) => day.first === day.last)) return chosen
+  const other: RowOrder = chosen === 'oldest-first' ? 'newest-first' : 'oldest-first'
+  const [runs, says] = [other, chosen].map((order) => order.replace('-', ' '))
+  const currency = days[0]!.currency
+  // First in the list: the preview shows only the first few warnings.
+  warnings.unshift({ code: 'row-order', message: along === 0
+    ? `The ${currency} rows run ${runs}, not ${says}. Each day's closing balance was taken in that order`
+    : `Most ${currency} rows run ${runs}, but the row order says ${says}. Check it: it decides each day's closing balance` })
+  return along === 0 ? other : chosen
 }
 
 export function parseCsv(input: Uint8Array | string, config: CsvConfig): CsvParseResult {
@@ -166,9 +230,16 @@ export function parseCsv(input: Uint8Array | string, config: CsvConfig): CsvPars
   const occurrences = new Map<string, { count: number; firstLine: number }>()
   const duplicates: CsvPreview['duplicates'] = []
   let dateRange: CsvPreview['dateRange'] = null
+  const currencies = new Map<string, CurrencyDays>()
+  const fits = (record: string[]) => record.length >= requiredWidth && (headers.length === 0 || record.length === headers.length)
+  const numberFormat = config.numberFormat ?? 'auto'
+  const numberColumns = (['amount', 'debit', 'credit', 'balance'] as const).flatMap((field) => indices.get(field) ?? [])
+  const marks = decimalMarks(numberFormat === 'auto'
+    ? dataRows.flatMap(({ record }) => fits(record) ? numberColumns.map((index) => record[index] ?? '') : []) : [])
+  const decimal = (value: string) => csvDecimal(value, numberFormat, marks)
 
   for (const { record, info: { lines: line } } of dataRows) {
-    if (record.length < requiredWidth || (headers.length > 0 && record.length !== headers.length)) {
+    if (!fits(record)) {
       warnings.push({ code: 'column-count', line, message: 'Unexpected number of columns. Row skipped' })
       continue
     }
@@ -185,19 +256,30 @@ export function parseCsv(input: Uint8Array | string, config: CsvConfig): CsvPars
 
     if (indices.has('balance')) {
       const key = `${date}/${currency}`
-      const candidate: DayBalance = { date, currency }
       const balance = get('balance')
+      let amount: string | undefined
       try {
-        if (balance) candidate.amount = parseDecimal(balance, config.numberFormat)
+        if (balance) amount = decimal(balance)
       } catch (error) {
         warnings.push({ code: 'invalid-balance', line, message: (error as Error).message })
       }
-      if (config.rowOrder !== 'newest-first' || !balances.has(key)) balances.set(key, candidate)
+      const own = currencies.get(currency) ?? { days: [], lastDate: date, up: 0, down: 0 }
+      currencies.set(currency, own)
+      const day = balances.get(key)
+      if (day) day.last = amount
+      else {
+        const opened: DayBalance = { date, currency, first: amount, last: amount }
+        balances.set(key, opened)
+        own.days.push(opened)
+      }
+      if (date > own.lastDate) own.up += 1
+      if (date < own.lastDate) own.down += 1
+      own.lastDate = date
     }
 
     let amount: string
     try {
-      amount = movementAmount(get, config)
+      amount = movementAmount(get, config, decimal)
     } catch (error) {
       warnings.push({ code: 'invalid-amount', line, message: (error as Error).message })
       continue
@@ -227,7 +309,10 @@ export function parseCsv(input: Uint8Array | string, config: CsvConfig): CsvPars
   }
 
   const observations: ObservationCandidate[] = []
-  for (const { date, currency, amount } of balances.values()) {
+  const orders = new Map([...currencies].map(([currency, own]) =>
+    [currency, closingOrder(own, config.rowOrder ?? 'oldest-first', warnings)]))
+  for (const { date, currency, first, last } of balances.values()) {
+    const amount = orders.get(currency) === 'newest-first' ? first : last
     if (amount === undefined) continue
     observations.push({
       kind: 'observation', accountRef, scope: 'pocket', effectiveDate: date, unit: currency, amount,
@@ -238,7 +323,7 @@ export function parseCsv(input: Uint8Array | string, config: CsvConfig): CsvPars
     if (date > dateRange.to) dateRange.to = date
   }
   return {
-    parserId: 'generic-csv', parserVersion: '1', candidates: [...movements, ...observations], warnings,
+    parserId: 'generic-csv', parserVersion: '2', candidates: [...movements, ...observations], warnings,
     preview: {
       delimiter, rows: dataRows.length, movementRows: movements.length, balanceRows: observations.length,
       dateRange, duplicates,

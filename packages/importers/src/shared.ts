@@ -102,8 +102,11 @@ export type NumberFormat = 'decimal-dot' | 'swedish' | 'auto'
 const decimalDot = /^[+-]?\d+(?:\.\d+)?$/u
 const swedish = /^[+-]?(?:\d+|\d{1,3}(?: \d{3})+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/u
 
+/** Trims, and turns the typographic minus and the narrow spaces of bank exports into plain ones. */
+export const plainNumber = (value: string) => value.trim().replace(/^\u2212/u, '-').replace(/[\u00a0\u202f]/gu, ' ')
+
 export function parseDecimal(value: string, format: NumberFormat = 'auto'): string {
-  const text = value.trim().replace(/^\u2212/u, '-').replace(/[\u00a0\u202f]/gu, ' ')
+  const text = plainNumber(value)
   const useSwedish = format === 'swedish' || (format === 'auto' && /[, ]/u.test(text))
   if (text.length > IMPORT_LIMITS.decimalDigits * 2 ||
       !(useSwedish ? swedish : decimalDot).test(text) ||

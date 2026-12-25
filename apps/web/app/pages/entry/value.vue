@@ -41,7 +41,7 @@ watch(month, () => { date.value = '' })
 const defaultDate = computed(() => month.value === context.value.currentMonth ? new Date().toISOString().slice(0, 10) : lastDay(month.value))
 /** Savings accounts add interest up over the year and pay it out once: it is entered beside the balance (D-0030). */
 const takesAccrued = computed(() => account.value?.mode === 'total' && account.value.reportingClass === 'cash')
-const figureOf = (text: string) => Number(text.trim().replace(/\s/g, '').replace(',', '.').replace(/^−/, '-'))
+const figureOf = (text: string) => unclearComma(text) ? NaN : Number(typedNumber(text))
 /** Balance and accrued interest together, once both read as numbers and some interest is entered. */
 const valueWithAccrued = computed(() => {
   const held = figureOf(balance.value || '0'), interest = figureOf(accrued.value || '0')
