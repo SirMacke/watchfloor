@@ -6,10 +6,12 @@
  *
  * The lock is one the operating system holds on `<directory>.lock`, through Node's own SQLite (Node has no file
  * locks). It ends with the process that took it, however that ends, so there is no stale lock to clean up, no
- * process number to misread, and nobody can remove it for somebody else. The file itself means nothing and stays.
+ * process number to misread, and removing a leftover is never needed. The file stays; deleting it while the app runs
+ * lets a second copy in.
  * `<directory>.owner` says who took the lock last; it is only read for the message when the lock is held.
  */
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 /** How long to wait for a lock: a copy that is closing, or `start.mjs` having a look. */
@@ -46,6 +48,25 @@ function ownerOf(directory) {
 }
 
 /**
+ * SQLite also says "busy" when the drive refuses every lock (NFS without a lock service). A new file that no other
+ * process knows cannot be in use, so when that one is "busy" too, it is the drive.
+ */
+function driveRefusesLocks(DatabaseSync, directory) {
+  const file = `${directory}.lock-test-${randomUUID()}`
+  let connection
+  try {
+    connection = new DatabaseSync(file)
+    connection.exec('BEGIN IMMEDIATE')
+    return false
+  } catch (error) {
+    return error.errcode === SQLITE_BUSY
+  } finally {
+    connection?.close()
+    rmSync(file, { force: true })
+  }
+}
+
+/**
  * Takes the lock on a PGlite data directory and returns the function that releases it. Throws `DataFolderInUse`
  * when another process (or this one) has it. Without a `holder` it leaves no name behind, for a short look.
  * Where no lock can be made (a folder that is not writable, a network drive without locks) it warns and goes on,
@@ -55,15 +76,17 @@ export function lockDataFolder(dataDir, holder) {
   mkdirSync(resolve(dataDir), { recursive: true })
   // The real path, so that a link to the same directory meets the same lock.
   const directory = realpathSync(resolve(dataDir))
-  let connection
+  let DatabaseSync, connection
   try {
-    const { DatabaseSync } = sqlite()
+    DatabaseSync = sqlite().DatabaseSync
     connection = new DatabaseSync(`${directory}.lock`)
     connection.exec(`PRAGMA busy_timeout = ${WAIT_MS}`)
     connection.exec('BEGIN IMMEDIATE')
   } catch (error) {
     connection?.close()
-    if (error.errcode === SQLITE_BUSY) throw new DataFolderInUse(directory, ownerOf(directory))
+    if (error.errcode === SQLITE_BUSY && !driveRefusesLocks(DatabaseSync, directory)) {
+      throw new DataFolderInUse(directory, ownerOf(directory))
+    }
     console.warn(`[watchfloor] could not lock ${directory} (${error.message}). Make sure only one copy of Watchfloor uses it.`)
     return () => {}
   }
